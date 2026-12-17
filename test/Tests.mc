@@ -729,6 +729,58 @@ module Tests {
         return ok;
     }
 
+    // A control under the finger looks held until the finger lifts or leaves it, and the
+    // held screen draws fast enough not to lag the touch.
+    (:test)
+    function heldControlsLookPressed(logger as Logger) as Boolean {
+        quiet();
+        var ok = true;
+        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
+        var view = new ActionsView();
+        var actions = new PageDelegate(1, view);
+        view.onUpdate(bdc);
+        actions.press(227, 365, true);
+        ok &= check(logger, "Log carbs held", view.held, :log);
+        var t0 = System.getTimer();
+        view.onUpdate(bdc);
+        var t = System.getTimer() - t0;
+        view.onHide();
+        logger.debug("Actions with Log carbs held: " + t + " ms");
+        ok &= check(logger, "held Actions under 150 ms", t < 150, true);
+        actions.press(227, 256, true);
+        ok &= check(logger, "moved onto Bolus", view.held, :bolus);
+        actions.press(227, 180, true);
+        ok &= check(logger, "moved off the buttons", view.held, null);
+        actions.press(227, 256, true);
+        actions.press(227, 256, false);
+        ok &= check(logger, "lifted", view.held, null);
+
+        var pv = new PadView(:log, new Entry());
+        var pad = new PadDelegate(pv);
+        pad.press(227, 180, true);
+        ok &= check(logger, "key 5 held", pv.held, 4);
+        pad.press(227, 410, true);
+        ok &= check(logger, "Log held", pv.held, 12);
+        pad.press(227, 410, false);
+        ok &= check(logger, "Log lifted", pv.held, null);
+
+        var uv = new UnitsView(typed("45"), new Dose(45));
+        var units = new UnitsDelegate(uv);
+        units.press(72, 194, true);
+        ok &= check(logger, "minus held", uv.held, :minus);
+        units.press(227, 356, true);
+        ok &= check(logger, "Deliver held", uv.held, :deliver);
+
+        var failed = new Ask(:notSent);
+        var rv = new ResultView(failed);
+        new ResultDelegate(rv).press(227, 356, true);
+        ok &= check(logger, "Try again held", rv.held, true);
+        var sent = new ResultView(new Ask(:sent));
+        new ResultDelegate(sent).press(227, 356, true);
+        ok &= check(logger, "Sent to pump has no button", sent.held, false);
+        return ok;
+    }
+
     // Messages over the link (system spec: Phone and watch messages). The made-up phone
     // here is only the far end of the link: tests hand the watch messages as the phone
     // would send them, and read what the watch sent.

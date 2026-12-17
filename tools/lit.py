@@ -1,5 +1,5 @@
 """Bakes the watch's lit shapes into PNG resources: the top glow, the buttons, the
-keypad's keys and its Next/Log bar.
+keypad's keys and its Next/Log bar, and each control's held look.
 
 The watch fills shapes with a gradient only through bitmap textures, which cost hundreds
 of milliseconds a shape on the watch the first time they are drawn. Baked here, each
@@ -46,6 +46,13 @@ BUTTONS = [
     (300, 90, 45, ["Teal", "Blue"]),          # Results: Try again, Check again
     (326, 90, 45, ["Red"]),                   # Results: Try again after a cancel
 ]
+
+# A held control is its own picture darkened to this, drawn 2 px lower (pressed look A,
+# design page, 2026-12-17). Each control here gets a "<id>Held" picture.
+HELD = 0.72
+HELD_IDS = ["B366x96Blue", "B366x96Red", "B298x90Surf", "B88x88Surf", "B300x92Blue",
+            "B300x90Teal", "B300x90Blue", "B326x90Red", "Key169", "KeyDark169", "Key112",
+            "BarTeal", "BarBlue", "Carbs36"]
 
 # Flat slabs: (id, width, height, radius, colours, edge strength, edge inset, edge width).
 SLABS = [
@@ -141,6 +148,15 @@ def slab(w, h, r, lit, edge, inset, pen):
     return img
 
 
+def held(img):
+    """The held look: every colour darkened, the coverage kept."""
+    r, g, b, a = img.convert("RGBA").split()
+    dark = Image.merge("RGB", (r, g, b)).point(lambda v: int(v * HELD))
+    out = dark.convert("RGBA")
+    out.putalpha(a)
+    return out
+
+
 def main():
     os.makedirs(os.path.join(OUT, "lit"), exist_ok=True)
     made = []
@@ -151,6 +167,11 @@ def main():
             made.append((f"B{w}x{h}{lit}", button(w, h, r, lit)))
     for name, w, h, r, lit, edge, inset, pen in SLABS:
         made.append((name, slab(w, h, r, lit, edge, inset, pen)))
+    # Log carbs' glyph darkens with its button; tools/icons.py draws the glyph itself.
+    shapes = dict(made)
+    shapes["Carbs36"] = Image.open(os.path.join(OUT, "carbs36.png"))
+    for name in HELD_IDS:
+        made.append((name + "Held", held(shapes[name])))
     xml = ["<drawables>", "    <!-- Written by tools/lit.py. Do not edit by hand. -->"]
     for name, img in made:
         f = f"lit/{name}.png"

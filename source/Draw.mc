@@ -53,14 +53,6 @@ module Draw {
         dc.setStroke(argb);
     }
 
-    // Sets every drawing tool to a colour at an opacity from 0 to 1.
-    function penAlpha(dc as Graphics.Dc, c as Number, a as Float) as Void {
-        var argb = argb((a * 255).toNumber(), c);
-        dc.setColor(c, Graphics.COLOR_TRANSPARENT);
-        dc.setFill(argb);
-        dc.setStroke(argb);
-    }
-
     // 0xFFFFFFFF is the watch's "transparent", so opaque white is drawn a hair off white.
     function argb(a as Number, c as Number) as Number {
         if (a == 255 && c == 0xFFFFFF) { c = 0xFFFFFE; }
@@ -115,14 +107,6 @@ module Draw {
         dc.drawBitmap(x, y, b);
     }
 
-    // The page dots on the left: Glucose, then Actions.
-    function pages(dc as Graphics.Dc, page as Number) as Void {
-        for (var k = 0; k < 2; k++) {
-            pen(dc, k == page ? INK : DOT_OFF);
-            dc.fillCircle(17, R - 12 + 24 * k, k == page ? 6 : 5);
-        }
-    }
-
     // The bright top edge on a button: white over the button's own gradient, strong at
     // the top and faint from halfway down (draw4's "hair").
     function hair(lit as Array<Number>, h as Number) as Graphics.BitmapTexture {
@@ -142,6 +126,12 @@ module Draw {
         }
         return t;
     }
+
+    // A held control (pressed look A, design page 2026-12-17) is darker and 2 px lower:
+    // its picture is baked darker as "<id>Held", and what is drawn on it takes this colour.
+    const HELD_DROP = 2;
+
+    function held(c as Number, h as Boolean) as Number { return h ? dim(c, 0.72) : c; }
 
     // A raised button at (x, y): its picture holds the soft shadow below, the lit
     // gradient and the bright top edge, 10 px wider each side and 5 px higher.
@@ -217,9 +207,10 @@ module Draw {
     }
 
     // Harmonic's carbs glyph, drawn ahead of time at the two sizes the screens use.
-    function carbs(dc as Graphics.Dc, x as Numeric, y as Numeric, big as Boolean) as Void {
+    // The small one darkens on a held Log carbs.
+    function carbs(dc as Graphics.Dc, x as Numeric, y as Numeric, big as Boolean, h as Boolean) as Void {
         var s = big ? 44 : 36;
-        bitmap(dc, x - s / 2, y - s / 2, big ? Rez.Drawables.Carbs44 : Rez.Drawables.Carbs36);
+        bitmap(dc, x - s / 2, y - s / 2, big ? Rez.Drawables.Carbs44 : h ? Rez.Drawables.Carbs36Held : Rez.Drawables.Carbs36);
     }
 
     // A tick in a lit circle, as after Sent and Logged.

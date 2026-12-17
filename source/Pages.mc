@@ -56,6 +56,7 @@ class ActionsView extends WatchUi.View {
     // What a tap here opened: the keypad, or a check's or cancel's request. One tap opens
     // one screen; Actions takes taps again when it shows again.
     var opened as Object or Null = null;
+    var held as Symbol or Null = null;   // :bolus or :log, under the finger
 
     private var _tick as Tick = new Tick();
 
@@ -88,34 +89,38 @@ class ActionsView extends WatchUi.View {
         }
 
         var f = Draw.words(34);
+        var h = held == :bolus;
+        var d = h ? Draw.HELD_DROP : 0;
         if (state == :running) {
-            Draw.button(dc, 44, 208, Rez.Drawables.B366x96Red);
-            label(dc, :cross, "Cancel bolus", Draw.ON_RED);
+            Draw.button(dc, 44, 208 + d, h ? Rez.Drawables.B366x96RedHeld : Rez.Drawables.B366x96Red);
+            label(dc, d, :cross, "Cancel bolus", Draw.held(Draw.ON_RED, h));
         } else if (state == :off) {
             Draw.button(dc, 44, 208, Rez.Drawables.B366x96Dark);
-            label(dc, :unlink, "Bolus", 0x7A736A);
+            label(dc, 0, :unlink, "Bolus", 0x7A736A);
         } else if (state == :noAnswer) {
-            Draw.button(dc, 44, 208, Rez.Drawables.B366x96Blue);
-            Draw.text(dc, Draw.R, 257, "Check again", f, Draw.ON_BLUE);
+            Draw.button(dc, 44, 208 + d, h ? Rez.Drawables.B366x96BlueHeld : Rez.Drawables.B366x96Blue);
+            Draw.text(dc, Draw.R, 257 + d, "Check again", f, Draw.held(Draw.ON_BLUE, h));
         } else {
-            Draw.button(dc, 44, 208, Rez.Drawables.B366x96Blue);
-            label(dc, :drop, "Bolus", Draw.ON_BLUE);
+            Draw.button(dc, 44, 208 + d, h ? Rez.Drawables.B366x96BlueHeld : Rez.Drawables.B366x96Blue);
+            label(dc, d, :drop, "Bolus", Draw.held(Draw.ON_BLUE, h));
         }
-        Draw.button(dc, 78, 320, Rez.Drawables.B298x90Surf);
-        Draw.carbs(dc, 141, 364, false);
-        Draw.textAt(dc, 168, 366, "Log carbs", Draw.words(32), Draw.INK);
+        h = held == :log;
+        d = h ? Draw.HELD_DROP : 0;
+        Draw.button(dc, 78, 320 + d, h ? Rez.Drawables.B298x90SurfHeld : Rez.Drawables.B298x90Surf);
+        Draw.carbs(dc, 141, 364 + d, false, h);
+        Draw.textAt(dc, 168, 366 + d, "Log carbs", Draw.words(32), Draw.held(Draw.INK, h));
         _tick.at(st.nextChange());
     }
 
-    // An icon and its word, centred together on the Bolus button.
-    private function label(dc as Graphics.Dc, icon as Symbol, words as String, c as Number) as Void {
+    // An icon and its word, centred together on the Bolus button, d px lower when held.
+    private function label(dc as Graphics.Dc, d as Number, icon as Symbol, words as String, c as Number) as Void {
         var f = Draw.words(34);
         var w = dc.getTextWidthInPixels(words, f);
         var x = Draw.R - (40 + w) / 2;
-        if (icon == :drop) { Draw.drop(dc, x + 14, 255, 34, c); }
-        else if (icon == :cross) { Draw.cross(dc, x + 14, 255, 34, 2.4, c); }
-        else { Draw.unlink(dc, x + 14, 255, 34, 2.4, c); }
-        Draw.textAt(dc, x + 42, 257, words, f, c);
+        if (icon == :drop) { Draw.drop(dc, x + 14, 255 + d, 34, c); }
+        else if (icon == :cross) { Draw.cross(dc, x + 14, 255 + d, 34, 2.4, c); }
+        else { Draw.unlink(dc, x + 14, 255 + d, 34, 2.4, c); }
+        Draw.textAt(dc, x + 42, 257 + d, words, f, c);
     }
 }
 
@@ -153,7 +158,7 @@ class PageFactory extends WatchUi.ViewLoopFactory {
     }
 }
 
-// Taps on Glucose and Actions. Swipes are the page loop's.
+// Taps and touches on Glucose and Actions. Swipes are the page loop's.
 class PageDelegate extends WatchUi.BehaviorDelegate {
     private var _page as Number;
     private var _actions as ActionsView or Null;
@@ -167,6 +172,34 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
         return tap(p[0], p[1]);
+    }
+
+    // A finger down, moving or lifting: the Actions button under it looks held.
+    function onDrag(event as WatchUi.DragEvent) as Boolean {
+        var p = event.getCoordinates();
+        press(p[0], p[1], event.getType() != WatchUi.DRAG_TYPE_STOP);
+        return false;
+    }
+
+    function press(x as Number, y as Number, down as Boolean) as Void {
+        if (_page == 0) { return; }
+        var view = _actions as ActionsView;
+        var h = down ? button(x, y) : null;
+        if (h != view.held) {
+            view.held = h;
+            WatchUi.requestUpdate();
+        }
+    }
+
+    // The Actions button at (x, y) that takes a tap now: :bolus, :log or null.
+    private function button(x as Number, y as Number) as Symbol or Null {
+        var view = _actions as ActionsView;
+        if (view.opened != null) { return null; }
+        if (x >= 44 && x <= 410 && y >= 208 && y <= 304) {
+            return new Status(app().phone.snapshot()).bolusState() == :off ? null : :bolus;
+        }
+        if (x >= 78 && x <= 376 && y >= 320 && y <= 410) { return :log; }
+        return null;
     }
 
     function tap(x as Number, y as Number) as Boolean {
