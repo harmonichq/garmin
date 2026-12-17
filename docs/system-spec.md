@@ -88,5 +88,7 @@ Watch tickets (W) live in this repo and phone tickets (A) in `harmonichq/android
 
 ## Not decided
 - What the data field looks like.
-- Whether Harmonic shows pump alerts as phone notifications. Today's design shows them only on the Pump page and its badge.
 - If the on-phone engine fails its test, the home server is the fallback.
+
+## Not in the first version
+- Pump alerts as phone notifications ([ticket](https://github.com/harmonichq/android/issues/20)). They show on the Pump page and its badge.
