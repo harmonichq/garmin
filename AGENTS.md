@@ -3,6 +3,20 @@
 Harmonic's watch app for the Garmin Venu 4 45mm. The design page is
 `docs/design/watch-app.md`. `CLAUDE.md` is a symlink to this file.
 
+## Building and testing
+
+- Never start the Connect IQ simulator, `monkeydo` or `connectiq`. Connect IQ
+  puts ADB error dialogs on Connor's screen. This holds for every session,
+  whatever a task or note says.
+- Tests are build-only: build the app and the test program with no warnings.
+  Connor's watch is the test.
+
+  ```bash
+  SDK="$(cat ~/Library/Application\ Support/Garmin/ConnectIQ/current-sdk.cfg)"
+  "$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -o bin/harmonic.prg -y <developer key>
+  "$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -t -o bin/harmonic-test.prg -y <developer key>
+  ```
+
 ## Watch design rules
 
 These add to ui-craft, and win where the two disagree. They apply to the app,
