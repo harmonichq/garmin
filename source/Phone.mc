@@ -4,24 +4,6 @@ import Toybox.Math;
 import Toybox.System;
 import Toybox.Time;
 
-// The bolus the phone is working on (system spec: `state.bolus`). Units are in hundredths.
-class Bolus {
-    var id as String;
-    var hundredths as Number;
-    var carbs as Number;
-    var outcome as String;
-    var running as Boolean = false;   // the pump is still delivering it
-    var delivered as Number or Null = null;   // thousandths, when the pump reports them
-    var until as Number or Null = null;   // a bolus the watch saved: when it stops showing it
-
-    function initialize(id as String, hundredths as Number, carbs as Number, outcome as String) {
-        self.id = id;
-        self.hundredths = hundredths;
-        self.carbs = carbs;
-        self.outcome = outcome;
-    }
-}
-
 // The phone's answer to one request (system spec: `result`). `id` is the request's.
 class Answer {
     var id as String;
@@ -36,26 +18,7 @@ class Answer {
     }
 }
 
-// What the phone last sent (system spec: `state`). Times are Unix seconds.
-class Snapshot {
-    var now as Number = 0;
-    var readings as Array<[Number, Number]> = [];   // [time, mg/dL], oldest first
-    var trend as String = "flat";                   // Dexcom's trend name
-    var iob as Number or Null = null;               // thousandths of a unit on board
-    var boluses as Array<[Number, Number]> = [];    // [time, thousandths of a unit], oldest first
-    var pump as Boolean = true;                     // pump connected
-    var bolus as Bolus or Null = null;              // the current bolus, or none
-}
-
-// How often a watch left open asks the phone for its state, well inside the 15 minutes
-// the phone keeps sending to a watch after hearing from it.
-const ASK_AGAIN_S = 300;
-
 var seeded as Boolean = false;   // random ids are seeded once a run
-
-// The message version (system spec, Phone and watch messages). Version 1 carried tenths.
-(:background)
-const PROTOCOL = 2;
 
 // Everything the watch shows comes from here, and every request goes through here, as
 // the messages in the system spec over a Link. Each request returns its id, and its
@@ -157,8 +120,8 @@ class Phone {
     // Bolus stays dark until the phone answers, as before any state.
     private function restore() as Void {
         var m = Application.Storage.getValue("state");
-        if (!(m instanceof Dictionary) || number(m["v"]) != PROTOCOL) { return; }
-        var s = readState(m);
+        if (!(m instanceof Dictionary) || State.number(m["v"]) != PROTOCOL) { return; }
+        var s = State.read(m);
         if (s == null) { return; }
         s.pump = false;
         s.bolus = null;
@@ -238,11 +201,11 @@ class Phone {
 
     // A message from the phone.
     function heard(m as Object or Null) as Void {
-        if (!(m instanceof Dictionary) || number(m["v"]) != PROTOCOL) { return; }
+        if (!(m instanceof Dictionary) || State.number(m["v"]) != PROTOCOL) { return; }
         var type = m["type"];
         if (!(type instanceof String)) { return; }
         if (type.equals("state")) {
-            var s = readState(m);
+            var s = State.read(m);
             if (s == null) {
                 System.println("Harmonic: state ignored: malformed");
                 return;
@@ -271,16 +234,16 @@ class Phone {
         if (r == null || r[0].equals("quote") != isQuote) { return; }
         var a = new Answer(id, "");
         if (isQuote) {
-            var units = number(m["units"]);
-            var carbs = number(m["carbs"]);
+            var units = State.number(m["units"]);
+            var carbs = State.number(m["carbs"]);
             // Only a quote for the carbs asked about ends the wait.
             if (units == null || carbs == null || carbs != r[2]) { return; }
             a.hundredths = units;
             a.carbs = carbs;
         } else {
             var outcome = m["outcome"];
-            var delivered = number(m["delivered"]);
-            var carbs = number(m["carbs"]);
+            var delivered = State.number(m["delivered"]);
+            var carbs = State.number(m["carbs"]);
             if (!(outcome instanceof String) || (m["delivered"] != null && delivered == null)
                 || (m["carbs"] != null && carbs == null)) { return; }
             a.outcome = outcome;
@@ -295,65 +258,6 @@ class Phone {
         changed();
     }
 
-    // The phone's state, or null if any part of it is malformed. Insulin on board and
-    // past boluses come in thousandths of a unit, and stay so.
-    private function readState(m as Dictionary) as Snapshot or Null {
-        var s = new Snapshot();
-        var now = number(m["now"]);
-        var trend = m["trend"];
-        var pump = m["pump"];
-        var iob = number(m["iob"]);
-        var readings = pairs(m["readings"]);
-        var boluses = pairs(m["boluses"]);
-        if (now == null || !(trend instanceof String) || !(pump instanceof Boolean) || readings == null
-            || boluses == null || (m["iob"] != null && iob == null)) { return null; }
-        s.now = now;
-        s.trend = trend;
-        s.pump = pump;
-        s.iob = iob;
-        s.readings = readings as Array<[Number, Number]>;
-        s.boluses = boluses as Array<[Number, Number]>;
-        var b = m["bolus"];
-        if (b != null) {
-            if (!(b instanceof Dictionary)) { return null; }
-            var id = b["id"];
-            var units = number(b["units"]);
-            var carbs = number(b["carbs"]);
-            var outcome = b["outcome"];
-            var running = b["running"];
-            var delivered = number(b["delivered"]);
-            if (!(id instanceof String) || units == null || carbs == null || !(outcome instanceof String)
-                || (running != null && !(running instanceof Boolean))
-                || (b["delivered"] != null && delivered == null)) { return null; }
-            var bolus = new Bolus(id, units, carbs, outcome);
-            bolus.running = running == true;
-            bolus.delivered = delivered;
-            s.bolus = bolus;
-        }
-        return s;
-    }
-
-    // A list of [time, number] pairs, or null if it is not one.
-    private function pairs(x as Object or Null) as Array<[Number, Number]> or Null {
-        if (!(x instanceof Array)) { return null; }
-        var out = new Array<[Number, Number]>[x.size()];
-        for (var i = 0; i < x.size(); i++) {
-            var p = x[i];
-            if (!(p instanceof Array) || p.size() != 2) { return null; }
-            var t = number(p[0]);
-            var v = number(p[1]);
-            if (t == null || v == null) { return null; }
-            out[i] = [t, v];
-        }
-        return out;
-    }
-
-    private function number(x as Object or Null) as Number or Null {
-        if (x instanceof Number) { return x; }
-        if (x instanceof Long) { return x.toNumber(); }
-        return null;
-    }
-
     // A new id the phone has never seen: the time, a count, and a random part, so a
     // restarted watch never repeats one (rule 1).
     private function newId() as String {
@@ -365,4 +269,9 @@ class Phone {
         version += 1;
         if (onChange != null) { (onChange as Method() as Void).invoke(); }
     }
+}
+
+// Whether Actions offers Bolus right now, from the phone's latest state.
+function bolusOffered() as Boolean {
+    return new Status(phone().snapshot()).bolusState() == :none;
 }

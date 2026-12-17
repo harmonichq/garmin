@@ -4,19 +4,38 @@ import Toybox.Math;
 
 // Glucose's chart: the line between its target lines, the bolus dots under it, its
 // numbers and its hours. Tapping it steps through 1, 3, 6, 12 and 24 hours.
+// The data field draws the same chart in its own rectangle (place), with only the line,
+// its target lines and the old reading's trail (data field design, Bans).
 class Chart {
     const HOURS = [1, 3, 6, 12, 24];
-    const X0 = 34;
-    const X1 = 414;
-    const Y0 = 168;
-    const Y1 = 326;
+    // Where the line runs, in the screen's or the field's pixels: Glucose's by default.
+    var X0 as Number = 34;
+    var X1 as Number = 414;
+    var Y0 as Number = 168;
+    var Y1 as Number = 326;
     const DOT_Y = 329;
+    // Glucose's chart has its numbers, bolus dots and hours; the field's has none.
+    private var _full as Boolean = true;
     // A bolus dot left of this would cover the "70" (design: the scale beats an old dot).
     const DOT_CLEAR_X = 86;
     // Readings further apart than this are not joined.
     const BREAK = 15 * 60;
 
     var hours as Number = 3;
+
+    // The field's chart: the line in this rectangle, and its picture just around it.
+    function place(x0 as Number, y0 as Number, x1 as Number, y1 as Number) as Void {
+        X0 = x0;
+        X1 = x1;
+        Y0 = y0;
+        Y1 = y1;
+        _full = false;
+        PICTURE_Y = y0 - 32;
+        PICTURE_H = y1 + 22 - PICTURE_Y;
+        PICTURE_W = x1 + 24;
+        _picture = null;
+        _shadeTop = -1;
+    }
 
     function next() as Void {
         var i = HOURS.indexOf(hours);
@@ -90,7 +109,7 @@ class Chart {
         if (bmp == null || s.readings != _readings || s.boluses != _boluses || hours != _hours || level != _level || minute != _minute) {
             if (bmp == null) {
                 try {
-                    bmp = Graphics.createBufferedBitmap({:width => 454, :height => PICTURE_H}).get() as Graphics.BufferedBitmap or Null;
+                    bmp = Graphics.createBufferedBitmap({:width => PICTURE_W, :height => PICTURE_H}).get() as Graphics.BufferedBitmap or Null;
                 } catch (e) {
                     bmp = null;
                 }
@@ -119,8 +138,9 @@ class Chart {
     }
 
     // The picture covers the chart from its glow's top to the hours under it.
-    const PICTURE_Y = 136;
-    const PICTURE_H = 300;
+    private var PICTURE_Y as Number = 136;
+    private var PICTURE_H as Number = 300;
+    private var PICTURE_W as Number = 454;
     private var _picture as Graphics.BufferedBitmap or Null = null;   // held: see draw()
     private var _oy as Number = 0;   // PICTURE_Y while painting the picture
     private var _readings as Object or Null = null;
@@ -146,8 +166,13 @@ class Chart {
             dc.fillCircle(x(last[0], sp), y(last[1], sc), 17);
         }
         shade(dc, runs);
-        targetLine(dc, y(180, sc));
-        targetLine(dc, y(70, sc));
+        if (_full) {
+            targetLine(dc, y(180, sc));
+            targetLine(dc, y(70, sc));
+        } else {
+            greenDots(dc, y(180, sc) - 2, X0 - 6, X1 + 6);
+            greenDots(dc, y(70, sc) - 2, X0 - 6, X1 + 6);
+        }
         trace(dc, runs, sc, [[6, 1.0]]);
 
         if (shown) {
@@ -173,6 +198,7 @@ class Chart {
             }
         }
 
+        if (!_full) { return; }
         var f = Draw.words(31);
         Draw.textAt(dc, 32, y(180, sc) - 20, "180", f, Draw.META);
         Draw.textAt(dc, 38, y(70, sc) + 22, "70", f, Draw.META);
@@ -333,20 +359,20 @@ class Chart {
                 var bdc = b.getDc();
                 bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
                 bdc.clear();
-                greenDots(bdc, 0);
+                greenDots(bdc, 0, 0, 454);
                 _dotted = b;
             }
         }
         if (b != null) {
             dc.drawBitmap(0, y - 2, b);
         } else {
-            greenDots(dc, y - 2);
+            greenDots(dc, y - 2, 0, 454);
         }
     }
 
-    private function greenDots(dc as Graphics.Dc, y as Numeric) as Void {
+    private function greenDots(dc as Graphics.Dc, y as Numeric, from as Number, to as Number) as Void {
         dc.setColor(Draw.dim(Draw.GREEN, 0.8), Graphics.COLOR_TRANSPARENT);
-        for (var tx = 1; tx < 454; tx += 9) { dc.fillRectangle(tx, y + 1, 3, 3); }
+        for (var tx = from + 1; tx < to; tx += 9) { dc.fillRectangle(tx, y + 1, 3, 3); }
     }
 
     private var _dotted as Graphics.BufferedBitmap or Null = null;
