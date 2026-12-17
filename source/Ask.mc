@@ -22,6 +22,8 @@ class Ask {
     private var _waiting as String or Null = null;
     private var _since as Number = 0;   // System.getTimer() when it was sent
     private var _follow as Boolean = false;   // Canceling: watch the phone's state
+    private var _canceling as Boolean = false;   // the phone has shown this cancel under way
+    private var _cancelId as String or Null = null;   // the cancel's own request, answered until it ends
     private var _looked as Number = 0;
     private var _cancelFrom as Number or Null = null;   // when this cancel's clock started
     private var _checked as Number or Null = null;      // when following last sent a check
@@ -43,13 +45,20 @@ class Ask {
             _waiting = phone.check(bolusId as String, method(:onBolus));
         } else if (kind == :canceling) {
             _waiting = phone.cancel(bolusId as String, method(:onCancel));
+            _cancelId = _waiting;
         } else if (kind == :logging) {
             _waiting = phone.logCarbs(grams, method(:onLog));
         } else {
             return;
         }
         _since = System.getTimer();
-        if (kind == :canceling) { _cancelFrom = _since; }
+        if (kind == :canceling && _cancelFrom == null) {
+            // A cancel follows the phone's state from the start, so its own answer is not
+            // the only way to learn how it ended.
+            _cancelFrom = _since;
+            _follow = true;
+            _canceling = false;
+        }
         if (_cancelFrom != null) { _since = _cancelFrom as Number; }
     }
 
@@ -119,19 +128,25 @@ class Ask {
         if (_cancelFrom == null) { _cancelFrom = _since; }
         kind = :canceling;
         _follow = true;
+        _canceling = true;
         _since = _cancelFrom as Number;
     }
 
     private function endCancel() as Void {
         _follow = false;
+        _canceling = false;
+        _cancelId = null;
         _cancelFrom = null;
         _checked = null;
     }
 
-    // Canceling ends when the phone's state shows how the cancel ended. A bolus that
-    // leaves the state is no longer running, so the watch checks it to learn which, at
-    // most once every 10 seconds. Sending ends when the state shows it sent or not.
-    // Both read the phone's own state, not the bolus the watch saved.
+    // Canceling ends when the phone's state shows how the cancel ended: Canceled at any
+    // time, Cancel no answer only once the state or an answer has shown this cancel
+    // canceling, since an earlier cancel's may still be there. A bolus that leaves the
+    // state is no longer running, so the watch checks it to learn which, at most once
+    // every 10 seconds; a check still unanswered after 10 seconds is sent again, in case
+    // its answer was lost. Sending ends when the state shows it sent or not. Both read
+    // the phone's own state, not the bolus the watch saved.
     private function look(now as Number) as Void {
         var b = app().phone.reported();
         if (kind == :sending) {
@@ -145,11 +160,13 @@ class Ask {
         if (b == null || !b.id.equals(bolusId)) {
             if (_checked != null && now - (_checked as Number) < 10000) { return; }
             _checked = now;
-            _follow = false;
+            _waiting = null;   // the cancel's or an earlier check's answer: the check answers instead
             kind = :checking;
             start();
             changed();
-        } else if (b.outcome.equals("canceled") || b.outcome.equals("cancelNoAnswer")) {
+        } else if (b.outcome.equals("canceling")) {
+            _canceling = true;
+        } else if (b.outcome.equals("canceled") || (b.outcome.equals("cancelNoAnswer") && _canceling)) {
             kind = b.outcome.equals("canceled") ? :canceled : :cancelNoAnswer;
             delivered = b.delivered;
             endCancel();
@@ -157,8 +174,10 @@ class Ask {
         }
     }
 
+    // Taken while the cancel lasts, even after a check took over the wait.
     function onCancel(a as Answer) as Void {
-        if (!settle(a)) { return; }
+        if (_cancelId == null || !a.id.equals(_cancelId)) { return; }
+        _waiting = null;
         if (a.outcome.equals("canceling")) {
             follow();
         } else {

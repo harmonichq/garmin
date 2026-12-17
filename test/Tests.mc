@@ -582,6 +582,94 @@ module Tests {
         return ok;
     }
 
+    // A cancel whose own answer never reaches the watch still ends in Bolus canceled:
+    // it follows the phone's state from the moment it is sent, and checks the bolus once
+    // the state stops naming it.
+    (:test)
+    function cancelAnswerLost(logger as Logger) as Boolean {
+        var p = quiet();
+        p.startBolus(45, 45, "sent");
+        var id = (p.snapshot().bolus as Bolus).id;
+        var x = new Ask(:canceling);
+        x.bolusId = id;
+        x.tenths = 45;
+        x.start();
+        var t0 = System.getTimer();
+        p.push();   // the phone is canceling it
+        x.tick(t0 + 1000);
+        var ok = check(logger, "Canceling while the phone cancels", x.kind, :canceling);
+        p.setOutcome("canceled");
+        p.push();   // the cancel's answer is lost; the state stops naming the bolus
+        x.tick(t0 + 11000);
+        ok &= check(logger, "the bolus left the state: check it", kinds(p), "cancel check ");
+        ok &= check(logger, "for that bolus", sent(p, 1)["bolusId"], id);
+        var r = result(sent(p, 1)["id"] as String, "canceled");
+        r.put("delivered", 1215);
+        p.deliver(r);
+        ok &= check(logger, "canceled", x.kind, :canceled);
+        ok &= check(logger, "with the units delivered", x.delivered, 1215);
+
+        // The cancel's own answer, late but after a check took over the wait, still ends it.
+        p = quiet();
+        x = new Ask(:canceling);
+        x.bolusId = "b1";
+        x.start();
+        p.deliver(state(Time.now().value() + 1, null));
+        x.tick(System.getTimer() + 1000);
+        ok &= check(logger, "checking", x.kind, :checking);
+        p.deliver(result(sent(p, 0)["id"] as String, "canceled"));
+        ok &= check(logger, "the cancel's own answer", x.kind, :canceled);
+        return ok;
+    }
+
+    // A check whose answer is lost while a cancel is followed is sent again 10 seconds
+    // later, and its answer ends the cancel.
+    (:test)
+    function cancelCheckAnswerLost(logger as Logger) as Boolean {
+        var p = quiet();
+        var x = new Ask(:canceling);
+        x.bolusId = "b1";
+        x.tenths = 45;
+        x.start();
+        var t0 = System.getTimer();
+        p.deliver(state(Time.now().value() + 1, null));
+        x.tick(t0 + 1000);
+        var ok = check(logger, "a check", kinds(p), "cancel check ");
+        x.tick(t0 + 5000);
+        ok &= check(logger, "no second check within 10 s", kinds(p), "cancel check ");
+        x.tick(t0 + 12000);
+        ok &= check(logger, "its answer lost: another after 10 s", kinds(p), "cancel check check ");
+        p.deliver(result(sent(p, 1)["id"] as String, "canceled"));
+        ok &= check(logger, "the lost check's late answer is not taken", x.kind, :checking);
+        p.deliver(result(sent(p, 2)["id"] as String, "canceled"));
+        ok &= check(logger, "canceled", x.kind, :canceled);
+        return ok;
+    }
+
+    // Cancel no answer in the state from an earlier cancel does not end a new one before
+    // the phone has shown it canceling.
+    (:test)
+    function cancelNotEndedByEarlierState(logger as Logger) as Boolean {
+        var p = quiet();
+        var now = Time.now().value();
+        var b = {"id" => "b1", "units" => 45, "carbs" => 0, "outcome" => "cancelNoAnswer", "running" => false};
+        p.deliver(state(now, b));
+        var x = new Ask(:canceling);
+        x.bolusId = "b1";
+        x.tenths = 45;
+        x.start();
+        var t0 = System.getTimer();
+        x.tick(t0 + 1000);
+        var ok = check(logger, "still Canceling", x.kind, :canceling);
+        p.deliver(state(now + 1, {"id" => "b1", "units" => 45, "carbs" => 0, "outcome" => "canceling", "running" => false}));
+        x.tick(t0 + 2000);
+        ok &= check(logger, "canceling", x.kind, :canceling);
+        p.deliver(state(now + 2, b));
+        x.tick(t0 + 3000);
+        ok &= check(logger, "then how this cancel ended", x.kind, :cancelNoAnswer);
+        return ok;
+    }
+
     (:test)
     function cancelAnsweredCanceling(logger as Logger) as Boolean {
         var p = quiet();
