@@ -54,6 +54,7 @@ const ASK_AGAIN_S = 300;
 var seeded as Boolean = false;   // random ids are seeded once a run
 
 // The message version (system spec, Phone and watch messages). Version 1 carried tenths.
+(:background)
 const PROTOCOL = 2;
 
 // Everything the watch shows comes from here, and every request goes through here, as

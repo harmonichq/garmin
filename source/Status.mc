@@ -4,10 +4,6 @@ import Toybox.Lang;
 class Status {
     enum Level { IN_RANGE, LOW, HIGH, OLD, NONE }
 
-    // A reading turns old after two missed Dexcom readings, and counts as no reading
-    // after 30 minutes (design: "old reading [...] up to 30 minutes").
-    const OLD_AFTER = 10 * 60;
-    const NONE_AFTER = 30 * 60;
     // The last bolus line goes after five hours (design amendment, last bolus).
     const BOLUS_FOR = 5 * 60 * 60;
 
@@ -30,10 +26,10 @@ class Status {
 
     function level() as Level {
         var age = age();
-        if (age == null || age > NONE_AFTER) { return NONE; }
-        if (age > OLD_AFTER) { return OLD; }
+        if (age == null || age > Reading.NONE_AFTER) { return NONE; }
+        if (age > Reading.OLD_AFTER) { return OLD; }
         var v = value() as Number;
-        return v < 70 ? LOW : v > 180 ? HIGH : IN_RANGE;
+        return v < Reading.LOW_BELOW ? LOW : v > Reading.HIGH_ABOVE ? HIGH : IN_RANGE;
     }
 
     // "3 min ago", or "No reading" after 30 minutes.
@@ -50,7 +46,9 @@ class Status {
         var age = age();
         if (age != null) {
             next = 60 - age % 60;
-            if (age <= NONE_AFTER) { next = min(next, (age > OLD_AFTER ? NONE_AFTER : OLD_AFTER) + 1 - age); }
+            if (age <= Reading.NONE_AFTER) {
+                next = min(next, (age > Reading.OLD_AFTER ? Reading.NONE_AFTER : Reading.OLD_AFTER) + 1 - age);
+            }
         }
         // A bolus the watch saved stops showing at its end.
         var b = _s.bolus;
@@ -64,10 +62,9 @@ class Status {
     // ("none") or a name the watch does not know: then no arrow is drawn.
     function arrow() as Number or Null {
         var t = _s.trend;
-        var names = ["doubleUp", "singleUp", "fortyFiveUp", "flat", "fortyFiveDown", "singleDown", "doubleDown"];
         var angles = [90, 90, 45, 0, -45, -90, -90];
-        for (var i = 0; i < names.size(); i++) {
-            if (t.equals(names[i])) { return angles[i]; }
+        for (var i = 0; i < Reading.TRENDS.size(); i++) {
+            if (t.equals(Reading.TRENDS[i])) { return angles[i]; }
         }
         return null;
     }

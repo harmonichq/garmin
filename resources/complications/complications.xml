@@ -1,0 +1,6 @@
+<!-- Harmonic's reading for watch faces (source/Face.mc). Keep the id: faces store it. -->
+<complications>
+    <complication id="0" access="public" longLabel="@Strings.AppName" icon="@Drawables.Complication">
+        <faceIt defaultText="@Strings.Glucose"/>
+    </complication>
+</complications>
