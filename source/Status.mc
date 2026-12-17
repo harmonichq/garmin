@@ -71,7 +71,7 @@ class Status {
     // "2.4 U on board", or null when the phone has no number.
     function iobText() as String or Null {
         var iob = _s.iob;
-        return iob == null ? null : units(iob) + " U on board";
+        return iob == null ? null : thousandths(iob) + " U on board";
     }
 
     // "Bolus 3.2 U, 40m ago". Null with no insulin on board, no bolus, or one over
@@ -79,13 +79,13 @@ class Status {
     function lastBolusText() as String or Null {
         var n = _s.boluses.size();
         var iob = _s.iob;
-        if (n == 0 || iob == null || iob < 0.05) { return null; }
+        if (n == 0 || iob == null || iob < 50) { return null; }
         var last = _s.boluses[n - 1];
         var ago = _s.now - last[0];
         if (ago > BOLUS_FOR) { return null; }
         var m = ago / 60;
         var when = m < 60 ? m + "m" : (m / 60) + "h " + (m % 60) + "m";
-        return "Bolus " + units(last[1]) + " U, " + when + " ago";
+        return "Bolus " + thousandths(last[1]) + " U, " + when + " ago";
     }
 
     // The bolus the phone is working on, as Actions shows it. Bolus is offered only when
@@ -116,8 +116,8 @@ class Status {
         return lastBolusText();
     }
 
-    // Units delivered, which the pump reports in thousandths, shown to the nearest
-    // tenth: 1250 is "1.3".
+    // Units the pump reports in thousandths (delivered, on board, past boluses), shown
+    // to the nearest tenth: 1250 is "1.3".
     static function thousandths(t as Number) as String {
         return tenths((t + 50) / 100);
     }
@@ -125,10 +125,6 @@ class Status {
     // Tenths of a unit as the watch shows them: 45 is "4.5".
     static function tenths(t as Number) as String {
         return (t / 10) + "." + (t % 10);
-    }
-
-    static function units(u as Float) as String {
-        return u.format("%.1f");
     }
 }
 

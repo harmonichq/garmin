@@ -23,15 +23,10 @@ Or open this folder in VS Code (Monkey C extension) and run *Monkey C: Build for
 
 ## Run in the simulator
 
-```bash
-open "$SDK/bin/ConnectIQ.app"
-"$SDK/bin/monkeydo" bin/harmonic.prg venu445mm
-```
-
-The app runs on a made-up phone until the phone messages land (W3). Its settings choose what the
-made-up phone shows and answers: the reading (in range, low, high, old, none), whether the pump is
-connected, and how a bolus, a check, a cancel and a carbs log turn out. Change them in the simulator
-under *File > Edit Persistent Storage > Edit Application.Properties data*, then restart the app.
+Do not run `bin/harmonic.prg` in the simulator. The app asks the phone for its state as it starts. Garmin's
+phone messaging in the simulator then looks for an Android phone over ADB, and shows an error when it
+finds none. To see the screens, use the tests or the screen pictures below: both run on the made-up
+phone, which never reaches for a phone.
 
 ## Test
 
@@ -39,6 +34,30 @@ under *File > Edit Persistent Storage > Edit Application.Properties data*, then 
 "$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -t -o bin/harmonic-test.prg -y <developer_key.der>
 "$SDK/bin/monkeydo" bin/harmonic-test.prg venu445mm -t
 ```
+
+## Sideload on the Venu 4 45mm
+
+For when Harmonic's phone app (A6) exists. The watch app's id, `0e4c31d8-1388-4543-941f-87c46f1ca7c0`
+in `manifest.xml`, is the one the phone app must name to reach it.
+
+1. Build the app for the watch, signed with your own Connect IQ developer key (the `.der` file
+   Connect IQ made for you; keep it out of this repo):
+
+   ```bash
+   SDK="$(cat ~/Library/Application\ Support/Garmin/ConnectIQ/current-sdk.cfg)"
+   "$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -r -o bin/harmonic.prg -y <path to your developer_key.der>
+   ```
+
+2. Plug the watch into the Mac with its USB cable. macOS shows it only through an MTP app, such as
+   OpenMTP or Android File Transfer.
+3. Copy `bin/harmonic.prg` into the watch's `GARMIN/APPS` folder.
+4. Unplug the watch. Harmonic appears in its list of apps.
+5. On the phone, keep Garmin Connect running and paired with the watch, and install Harmonic's
+   phone app.
+6. Open Harmonic on the watch. It asks the phone for its state, and the reading appears within a
+   few seconds.
+
+To remove it, delete `harmonic.prg` from `GARMIN/APPS` the same way.
 
 ## Screen pictures
 

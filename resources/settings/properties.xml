@@ -1,9 +1,0 @@
-<properties>
-    <property id="reading" type="number">0</property>
-    <property id="pumpConnected" type="boolean">true</property>
-    <property id="bolus" type="number">0</property>
-    <property id="deliver" type="number">0</property>
-    <property id="check" type="number">0</property>
-    <property id="cancel" type="number">0</property>
-    <property id="log" type="number">0</property>
-</properties>

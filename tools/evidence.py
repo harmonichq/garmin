@@ -1,7 +1,7 @@
 """Takes a simulator picture of every screen state in the design, beside the design's own.
 
-For each state it builds the app with a Start module that opens straight onto that
-state (the made-up phone never answers and results never close, so the screen holds
+For each state it builds the app, with the tests' made-up phone at the far end of the
+link, and a Start module that opens straight onto that state (the made-up phone never answers and results never close, so the screen holds
 still), runs it in the Connect IQ simulator, which must already be open, and captures
 the simulator's window. Pictures go to docs/evidence/w1/: the simulator's as <state>.png,
 the design's as design/<state>.png.
@@ -17,13 +17,15 @@ SDK = open(os.path.expanduser("~/Library/Application Support/Garmin/ConnectIQ/cu
 OUT = os.path.join(ROOT, "docs", "evidence", "w1")
 GEN = os.path.join(ROOT, "bin", "evidence")
 
-HEAD = "import Toybox.Lang;\nimport Toybox.WatchUi;\n\nmodule Start {\n    function views(phone as Phone) as [WatchUi.Views, WatchUi.InputDelegates] {\n        $.closeAfterMs = 0;\n        phone.answerMs = 0;\n"
+HEAD = ("import Toybox.Lang;\nimport Toybox.WatchUi;\n\nmodule Start {\n    var made as MadeUp or Null = null;\n\n"
+        "    function link() as Link {\n        made = new MadeUp();\n        return made as MadeUp;\n    }\n\n"
+        "    function views() as [WatchUi.Views, WatchUi.InputDelegates] {\n        $.closeAfterMs = 0;\n        var phone = made as MadeUp;\n        phone.answerMs = 0;\n")
 TAIL = "    }\n}\n"
 
 
 def reading(r): return f'        phone.reading = "{r}";\n'
-def glucose(r, extra=""): return reading(r) + extra + "        return [new GlucoseView(), new PageDelegate(0, null)];\n"
-def actions(r, extra=""): return reading(r) + extra + "        var v = new ActionsView();\n        return [v, new PageDelegate(1, v)];\n"
+def glucose(r, extra=""): return reading(r) + extra + "        phone.push();\n        return [new GlucoseView(), new PageDelegate(0, null)];\n"
+def actions(r, extra=""): return reading(r) + extra + "        phone.push();\n        var v = new ActionsView();\n        return [v, new PageDelegate(1, v)];\n"
 def typed(n): return "        var e = new Entry();\n" + "".join(f'        e.press("{c}");\n' for c in n)
 def pad(kind, n): return typed(n) + f"        var v = new PadView(:{kind}, e);\n        return [v, new PadDelegate(v)];\n"
 def result(kind, grams=45, extra=""):
@@ -93,11 +95,11 @@ def main():
     os.makedirs(GEN, exist_ok=True)
     os.makedirs(os.path.join(OUT, "design"), exist_ok=True)
     jungle = os.path.join(ROOT, "bin", "evidence.jungle")
-    open(jungle, "w").write(f"project.manifest = {ROOT}/manifest.xml\nbase.sourcePath = {ROOT}/source;{GEN}\nbase.resourcePath = {ROOT}/resources\n")
+    open(jungle, "w").write(f"project.manifest = {ROOT}/manifest.xml\nbase.sourcePath = {ROOT}/source;{ROOT}/test;{GEN}\nbase.resourcePath = {ROOT}/resources\n")
     prg = os.path.join(ROOT, "bin", "evidence.prg")
     for name in names:
         open(os.path.join(GEN, "Start.mc"), "w").write(HEAD + STATES[name] + TAIL)
-        b = subprocess.run([f"{SDK}/bin/monkeyc", "-f", jungle, "-d", "venu445mm", "-o", prg, "-y", key], capture_output=True, text=True)
+        b = subprocess.run([f"{SDK}/bin/monkeyc", "-f", jungle, "-d", "venu445mm", "-t", "-o", prg, "-y", key], capture_output=True, text=True)
         if "BUILD SUCCESSFUL" not in b.stdout:
             sys.exit(f"{name}: build failed\n{b.stdout}{b.stderr}")
         run = subprocess.Popen([f"{SDK}/bin/monkeydo", prg, "venu445mm"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
