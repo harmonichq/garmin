@@ -79,4 +79,5 @@ The SDK ships the same pages offline under `doc/` in the SDK folder.
 
 22. **fact:** Building with `-k` turns on profiling on the watch. A `<appname>.PRF` then lands in `GARMIN/APPS/LOGS`, and the simulator's profiler opens it. Source: [Core Topics: Profiling](https://developer.garmin.com/connect-iq/core-topics/profiling/).
     - Rule: confirm every speed theory here with a profile from the watch. The simulator's times do not carry over to it.
+    - Rule: agents never start the simulator, `monkeydo` or `connectiq`, because they put error dialogs on Connor's screen. An agent builds with `-k` and hands the build over. Connor installs it on the watch and opens the `.PRF` in the profiler himself.
 23. **fact (this repo):** Simulator, fresh start: Glucose 537 ms. Actions first swipe 1,314 ms, second 189 ms. Keypad first open 639 ms, second 160 ms. Source: hand-over notes for PR 16, harness `bin/perf/Start.mc`.
