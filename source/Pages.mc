@@ -64,9 +64,8 @@ class ActionsView extends WatchUi.View {
 
     function onShow() as Void { opened = null; }
 
-    // Bolus and Log carbs, for their held look: see Press.
-    function zones() as Array<WatchUi.Drawable> {
-        return Press.zones([[44, 208, 366, 96], [78, 320, 298, 90]]);
+    function onLayout(dc as Graphics.Dc) as Void {
+        setLayout(Press.zones([[44, 208, 366, 96], [78, 320, 298, 90]]));
     }
 
     function onHide() as Void { _tick.stop(); }
@@ -144,146 +143,26 @@ class Tick {
     }
 }
 
-// Glucose and Actions, swiped up and down. One view draws both and the page dots over
-// them, so the dots stay still while the pages slide: during a slide the two pages move
-// as pictures under the dots. Garmin's own slides move the whole view, dots included,
-// and its page loop draws its own indicator instead of these dots.
+// Glucose and Actions, Garmin's page loop, swiped up and down. The watch slides the pages
+// and shows its own page dots, which stay in place while the pages move.
 function pages() as [WatchUi.Views, WatchUi.InputDelegates] {
-    var v = new PagesView();
-    return [v, new PagesDelegate(v)];
+    var loop = new WatchUi.ViewLoop(new PageFactory(), {:page => 0, :wrap => true, :color => Draw.INK});
+    return [loop, new WatchUi.ViewLoopDelegate(loop)];
 }
 
-class PagesView extends WatchUi.View {
-    // How long a slide takes, in seconds, close to the watch's own.
-    const SLIDE_S = 0.3;
+class PageFactory extends WatchUi.ViewLoopFactory {
+    function initialize() { ViewLoopFactory.initialize(); }
 
-    var page as Number = 0;   // 0 Glucose, 1 Actions
-    var glucose as GlucoseView = new GlucoseView();
-    var actions as ActionsView = new ActionsView();
+    function getSize() as Number { return 2; }
 
-    private var _slide as Slide or Null = null;
-
-    function initialize() { View.initialize(); }
-
-    function onLayout(dc as Graphics.Dc) as Void { setLayout(page == 1 ? actions.zones() : []); }
-
-    function onShow() as Void { if (page == 1) { actions.onShow(); } }
-
-    function onHide() as Void {
-        glucose.onHide();
-        actions.onHide();
-    }
-
-    function current() as GlucoseView or ActionsView { return page == 0 ? glucose : actions; }
-
-    function sliding() as Boolean { return _slide != null; }
-
-    function onUpdate(dc as Graphics.Dc) as Void {
-        var s = _slide;
-        if (s != null) {
-            s.draw(dc);
-            Draw.pages(dc, s.locY < 227 ? 1 - page : page);
-        } else {
-            current().onUpdate(dc);
-            Draw.pages(dc, page);
-        }
-    }
-
-    // Turns to the other page: the next one comes up from below, the previous one down
-    // from above. With no room for the two pictures a slide needs, the page changes at once.
-    function turn(next as Boolean) as Void {
-        if (_slide != null) { return; }
-        var from = current();
-        page = 1 - page;
-        if (page == 1) { actions.onShow(); }
-        setLayout(page == 1 ? actions.zones() : []);
-        try {
-            var s = new Slide(from, current(), next);
-            _slide = s;
-            WatchUi.animate(s, :locY, WatchUi.ANIM_TYPE_EASE_IN_OUT, 0, 454, SLIDE_S, method(:slid));
-        } catch (e) {
-            _slide = null;
-            WatchUi.requestUpdate();
-        }
-        // Drawn into the slide's picture, the page left behind stops its redraws after.
-        from.onHide();
-    }
-
-    // The slide is over: its pictures are let go, and the page draws itself again.
-    function slid() as Void {
-        _slide = null;
-        WatchUi.requestUpdate();
+    function getView(page as Number) as [WatchUi.ViewLoopFactory.Views] or [WatchUi.ViewLoopFactory.Views, WatchUi.ViewLoopFactory.Delegates] {
+        if (page == 0) { return [new GlucoseView(), new PageDelegate(0, null)]; }
+        var v = new ActionsView();
+        return [v, new PageDelegate(1, v)];
     }
 }
 
-// Two pages as pictures, moving together by locY (0 to 454) while a slide runs.
-class Slide extends WatchUi.Drawable {
-    private var _from as Graphics.BufferedBitmapReference;
-    private var _to as Graphics.BufferedBitmapReference;
-    private var _up as Boolean;
-
-    function initialize(from as WatchUi.View, to as WatchUi.View, up as Boolean) {
-        Drawable.initialize({:locX => 0, :locY => 0});
-        _from = picture(from);
-        _to = picture(to);
-        _up = up;
-    }
-
-    private function picture(v as WatchUi.View) as Graphics.BufferedBitmapReference {
-        var ref = Graphics.createBufferedBitmap({:width => 454, :height => 454});
-        v.onUpdate((ref.get() as Graphics.BufferedBitmap).getDc());
-        return ref;
-    }
-
-    function draw(dc as Graphics.Dc) as Void {
-        var y = locY.toNumber();
-        if (_up) {
-            dc.drawBitmap(0, -y, _from);
-            dc.drawBitmap(0, 454 - y, _to);
-        } else {
-            dc.drawBitmap(0, y, _from);
-            dc.drawBitmap(0, y - 454, _to);
-        }
-    }
-}
-
-class PagesDelegate extends WatchUi.BehaviorDelegate {
-    private var _view as PagesView;
-    private var _pages as Array<PageDelegate>;
-
-    function initialize(view as PagesView) {
-        BehaviorDelegate.initialize();
-        _view = view;
-        _pages = [new PageDelegate(0, null), new PageDelegate(1, view.actions)];
-    }
-
-    function onNextPage() as Boolean {
-        _view.turn(true);
-        return true;
-    }
-
-    function onPreviousPage() as Boolean {
-        _view.turn(false);
-        return true;
-    }
-
-    // Taps and touches go to the page showing, and none while the pages slide.
-    function onTap(event as WatchUi.ClickEvent) as Boolean {
-        return _view.sliding() ? true : here().onTap(event);
-    }
-
-    function onSelectable(event as WatchUi.SelectableEvent) as Boolean {
-        return _view.sliding() ? false : here().onSelectable(event);
-    }
-
-    function onDrag(event as WatchUi.DragEvent) as Boolean {
-        return _view.sliding() ? false : here().onDrag(event);
-    }
-
-    private function here() as PageDelegate { return _pages[_view.page]; }
-}
-
-// Taps and touches on Glucose or Actions, from PagesDelegate.
+// Taps and touches on Glucose and Actions. Swipes are the page loop's.
 class PageDelegate extends WatchUi.BehaviorDelegate {
     private var _page as Number;
     private var _actions as ActionsView or Null;
