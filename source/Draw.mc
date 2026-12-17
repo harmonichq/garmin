@@ -31,15 +31,25 @@ module Draw {
     // Roboto for words, Yantramanav for numbers, both regular weight, at a size in pixels.
     // The watch sizes a font by its line height, not its em, so a size in px is scaled up
     // by each face's ascent plus descent: 1.173 em for Roboto, 1.297 em for Yantramanav.
-    function words(px as Number) as Graphics.VectorFont { return font("RobotoRegular", px, 0, 1.173); }
+    function words(px as Number) as Graphics.FontType { return font("RobotoRegular", px, 0, 1.173); }
 
-    function nums(px as Number) as Graphics.VectorFont { return font("YantramanavRegular", px, 1, 1.297); }
+    function nums(px as Number) as Graphics.FontType { return font("YantramanavRegular", px, 1, 1.297); }
 
-    function font(face as String, px as Number, k as Number, line as Float) as Graphics.VectorFont {
+    // With the watch's picture memory full, a font cannot load: the text is then drawn in
+    // the watch's own font closest in size, none under 31 px, and the font is tried again
+    // at the next draw.
+    function font(face as String, px as Number, k as Number, line as Float) as Graphics.FontType {
         var key = px * 2 + k;
         var f = _fonts[key];
         if (f == null) {
-            f = Graphics.getVectorFont({:face => face, :size => (px * line + 0.5).toNumber()}) as Graphics.VectorFont;
+            try {
+                f = Graphics.getVectorFont({:face => face, :size => (px * line + 0.5).toNumber()}) as Graphics.VectorFont or Null;
+            } catch (e) {
+                f = null;
+            }
+            if (f == null) {
+                return k == 1 && px >= 60 ? Graphics.FONT_NUMBER_MEDIUM : px >= 40 ? Graphics.FONT_LARGE : Graphics.FONT_SMALL;
+            }
             _fonts[key] = f;
         }
         return f;
