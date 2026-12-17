@@ -1,5 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
@@ -22,9 +23,11 @@ function drawReading(dc as Graphics.Dc, cx as Number, y as Number, px as Number,
     if (deg != null) { Draw.arrow(dc, x + wide + g + a / 2, y, a, deg as Number, old ? Draw.OLD : Chart.zoneColour(v)); }
 }
 
-// Glucose: the reading, its age, the chart and insulin on board.
+// Glucose: the reading, its age, the chart and insulin on board. At start the chart
+// comes a moment after the reading: its first draw is the slowest part of the screen.
 class GlucoseView extends WatchUi.View {
-    private var _tick as Tick = new Tick();
+    var until as Number = 0;          // when what it shows next changes, in Unix seconds
+    var charted as Boolean = false;   // the chart has been drawn once
 
     function initialize() { View.initialize(); }
 
@@ -42,13 +45,17 @@ class GlucoseView extends WatchUi.View {
         }
         var late = level == Status.OLD || level == Status.NONE;
         Draw.text(dc, Draw.R, 129, st.ageText(), Draw.words(31), late ? Draw.WARN : Draw.META);
-        chart().draw(dc, s);
+        var next = st.nextChange();
+        if (charted) {
+            chart().draw(dc, s, level);
+        } else {
+            charted = true;
+            next = 0;   // drawn again at once, with the chart (PagesView.wake)
+        }
         var iob = st.iobText();
         if (iob != null) { Draw.iconLine(dc, 362, :drop, iob, Draw.INK, Draw.MEAL); }
-        _tick.at(st.nextChange());
+        until = s.now + next;
     }
-
-    function onHide() as Void { _tick.stop(); }
 }
 
 // Actions: the reading again, insulin on board, the last bolus, Bolus and Log carbs.
@@ -57,14 +64,11 @@ class ActionsView extends WatchUi.View {
     // one screen; Actions takes taps again when it shows again.
     var opened as Object or Null = null;
     var held as Symbol or Null = null;   // :bolus or :log, shown held after a tap
-
-    private var _tick as Tick = new Tick();
+    var until as Number = 0;             // when what it shows next changes, in Unix seconds
 
     function initialize() { View.initialize(); }
 
     function onShow() as Void { opened = null; }
-
-    function onHide() as Void { _tick.stop(); }
 
     function onUpdate(dc as Graphics.Dc) as Void {
         var s = phone().snapshot();
@@ -109,7 +113,7 @@ class ActionsView extends WatchUi.View {
         Draw.button(dc, 78, 320 + d, h ? Rez.Drawables.B298x90SurfHeld : Rez.Drawables.B298x90Surf);
         Draw.carbs(dc, 141, 364 + d, false, h);
         Draw.textAt(dc, 168, 366 + d, "Log carbs", Draw.words(32), Draw.held(Draw.INK, h));
-        _tick.at(st.nextChange());
+        until = s.now + st.nextChange();
     }
 
     // An icon and its word, centred together on the Bolus button, d px lower when held.
@@ -124,21 +128,6 @@ class ActionsView extends WatchUi.View {
     }
 }
 
-// Redraws a screen when its reading's age next changes.
-class Tick {
-    private var _timer as Timer.Timer or Null = null;
-
-    function at(seconds as Number) as Void {
-        stop();
-        _timer = new Timer.Timer();
-        (_timer as Timer.Timer).start(new Lang.Method(WatchUi, :requestUpdate), seconds * 1000, false);
-    }
-
-    function stop() as Void {
-        if (_timer != null) { (_timer as Timer.Timer).stop(); _timer = null; }
-    }
-}
-
 // Glucose and Actions, swiped up and down. One view draws both and the page dots over
 // them, so the dots stay still while the pages slide: during a slide the two pages move
 // as pictures under the dots. Garmin's own slides move the whole view, dots included,
@@ -148,27 +137,42 @@ function pages() as [WatchUi.Views, WatchUi.InputDelegates] {
     return [v, new PagesDelegate(v)];
 }
 
+// Each page is kept as a held picture, drawn again only when what it shows changes, and
+// put on screen whole. Just after the page on screen settles, the other page is drawn
+// ahead and the next screen's pictures are loaded, so a swipe or a tap starts with
+// nothing to draw (docs/performance.md, rules 6 and 21). One timer does that work and
+// redraws the page when its reading's age next changes: the watch allows few timers.
 class PagesView extends WatchUi.View {
     // How long a slide takes, in seconds, close to the watch's own.
     const SLIDE_S = 0.3;
+    // How soon after a page settles the work ahead starts, in ms: the watch's shortest timer.
+    const AHEAD_MS = 50;
 
     var page as Number = 0;   // 0 Glucose, 1 Actions
     var glucose as GlucoseView = new GlucoseView();
     var actions as ActionsView = new ActionsView();
 
     private var _slide as Slide or Null = null;
-    // The two pictures a slide draws the pages into, made once and used for every slide.
-    // Between slides they are not held, so the watch may drop them; each slide draws
-    // into them afresh, and makes them again if they were dropped.
-    private var _pictures as Array<Graphics.BufferedBitmapReference> or Null = null;
+    // Each page's picture, what it was drawn from (the phone's change count and shows())
+    // and until when it holds. The pictures are held, so the watch cannot drop them.
+    private var _pictures as Array<Graphics.BufferedBitmap or Null> = [null, null];
+    private var _version as Array<Number> = [-1, -1];
+    private var _shown as Array<Number> = [-1, -1];
+    private var _until as Array<Number> = [0, 0];
+    private var _timer as Timer.Timer or Null = null;
+    private var _wake as Method() as Void or Null = null;   // ahead(), made once
+    private var _loaded as Number = -1;   // the page whose next screen's pictures are loaded
 
     function initialize() { View.initialize(); }
 
-    function onShow() as Void { if (page == 1) { actions.onShow(); } }
+    // Back from a screen a tap opened, which let its pictures go.
+    function onShow() as Void {
+        if (page == 1) { actions.onShow(); }
+        _loaded = -1;
+    }
 
     function onHide() as Void {
-        glucose.onHide();
-        actions.onHide();
+        if (_timer != null) { (_timer as Timer.Timer).stop(); }
     }
 
     function current() as GlucoseView or ActionsView { return page == 0 ? glucose : actions; }
@@ -180,60 +184,123 @@ class PagesView extends WatchUi.View {
         if (s != null) {
             s.draw(dc);
             Draw.pages(dc, s.locY < 227 ? 1 - page : page);
-        } else {
-            current().onUpdate(dc);
-            Draw.pages(dc, page);
+            return;
         }
+        if (fresh(page) || draw(page)) {
+            dc.drawBitmap(0, 0, _pictures[page] as Graphics.BufferedBitmap);
+        } else {
+            // With no room for the picture, the page draws straight onto the screen.
+            current().onUpdate(dc);
+        }
+        Draw.pages(dc, page);
+        after(AHEAD_MS);
+    }
+
+    // Runs ahead() once, ms from now, in place of any run still to come.
+    private function after(ms as Number) as Void {
+        if (_timer == null) {
+            _timer = new Timer.Timer();
+            _wake = method(:ahead);
+        }
+        var t = _timer as Timer.Timer;
+        t.stop();
+        t.start(_wake as Method() as Void, ms < AHEAD_MS ? AHEAD_MS : ms, false);
+    }
+
+    // The work ahead, one piece a tick: the chart Glucose left for later, then the other
+    // page's picture, then the pictures of the screen a tap here would open. Then it
+    // waits until the page's reading's age next changes, and redraws it.
+    function ahead() as Void {
+        if (_slide != null) { return; }
+        var now = Time.now().value();
+        var until = current().until;
+        if (until <= now) {
+            WatchUi.requestUpdate();
+            return;
+        }
+        if (!fresh(1 - page) && draw(1 - page)) {
+            after(AHEAD_MS);
+            return;
+        }
+        if (_loaded != page) {
+            _loaded = page;
+            if (page == 0) {
+                Draw.load(Draw.actionsPictures());
+            } else {
+                Draw.load(Draw.padPictures());
+                Draw.padFonts();
+            }
+        }
+        after((until - now) * 1000);
+    }
+
+    // What a page's picture shows apart from the time and the phone's state: on Glucose
+    // the chart's hours, on Actions the button shown held.
+    private function shows(k as Number) as Number {
+        if (k == 0) { return chart().hours; }
+        var h = actions.held;
+        return h == :bolus ? 1 : h == :log ? 2 : 0;
+    }
+
+    private function fresh(k as Number) as Boolean {
+        return _pictures[k] != null && _version[k] == phone().version && _shown[k] == shows(k)
+            && Time.now().value() < _until[k];
+    }
+
+    // Draws page k into its picture. False with no room for the picture.
+    private function draw(k as Number) as Boolean {
+        var p = _pictures[k];
+        if (p == null) {
+            try {
+                p = Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap or Null;
+            } catch (e) {
+                p = null;
+            }
+            if (p == null) { return false; }
+            _pictures[k] = p;
+        }
+        var v = k == 0 ? glucose : actions;
+        v.onUpdate(p.getDc());
+        _version[k] = phone().version;
+        _shown[k] = shows(k);
+        _until[k] = v.until;
+        return true;
     }
 
     // Turns to the other page: the next one comes up from below, the previous one down
     // from above. With no room for the two pictures a slide needs, the page changes at once.
     function turn(next as Boolean) as Void {
         if (_slide != null) { return; }
-        var from = current();
-        page = 1 - page;
-        if (page == 1) { actions.onShow(); }
-        try {
-            if (_pictures == null) {
-                _pictures = [Graphics.createBufferedBitmap({:width => 454, :height => 454}),
-                             Graphics.createBufferedBitmap({:width => 454, :height => 454})];
-            }
-            var p = _pictures as Array<Graphics.BufferedBitmapReference>;
-            var a = p[0].get() as Graphics.BufferedBitmap or Null;
-            var b = p[1].get() as Graphics.BufferedBitmap or Null;
-            if (a != null && b != null) {
-                var s = new Slide(from, a, current(), b, next);
-                _slide = s;
-                WatchUi.animate(s, :locY, WatchUi.ANIM_TYPE_EASE_IN_OUT, 0, 454, SLIDE_S, method(:slid));
-            }
-        } catch (e) {
-            _slide = null;
+        var from = page;
+        var to = 1 - page;
+        page = to;
+        if (to == 1) { actions.onShow(); }
+        var a = _pictures[from];
+        if (a != null && (fresh(to) || draw(to))) {
+            var s = new Slide(a, _pictures[to] as Graphics.BufferedBitmap, next);
+            _slide = s;
+            WatchUi.animate(s, :locY, WatchUi.ANIM_TYPE_EASE_IN_OUT, 0, 454, SLIDE_S, method(:slid));
+        } else {
+            WatchUi.requestUpdate();
         }
-        if (_slide == null) { WatchUi.requestUpdate(); }
-        // Drawn into the slide's picture, the page left behind stops its redraws after.
-        from.onHide();
     }
 
-    // The slide is over: its pictures are no longer held, and the page draws itself again.
     function slid() as Void {
         _slide = null;
         WatchUi.requestUpdate();
     }
 }
 
-// Two pages drawn into pictures, moving together by locY (0 to 454) while a slide runs.
-// The slide holds the pictures, so the watch cannot drop them before it ends.
+// Two page pictures moving together by locY (0 to 454) while a slide runs.
 class Slide extends WatchUi.Drawable {
     private var _from as Graphics.BufferedBitmap;
     private var _to as Graphics.BufferedBitmap;
     private var _up as Boolean;
 
-    function initialize(from as WatchUi.View, a as Graphics.BufferedBitmap, to as WatchUi.View, b as Graphics.BufferedBitmap, up as Boolean) {
+    function initialize(from as Graphics.BufferedBitmap, to as Graphics.BufferedBitmap, up as Boolean) {
         Drawable.initialize({:locX => 0, :locY => 0});
-        from.onUpdate(a.getDc());
-        to.onUpdate(b.getDc());
-        _from = a;
-        _to = b;
+        _from = from;
+        _to = to;
         _up = up;
     }
 

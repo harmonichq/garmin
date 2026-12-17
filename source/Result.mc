@@ -44,9 +44,11 @@ class ResultView extends WatchUi.View {
         settled();
     }
 
+    // Its pictures are let go when it closes.
     function onHide() as Void {
         _shown = false;
         stop();
+        Draw.release(Draw.resultPictures());
     }
 
     function changed() as Void {

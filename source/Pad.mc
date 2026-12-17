@@ -8,6 +8,7 @@ const KEY_W = [169, 112, 169];
 const KEY_CX = [115, 227, 339];
 // Number keys 66 px tall, Next and Log 78 px (design: Tokens).
 const PAD_DONE_Y = 376;
+const KEY_H = 67;   // a key's picture's height (tools/lit.py)
 // The units' width between the - and + buttons (x 116 to 338), less 8 px each side.
 const UNITS_ROOM = 206;
 
@@ -21,11 +22,17 @@ function openPad(kind as Symbol, entry as Entry, push as Boolean) as PadView {
     return v;
 }
 
-// Bolus's first step, and Log carbs: type the carbs.
+// Bolus's first step, and Log carbs: type the carbs. Its still parts (the glow, the
+// title, the keys and Next or Log) are drawn once into a picture; each draw puts that
+// picture on screen, then the carbs typed and a held key on top. The watch draws the
+// keypad several times while it slides in, so those draws are copies (docs/performance.md,
+// rule 13). Its pictures are let go when it closes.
 class PadView extends WatchUi.View {
     var kind as Symbol;   // :bolus or :log
     var entry as Entry;
     var held as Number or Null = null;   // the key shown held after a tap, 0 to 11, or 12 for Next or Log
+
+    private var _face as Graphics.BufferedBitmap or Null = null;
 
     function initialize(kind as Symbol, entry as Entry) {
         View.initialize();
@@ -33,38 +40,88 @@ class PadView extends WatchUi.View {
         self.entry = entry;
     }
 
+    function onHide() as Void {
+        _face = null;
+        Draw.release(Draw.padPictures());
+    }
+
     function onUpdate(dc as Graphics.Dc) as Void {
+        var face = face();
+        if (face != null) {
+            dc.drawBitmap(0, 0, face);
+        } else {
+            still(dc);
+        }
+        Draw.text(dc, Draw.R, 73, entry.text(), Draw.nums(54), Draw.INK);
+        var h = held;
+        if (h != null) {
+            // The key drops 2 px: the screen behind it is put back first, so none of the
+            // key it covers shows past its edges.
+            if (h == 12) {
+                Draw.under(dc, Status.IN_RANGE, 0, PAD_DONE_Y, 454, 454 - PAD_DONE_Y);
+                bar(dc, true);
+            } else {
+                var col = h % 3;
+                Draw.under(dc, Status.IN_RANGE, KEY_X[col] as Number, keyTop(h / 3), KEY_W[col] as Number, KEY_H + Draw.HELD_DROP);
+                key(dc, h, true);
+            }
+        }
+    }
+
+    // The still parts, into a picture made once; null with no room for it.
+    private function face() as Graphics.BufferedBitmap or Null {
+        var f = _face;
+        if (f == null) {
+            try {
+                f = Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap or Null;
+            } catch (e) {
+                f = null;
+            }
+            if (f != null) {
+                still(f.getDc());
+                _face = f;
+            }
+        }
+        return f;
+    }
+
+    private function still(dc as Graphics.Dc) as Void {
         var log = kind == :log;
         Draw.top(dc, Status.IN_RANGE);
         Draw.text(dc, Draw.R, 28, log ? "Log carbs" : "Bolus", Draw.words(31), log ? Draw.MEAL : Draw.META);
-        Draw.text(dc, Draw.R, 73, entry.text(), Draw.nums(54), Draw.INK);
         dc.setAntiAlias(true);
-        var f = Draw.nums(46);
-        for (var i = 0; i < 12; i++) {
-            var col = i % 3;
-            var y = keyTop(i / 3);
-            var x = KEY_X[col] as Number;
-            var w = KEY_W[col] as Number;
-            var cx = KEY_CX[col] as Number;
-            var t = KEYS.substring(i, i + 1) as String;
-            var h = held == i;
-            if (h) { y += Draw.HELD_DROP; }
-            var dark = t.equals("+") || t.equals("<");
-            Draw.bitmap(dc, x, y, dark ? (h ? Rez.Drawables.KeyDark169Held : Rez.Drawables.KeyDark169)
-                                : w == 112 ? (h ? Rez.Drawables.Key112Held : Rez.Drawables.Key112)
-                                : h ? Rez.Drawables.Key169Held : Rez.Drawables.Key169);
-            if (t.equals("<")) {
-                var by = y + 33;
-                Draw.pen(dc, Draw.held(Draw.INK, h));
-                dc.fillPolygon([[cx - 21, by], [cx - 9, by - 13], [cx + 19, by - 13], [cx + 19, by + 13], [cx - 9, by + 13]]);
-                Draw.pen(dc, Draw.held(0x17191C, h));
-                Draw.line(dc, cx, by - 5, cx + 10, by + 5, 3);
-                Draw.line(dc, cx + 10, by - 5, cx, by + 5, 3);
-            } else {
-                Draw.text(dc, cx, y + 35.5, t, f, Draw.held(Draw.INK, h));
-            }
+        for (var i = 0; i < 12; i++) { key(dc, i, false); }
+        bar(dc, false);
+    }
+
+    // Key i, held or not.
+    private function key(dc as Graphics.Dc, i as Number, h as Boolean) as Void {
+        var col = i % 3;
+        var y = keyTop(i / 3);
+        var x = KEY_X[col] as Number;
+        var w = KEY_W[col] as Number;
+        var cx = KEY_CX[col] as Number;
+        var t = KEYS.substring(i, i + 1) as String;
+        if (h) { y += Draw.HELD_DROP; }
+        var dark = t.equals("+") || t.equals("<");
+        Draw.bitmap(dc, x, y, dark ? (h ? Rez.Drawables.KeyDark169Held : Rez.Drawables.KeyDark169)
+                            : w == 112 ? (h ? Rez.Drawables.Key112Held : Rez.Drawables.Key112)
+                            : h ? Rez.Drawables.Key169Held : Rez.Drawables.Key169);
+        if (t.equals("<")) {
+            var by = y + 33;
+            Draw.pen(dc, Draw.held(Draw.INK, h));
+            dc.fillPolygon([[cx - 21, by], [cx - 9, by - 13], [cx + 19, by - 13], [cx + 19, by + 13], [cx - 9, by + 13]]);
+            Draw.pen(dc, Draw.held(0x17191C, h));
+            Draw.line(dc, cx, by - 5, cx + 10, by + 5, 3);
+            Draw.line(dc, cx + 10, by - 5, cx, by + 5, 3);
+        } else {
+            Draw.text(dc, cx, y + 35.5, t, Draw.nums(46), Draw.held(Draw.INK, h));
         }
-        var h = held == 12;
+    }
+
+    // Next or Log, held or not.
+    private function bar(dc as Graphics.Dc, h as Boolean) as Void {
+        var log = kind == :log;
         var d = h ? Draw.HELD_DROP : 0;
         Draw.bitmap(dc, 0, PAD_DONE_Y + d, log ? (h ? Rez.Drawables.BarTealHeld : Rez.Drawables.BarTeal)
                                             : h ? Rez.Drawables.BarBlueHeld : Rez.Drawables.BarBlue);
@@ -151,6 +208,9 @@ class UnitsView extends WatchUi.View {
         self.entry = entry;
         self.dose = dose;
     }
+
+    // Its pictures are let go when it closes.
+    function onHide() as Void { Draw.release(Draw.unitsPictures()); }
 
     function onUpdate(dc as Graphics.Dc) as Void {
         Draw.top(dc, Status.IN_RANGE);

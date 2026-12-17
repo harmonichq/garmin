@@ -26,7 +26,7 @@ module Draw {
 
     var _fonts as Dictionary<Number, Graphics.VectorFont> = {};
     var _textures as Dictionary<String, Graphics.BitmapTexture> = {};
-    var _bitmaps as Dictionary<ResourceId, WatchUi.BitmapResource> = {};
+    var _bitmaps as Dictionary<ResourceId, WatchUi.BitmapResource> = {};   // loaded and held
 
     // Roboto for words, Yantramanav for numbers, both regular weight, at a size in pixels.
     // The watch sizes a font by its line height, not its em, so a size in px is scaled up
@@ -81,30 +81,112 @@ module Draw {
         dc.drawText(x, y, f, s, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
+    // The glow is opaque and this tall; the screen below it is black.
+    const GLOW_H = 196;
+
     // The screen's black, and the light at its top: blue in range, red low, yellow high,
-    // grey old. A radial glow from above the screen, as draw4's header().
+    // grey old. A radial glow from above the screen, as draw4's header(). Each pixel is
+    // filled once. Only the glow on screen is held.
     function top(dc as Graphics.Dc, level as Status.Level) as Void {
         dc.setAntiAlias(false);
         pen(dc, 0);
-        dc.clear();
-        dc.fillRectangle(0, 0, 454, 454);
-        var glow = level == Status.LOW ? Rez.Drawables.GlowRed
-                 : level == Status.HIGH ? Rez.Drawables.GlowYellow
-                 : level == Status.OLD || level == Status.NONE ? Rez.Drawables.GlowGrey : Rez.Drawables.GlowBlue;
+        dc.fillRectangle(0, GLOW_H, 454, 454 - GLOW_H);
+        var glow = glowFor(level);
+        if (_glow != null && _glow != glow) { _bitmaps.remove(_glow as ResourceId); }
+        _glow = glow;
         bitmap(dc, 0, 0, glow);
         dc.setAntiAlias(true);
     }
 
+    var _glow as ResourceId or Null = null;
+
+    function glowFor(level as Status.Level) as ResourceId {
+        return level == Status.LOW ? Rez.Drawables.GlowRed
+             : level == Status.HIGH ? Rez.Drawables.GlowYellow
+             : level == Status.OLD || level == Status.NONE ? Rez.Drawables.GlowGrey : Rez.Drawables.GlowBlue;
+    }
+
+    // The screen's background in one rectangle: black, with the glow's part of it on top.
+    // Lets a control be redrawn without the whole screen.
+    function under(dc as Graphics.Dc, level as Status.Level, x as Number, y as Number, w as Number, h as Number) as Void {
+        dc.setClip(x, y, w, h);
+        pen(dc, 0);
+        dc.fillRectangle(x, y, w, h);
+        if (y < GLOW_H) { bitmap(dc, 0, 0, glowFor(level)); }
+        dc.clearClip();
+    }
+
     // One of the app's pictures, at (x, y). The lit shapes (glow, buttons, keys) are
     // baked by tools/lit.py: drawn here, they would fill through gradient textures, which
-    // cost seconds on the watch.
+    // cost seconds on the watch. A picture is loaded once and held until its screen lets
+    // it go (release), so the watch never loads it in the middle of a draw it could
+    // have loaded ahead (load). With the watch's picture memory full it is left out.
     function bitmap(dc as Graphics.Dc, x as Numeric, y as Numeric, id as ResourceId) as Void {
+        var b = picture(id);
+        if (b != null) { dc.drawBitmap(x, y, b); }
+    }
+
+    // The picture itself, loaded: loadResource gives only a reference to it, which loads
+    // nothing until get(), and holding what get() returns keeps it loaded. Null with no
+    // room for it.
+    function picture(id as ResourceId) as WatchUi.BitmapResource or Null {
         var b = _bitmaps[id];
         if (b == null) {
-            b = WatchUi.loadResource(id) as WatchUi.BitmapResource;
-            _bitmaps[id] = b;
+            try {
+                b = (WatchUi.loadResource(id) as Graphics.BitmapReference).get() as WatchUi.BitmapResource or Null;
+            } catch (e) {
+                b = null;
+            }
+            if (b != null) { _bitmaps[id] = b; }
         }
-        dc.drawBitmap(x, y, b);
+        return b;
+    }
+
+    // Loads a screen's pictures ahead of its first draw (docs/performance.md, rule 6).
+    function load(ids as Array<ResourceId>) as Void {
+        for (var i = 0; i < ids.size(); i++) { picture(ids[i]); }
+    }
+
+    // Lets a screen's pictures go when it closes, so the watch may reuse their memory.
+    function release(ids as Array<ResourceId>) as Void {
+        for (var i = 0; i < ids.size(); i++) { _bitmaps.remove(ids[i]); }
+    }
+
+    // Each screen's pictures, held looks included.
+    function actionsPictures() as Array<ResourceId> {
+        return [Rez.Drawables.B366x96Blue, Rez.Drawables.B366x96BlueHeld, Rez.Drawables.B366x96Red,
+                Rez.Drawables.B366x96RedHeld, Rez.Drawables.B366x96Dark, Rez.Drawables.B298x90Surf,
+                Rez.Drawables.B298x90SurfHeld, Rez.Drawables.Carbs36, Rez.Drawables.Carbs36Held];
+    }
+
+    function padPictures() as Array<ResourceId> {
+        return [Rez.Drawables.Key169, Rez.Drawables.Key169Held, Rez.Drawables.KeyDark169,
+                Rez.Drawables.KeyDark169Held, Rez.Drawables.Key112, Rez.Drawables.Key112Held,
+                Rez.Drawables.BarTeal, Rez.Drawables.BarTealHeld, Rez.Drawables.BarBlue, Rez.Drawables.BarBlueHeld];
+    }
+
+    // The keypad's fonts, loaded ahead with its pictures. A font that cannot load now
+    // loads when it is drawn.
+    function padFonts() as Void {
+        try {
+            nums(54);
+            nums(46);
+            words(34);
+            words(31);
+        } catch (e) {
+        }
+    }
+
+    function unitsPictures() as Array<ResourceId> {
+        return [Rez.Drawables.B88x88Surf, Rez.Drawables.B88x88SurfHeld, Rez.Drawables.B300x92Blue,
+                Rez.Drawables.B300x92BlueHeld];
+    }
+
+    function resultPictures() as Array<ResourceId> {
+        return [Rez.Drawables.B92x92Teal, Rez.Drawables.B92x92Blue, Rez.Drawables.B92x92Red,
+                Rez.Drawables.B92x92Amber, Rez.Drawables.B300x90Teal, Rez.Drawables.B300x90TealHeld,
+                Rez.Drawables.B300x90Blue, Rez.Drawables.B300x90BlueHeld, Rez.Drawables.B326x90Red,
+                Rez.Drawables.B326x90RedHeld, Rez.Drawables.Carbs44];
     }
 
     // The page dots on the left: Glucose, then Actions.
@@ -116,13 +198,20 @@ module Draw {
     }
 
     // The bright top edge on a button: white over the button's own gradient, strong at
-    // the top and faint from halfway down (draw4's "hair").
-    function hair(lit as Array<Number>, h as Number) as Graphics.BitmapTexture {
+    // the top and faint from halfway down (draw4's "hair"). With no room for its picture,
+    // the edge is one colour, its middle one.
+    function hair(lit as Array<Number>, h as Number) as Graphics.BitmapTexture or Number {
         var key = "h" + lit[0] + "/" + lit[1] + "/" + h;
         var t = _textures[key];
         if (t == null) {
             // Held by its texture, so the watch never drops it (see Chart.draw).
-            var edge = Graphics.createBufferedBitmap({:width => 2, :height => h}).get() as Graphics.BufferedBitmap;
+            var edge = null;
+            try {
+                edge = Graphics.createBufferedBitmap({:width => 2, :height => h}).get() as Graphics.BufferedBitmap or Null;
+            } catch (e) {
+                edge = null;
+            }
+            if (edge == null) { return argb(255, mix(mix(lit[0], lit[1], 0.5), 0xFFFFFF, 0.12)); }
             var bdc = edge.getDc();
             for (var i = 0; i < h; i++) {
                 var f = i / (h - 1.0);

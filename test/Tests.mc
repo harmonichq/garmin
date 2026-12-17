@@ -883,8 +883,10 @@ module Tests {
     (:test)
     function pagesTurn(logger as Logger) as Boolean {
         quiet();
+        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
         var v = new PagesView();
         var d = new PagesDelegate(v);
+        v.onUpdate(bdc);
         d.onNextPage();
         var ok = check(logger, "next is Actions", v.page, 1);
         ok &= check(logger, "sliding", v.sliding(), true);
@@ -896,6 +898,93 @@ module Tests {
         ok &= check(logger, "back to Glucose", v.page, 0);
         v.slid();
         v.onHide();
+        return ok;
+    }
+
+    // At start Glucose shows the reading first and the chart on the next draw, a moment
+    // later; it never leaves the chart for later again.
+    (:test)
+    function readingBeforeChart(logger as Logger) as Boolean {
+        quiet();
+        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
+        var g = new GlucoseView();
+        var now = Time.now().value();
+        g.onUpdate(bdc);
+        var ok = check(logger, "first draw asks to be drawn again at once", g.until <= now + 1, true);
+        g.onUpdate(bdc);
+        ok &= check(logger, "then the chart, and a wait until the next change", g.until > now + 1, true);
+        g.onHide();
+        return ok;
+    }
+
+    // A swipe starts with nothing left to draw: once Glucose settles and the work ahead
+    // has drawn Actions, the slide starts at once, and the page shows again as a copy.
+    (:test)
+    function swipeStartsDrawn(logger as Logger) as Boolean {
+        quiet();
+        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
+        var v = new PagesView();
+        var d = new PagesDelegate(v);
+        v.onUpdate(bdc);
+        v.onUpdate(bdc);   // with the chart
+        v.ahead();         // Actions, drawn ahead
+        v.ahead();         // the keypad-to-be's pictures, loaded ahead
+        var t0 = System.getTimer();
+        d.onNextPage();
+        var t = System.getTimer() - t0;
+        var ok = check(logger, "sliding", v.sliding(), true);
+        logger.debug("Swipe start: " + t + " ms");
+        ok &= check(logger, "the swipe starts under 30 ms", t < 30, true);
+        v.slid();
+        t0 = System.getTimer();
+        v.onUpdate(bdc);
+        t = System.getTimer() - t0;
+        logger.debug("Actions after the slide: " + t + " ms");
+        ok &= check(logger, "Actions shows again as a copy, under 30 ms", t < 30, true);
+        v.onHide();
+        return ok;
+    }
+
+    // Sending a bolus, and letting a saved one go, each change what Actions shows, so
+    // each counts as a change: Actions' picture is drawn again, never left as it was.
+    (:test)
+    function sendsRedrawActions(logger as Logger) as Boolean {
+        quiet();
+        var before = phone().version;
+        var a = new Ask(:sending);
+        a.hundredths = 450;
+        a.grams = 30;
+        a.start();
+        var ok = check(logger, "a send is a change", phone().version > before, true);
+        Application.Storage.setValue("sent", ["old", 450, 30, Time.now().value() - 71]);
+        Application.Storage.deleteValue("state");   // so the bolus is let go at the snapshot below
+        var p = new Phone(new MadeUp());
+        before = p.version;
+        p.snapshot();
+        ok &= check(logger, "a saved bolus let go is a change", p.version > before, true);
+        return ok;
+    }
+
+    // A held key or Next draws over the keypad's still picture fast enough not to lag a
+    // tap, and the keypad lets its pictures go when it closes.
+    (:test)
+    function heldKeyOverStillKeypad(logger as Logger) as Boolean {
+        quiet();
+        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
+        var pv = new PadView(:bolus, new Entry());
+        pv.onUpdate(bdc);
+        pv.held = 4;
+        var t0 = System.getTimer();
+        pv.onUpdate(bdc);
+        var t = System.getTimer() - t0;
+        logger.debug("Keypad with 5 held: " + t + " ms");
+        var ok = check(logger, "held key under 50 ms", t < 50, true);
+        pv.held = 12;
+        t0 = System.getTimer();
+        pv.onUpdate(bdc);
+        t = System.getTimer() - t0;
+        ok &= check(logger, "held Next under 50 ms", t < 50, true);
+        pv.onHide();
         return ok;
     }
 
@@ -981,7 +1070,7 @@ module Tests {
         }
         var ok = check(logger, "back on Glucose", v.page, 0);
         var t0 = System.getTimer();
-        v.onUpdate(bdc);
+        v.glucose.onUpdate(bdc);
         var t = System.getTimer() - t0;
         logger.debug("Glucose at 24 hours after 30 swipes: " + t + " ms");
         ok &= check(logger, "chart from its picture, under 150 ms", t < 150, true);
@@ -1469,6 +1558,7 @@ module Tests {
         var g = new GlucoseView();
         var a = new ActionsView();
         g.onUpdate(bdc);
+        g.onUpdate(bdc);   // the first draw leaves the chart for this one
         a.onUpdate(bdc);
         var t0 = System.getTimer();
         g.onUpdate(bdc);
@@ -1501,6 +1591,7 @@ module Tests {
         var g = new GlucoseView();
         var ok = check(logger, "a day of readings", phone().snapshot().readings.size() >= 288, true);
         var spans = [3, 24];
+        g.onUpdate(bdc);   // the reading alone: the chart comes on the next draw
         for (var i = 0; i < spans.size(); i++) {
             chart().hours = spans[i] as Number;
             g.onUpdate(bdc);

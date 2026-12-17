@@ -1,4 +1,4 @@
-"""Bakes the watch's lit shapes into PNG resources: the top glow, the buttons, the
+"""Bakes the watch's lit shapes into picture resources: the top glow, the buttons, the
 keypad's keys and its Next/Log bar, and each control's held look.
 
 The watch fills shapes with a gradient only through bitmap textures, which cost hundreds
@@ -176,7 +176,9 @@ def main():
     for name, img in made:
         f = f"lit/{name}.png"
         img.save(os.path.join(OUT, f))
-        xml.append(f'    <bitmap id="{name}" filename="{f}" packingFormat="png"/>')
+        # Packed as the watch's own format: the fastest to load, PNG the slowest
+        # (docs/performance.md, rule 4).
+        xml.append(f'    <bitmap id="{name}" filename="{f}" packingFormat="default"/>')
     xml.append("</drawables>")
     open(os.path.join(OUT, "lit.xml"), "w").write("\n".join(xml) + "\n")
     print(len(made), "shapes")

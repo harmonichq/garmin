@@ -67,6 +67,8 @@ const PROTOCOL = 2;
 // under "sent", in hundredths; a version 1 watch stored it under "bolus", in tenths.
 class Phone {
     var onChange as Method() as Void or Null = null;
+    // Counts the changes: a picture of a screen drawn at one count is out of date at the next.
+    var version as Number = 0;
 
     private var _link as Link;
     private var _state as Snapshot;
@@ -135,9 +137,11 @@ class Phone {
         }
     }
 
+    // Both change what Actions shows, so both count as a change (see changed()).
     private function forget() as Void {
         _sent = null;
         Application.Storage.deleteValue("sent");
+        changed();
     }
 
     // The last state saved, by the app or by Listener while it was closed, shown until
@@ -179,6 +183,7 @@ class Phone {
         var id = newId();
         _sent = [id, hundredths, carbs, Time.now().value()];
         Application.Storage.setValue("sent", _sent);
+        changed();
         return send(id, "bolus", {"units" => hundredths, "carbs" => carbs}, done, id);
     }
 
@@ -341,6 +346,7 @@ class Phone {
     }
 
     private function changed() as Void {
+        version += 1;
         if (onChange != null) { (onChange as Method() as Void).invoke(); }
     }
 }
