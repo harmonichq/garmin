@@ -125,7 +125,7 @@ class ResultView extends WatchUi.View {
             if (word != null) { Draw.text(dc, Draw.R, 314, word, Draw.words(32), Draw.META); }
         } else if (kind == :sent || kind == :logged) {
             var teal = kind == :logged;
-            Draw.button(dc, Draw.R - 46, 108, 92, 92, 46, teal ? Draw.LIT_TEAL : Draw.LIT_BLUE);
+            Draw.button(dc, Draw.R - 46, 108, teal ? Rez.Drawables.B92x92Teal : Rez.Drawables.B92x92Blue);
             Draw.tick(dc, 108, teal ? Draw.ON_TEAL : Draw.ON_BLUE);
             Draw.text(dc, Draw.R, 256, amount, big, Draw.INK);
             Draw.text(dc, Draw.R, 314, teal ? "Logged" : "Sent to pump", Draw.words(32), Draw.META);
@@ -134,13 +134,13 @@ class ResultView extends WatchUi.View {
             mark(dc, 52, :cross);
             Draw.text(dc, Draw.R, 200, amount, big, Draw.INK);
             Draw.text(dc, Draw.R, log ? 262 : 258, log ? "Not logged" : "Not sent", Draw.words(32), Draw.LOW);
-            Draw.button(dc, 77, 310, 300, 90, 45, log ? Draw.LIT_TEAL : Draw.LIT_BLUE);
+            Draw.button(dc, 77, 310, log ? Rez.Drawables.B300x90Teal : Rez.Drawables.B300x90Blue);
             Draw.text(dc, Draw.R, 357, "Try again", Draw.words(34), log ? Draw.ON_TEAL : Draw.ON_BLUE);
         } else if (kind == :noAnswer) {
             mark(dc, 52, :question);
             Draw.text(dc, Draw.R, 200, amount, big, Draw.INK);
             Draw.text(dc, Draw.R, 258, "No answer from pump", Draw.words(32), Draw.WARN);
-            Draw.button(dc, 77, 310, 300, 90, 45, Draw.LIT_BLUE);
+            Draw.button(dc, 77, 310, Rez.Drawables.B300x90Blue);
             Draw.text(dc, Draw.R, 357, "Check again", Draw.words(34), Draw.ON_BLUE);
         } else if (kind == :canceled) {
             mark(dc, 96, :cross);
@@ -153,7 +153,7 @@ class ResultView extends WatchUi.View {
             mark(dc, 62, :bang);
             Draw.text(dc, Draw.R, 205, "Bolus may still be running", Draw.words(35), Draw.INK);
             Draw.text(dc, Draw.R, 258, "No answer from pump", Draw.words(31), Draw.WARN);
-            Draw.button(dc, 64, 310, 326, 90, 45, Draw.LIT_RED);
+            Draw.button(dc, 64, 310, Rez.Drawables.B326x90Red);
             Draw.text(dc, Draw.R, 357, "Try again", Draw.words(34), Draw.ON_RED);
         }
     }
@@ -161,10 +161,10 @@ class ResultView extends WatchUi.View {
     // The lit circle at the top of a result: a red cross, or an amber ? or !.
     private function mark(dc as Graphics.Dc, y as Number, what as Symbol) as Void {
         if (what == :cross) {
-            Draw.button(dc, Draw.R - 46, y, 92, 92, 46, Draw.LIT_RED);
+            Draw.button(dc, Draw.R - 46, y, Rez.Drawables.B92x92Red);
             Draw.cross(dc, Draw.R, y + 46, 56, 2.6, Draw.ON_RED);
         } else {
-            Draw.button(dc, Draw.R - 46, y, 92, 92, 46, Draw.LIT_AMBER);
+            Draw.button(dc, Draw.R - 46, y, Rez.Drawables.B92x92Amber);
             Draw.text(dc, Draw.R, y + 49, what == :question ? "?" : "!", Draw.words(62), Draw.ON_AMBER);
         }
     }

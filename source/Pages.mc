@@ -45,7 +45,6 @@ class GlucoseView extends WatchUi.View {
         app().chart.draw(dc, s);
         var iob = st.iobText();
         if (iob != null) { Draw.iconLine(dc, 362, :drop, iob, Draw.INK, Draw.MEAL); }
-        Draw.pages(dc, 0);
         _tick.at(st.nextChange());
     }
 
@@ -90,22 +89,21 @@ class ActionsView extends WatchUi.View {
 
         var f = Draw.words(34);
         if (state == :running) {
-            Draw.button(dc, 44, 208, 366, 96, 48, Draw.LIT_RED);
+            Draw.button(dc, 44, 208, Rez.Drawables.B366x96Red);
             label(dc, :cross, "Cancel bolus", Draw.ON_RED);
         } else if (state == :off) {
-            Draw.button(dc, 44, 208, 366, 96, 48, Draw.LIT_DARK);
+            Draw.button(dc, 44, 208, Rez.Drawables.B366x96Dark);
             label(dc, :unlink, "Bolus", 0x7A736A);
         } else if (state == :noAnswer) {
-            Draw.button(dc, 44, 208, 366, 96, 48, Draw.LIT_BLUE);
+            Draw.button(dc, 44, 208, Rez.Drawables.B366x96Blue);
             Draw.text(dc, Draw.R, 257, "Check again", f, Draw.ON_BLUE);
         } else {
-            Draw.button(dc, 44, 208, 366, 96, 48, Draw.LIT_BLUE);
+            Draw.button(dc, 44, 208, Rez.Drawables.B366x96Blue);
             label(dc, :drop, "Bolus", Draw.ON_BLUE);
         }
-        Draw.button(dc, 78, 320, 298, 90, 45, Draw.LIT_SURF);
+        Draw.button(dc, 78, 320, Rez.Drawables.B298x90Surf);
         Draw.carbs(dc, 141, 364, false);
         Draw.textAt(dc, 168, 366, "Log carbs", Draw.words(32), Draw.INK);
-        Draw.pages(dc, 1);
         _tick.at(st.nextChange());
     }
 
@@ -136,7 +134,26 @@ class Tick {
     }
 }
 
-// Glucose and Actions, a page loop swiped up and down.
+// Glucose and Actions, Garmin's page loop, swiped up and down. The watch slides the pages
+// and shows its own page dots, which stay in place while the pages move.
+function pages() as [WatchUi.Views, WatchUi.InputDelegates] {
+    var loop = new WatchUi.ViewLoop(new PageFactory(), {:page => 0, :wrap => true, :color => Draw.INK});
+    return [loop, new WatchUi.ViewLoopDelegate(loop)];
+}
+
+class PageFactory extends WatchUi.ViewLoopFactory {
+    function initialize() { ViewLoopFactory.initialize(); }
+
+    function getSize() as Number { return 2; }
+
+    function getView(page as Number) as [WatchUi.ViewLoopFactory.Views] or [WatchUi.ViewLoopFactory.Views, WatchUi.ViewLoopFactory.Delegates] {
+        if (page == 0) { return [new GlucoseView(), new PageDelegate(0, null)]; }
+        var v = new ActionsView();
+        return [v, new PageDelegate(1, v)];
+    }
+}
+
+// Taps on Glucose and Actions. Swipes are the page loop's.
 class PageDelegate extends WatchUi.BehaviorDelegate {
     private var _page as Number;
     private var _actions as ActionsView or Null;
@@ -145,20 +162,6 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
         BehaviorDelegate.initialize();
         _page = page;
         _actions = actions;
-    }
-
-    function onNextPage() as Boolean { return turn(WatchUi.SLIDE_UP); }
-
-    function onPreviousPage() as Boolean { return turn(WatchUi.SLIDE_DOWN); }
-
-    private function turn(slide as WatchUi.SlideType) as Boolean {
-        if (_page == 0) {
-            var v = new ActionsView();
-            WatchUi.switchToView(v, new PageDelegate(1, v), slide);
-        } else {
-            WatchUi.switchToView(new GlucoseView(), new PageDelegate(0, null), slide);
-        }
-        return true;
     }
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {

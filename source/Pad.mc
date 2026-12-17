@@ -44,8 +44,7 @@ class PadView extends WatchUi.View {
             var w = KEY_W[col] as Number;
             var cx = KEY_CX[col] as Number;
             var t = KEYS.substring(i, i + 1) as String;
-            var lit = t.equals("+") || t.equals("<") ? Draw.KEY_DARK : Draw.KEY;
-            Draw.slab(dc, x, y, w, 66.5, 5, lit, 0.22, 4, 1.5);
+            Draw.bitmap(dc, x, y, t.equals("+") || t.equals("<") ? Rez.Drawables.KeyDark169 : w == 112 ? Rez.Drawables.Key112 : Rez.Drawables.Key169);
             if (t.equals("<")) {
                 var by = y + 33;
                 Draw.pen(dc, Draw.INK);
@@ -57,8 +56,7 @@ class PadView extends WatchUi.View {
                 Draw.text(dc, cx, y + 35.5, t, f, Draw.INK);
             }
         }
-        var lit = log ? Draw.LIT_TEAL : Draw.LIT_BLUE;
-        Draw.slab(dc, 0, PAD_DONE_Y, 454, 78.0, 0, lit, 0.8, 70, 2.0);
+        Draw.bitmap(dc, 0, PAD_DONE_Y, log ? Rez.Drawables.BarTeal : Rez.Drawables.BarBlue);
         Draw.text(dc, Draw.R, 410, log ? "Log" : "Next", Draw.words(34), log ? Draw.ON_TEAL : Draw.ON_BLUE);
     }
 }
@@ -137,12 +135,12 @@ class UnitsView extends WatchUi.View {
         Draw.text(dc, Draw.R, 264, "units", f, Draw.META);
         for (var k = 0; k < 2; k++) {
             var x = k == 0 ? 72 : 382;
-            Draw.button(dc, x - 44, 150, 88, 88, 44, Draw.LIT_SURF);
+            Draw.button(dc, x - 44, 150, Rez.Drawables.B88x88Surf);
             Draw.pen(dc, Draw.INK);
             Draw.line(dc, x - 14, 194, x + 14, 194, 5);
             if (k == 1) { Draw.line(dc, x, 180, x, 208, 5); }
         }
-        Draw.button(dc, 77, 310, 300, 92, 46, Draw.LIT_BLUE);
+        Draw.button(dc, 77, 310, Rez.Drawables.B300x92Blue);
         Draw.text(dc, Draw.R, 358, "Deliver", Draw.words(36), Draw.ON_BLUE);
     }
 }
