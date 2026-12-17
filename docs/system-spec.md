@@ -29,12 +29,12 @@ One Android app named Harmonic, built from the ControlX2 fork, replaces the Harm
 - Garmin Connect: carries messages between the phone and the watch.
 
 ## Phone and watch messages
-Every message carries `v` (1) and `type`. Times are Unix seconds.
+Every message carries `v` (1) and `type`. Times are Unix seconds. Units in `quote`, `bolus` and `state.bolus` are whole tenths of a unit: 45 is 4.5 U. The watch shows and sends them unchanged and steps them by one tenth, so no number is ever rounded on the way. `delivered` is in thousandths of a unit, exactly as the pump reports it: 1215 is 1.215 U. The watch shows it rounded to the nearest tenth.
 
 Phone to watch:
-- `state`: `now`, `readings` (list of time and mg/dL), `trend`, `iob`, `boluses` (list of time and units), `pump` (connected or not), `bolus` (the current request's `id`, `units` and `outcome`, or absent).
-- `quote`: `id`, `units`, for the carbs asked about.
-- `result`: `id`, `outcome`, and `delivered` when the pump reports it.
+- `state`: `now`, `readings` (list of time and mg/dL), `trend`, `iob`, `boluses` (list of time and units), `pump` (connected or not), `bolus` (the current bolus's `id`, `units`, `carbs`, `outcome`, `running` while the pump is still delivering it, and `delivered` when the pump reports it, or absent). The phone stops sending `bolus` once the pump reports no bolus running; from then on the last-bolus line comes from `boluses`.
+- `quote`: `id` (the request's), `units`, and the `carbs` asked about.
+- `result`: `id` (the request's), `outcome`, `delivered` when the pump reports it, and the bolus's `carbs` when the request names a bolus.
 
 Watch to phone, each with a new random `id` and `sentAt`:
 - `refresh`
@@ -48,11 +48,15 @@ Outcomes: `sending`, `sent`, `notSent`, `noAnswer`, `canceling`, `canceled`, `ca
 
 Rules:
 1. The phone remembers every `id`. The same `id` again returns the remembered outcome and does nothing else, so one request can never deliver twice.
-2. A `bolus` or `cancel` that arrives more than 60 seconds after `sentAt` is not acted on. A late `bolus` answers `notSent`.
+2. A `bolus`, `cancel` or `carbs` that arrives more than 60 seconds after `sentAt` is not acted on. A late `bolus` answers `notSent` and a late `carbs` answers `notLogged`, so Try again can never log carbs twice.
 3. `check` only reads. It never sends a bolus.
 4. The phone writes the `id` to storage before it asks the pump, so a restart cannot lose track of a request.
 5. `sent` means the pump accepted the bolus. Anything uncertain is `noAnswer`.
 6. A bolus from the watch needs no tap on the phone and has no unit limit beyond the pump's own. This is decided.
+7. A reading counts as old after 10 minutes and as no reading after 30, on the watch and the phone alike.
+8. The watch takes only the answer whose `id` it is waiting for, and a quote only for the carbs on screen. It waits at most 70 seconds for any answer, a quote included. Then it shows No answer (Not logged for carbs; for a quote, the keypad again with the carbs still typed). The limit is longer than the phone normally needs, which is a few seconds for the message and the pump. It also passes rule 2's 60 seconds, so once the watch shows No answer the phone can no longer act on that request. A cancel answered `canceling` keeps Canceling and follows `state.bolus`. If the state stops naming that bolus, the watch sends a `check` for it, at most one every 10 seconds. The whole cancel, its checks included, ends within 70 seconds of the cancel, in `cancelNoAnswer` if nothing settled it.
+9. The watch keeps a bolus it sent (`id`, `units`, `carbs`, sent time) in its own storage, so a restart does not forget it. Until the phone's state names that bolus, or 70 seconds after sending, Actions shows Check again for it. A `notSent` answer for it ends this at once, so Try again works straight after Not sent; a `sent` answer does not.
+10. The watch offers Bolus only when there is no bolus, or its outcome is `notSent` or `canceled`, or it is `sent` and no longer `running`. A `sent` bolus still `running`, `canceling` and `cancelNoAnswer` offer Cancel bolus. Every other outcome, including one the watch does not know, offers Check again. Deliver and Try again look again just before sending and go back to Actions if Bolus is no longer offered.
 
 ## Work, in order
 Watch tickets (W) live in this repo and phone tickets (A) in `harmonichq/android`. Each row becomes one ticket and one pull request.

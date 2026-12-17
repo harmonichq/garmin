@@ -1,1 +1,24 @@
-<strings><string id="AppName">Pump</string></strings>
+<strings>
+    <string id="AppName">Harmonic</string>
+    <!-- Settings for the made-up phone, shown in Garmin Connect, never on the watch. -->
+    <string id="Reading">Made-up reading</string>
+    <string id="InRange">In range</string>
+    <string id="Low">Low</string>
+    <string id="High">High</string>
+    <string id="Old">Old (25 min)</string>
+    <string id="NoReading">No reading (40 min)</string>
+    <string id="PumpConnected">Pump connected</string>
+    <string id="BolusAtStart">Bolus at start</string>
+    <string id="NoBolus">None</string>
+    <string id="Running">Running</string>
+    <string id="NoAnswer">No answer</string>
+    <string id="AfterDeliver">After Deliver</string>
+    <string id="AfterCheck">After Check again</string>
+    <string id="AfterCancel">After Cancel bolus</string>
+    <string id="AfterLog">After Log</string>
+    <string id="Sent">Sent</string>
+    <string id="NotSent">Not sent</string>
+    <string id="Canceled">Canceled</string>
+    <string id="Logged">Logged</string>
+    <string id="NotLogged">Not logged</string>
+</strings>

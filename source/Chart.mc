@@ -1,0 +1,306 @@
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Math;
+
+// Glucose's chart: the line between its target lines, the bolus dots under it, its
+// numbers and its hours. Tapping it steps through 1, 3, 6, 12 and 24 hours.
+class Chart {
+    const HOURS = [1, 3, 6, 12, 24];
+    const X0 = 34;
+    const X1 = 414;
+    const Y0 = 168;
+    const Y1 = 326;
+    const DOT_Y = 329;
+    // A bolus dot left of this would cover the "70" (design: the scale beats an old dot).
+    const DOT_CLEAR_X = 86;
+    // Readings further apart than this are not joined.
+    const BREAK = 15 * 60;
+
+    var hours as Number = 3;
+
+    function next() as Void {
+        var i = HOURS.indexOf(hours);
+        hours = HOURS[(i + 1) % HOURS.size()] as Number;
+    }
+
+    // The time shown, [start, end]. It ends at the last reading while that is current,
+    // and at now once it is old, so the dotted trail can run from one to the other.
+    function span(s as Snapshot) as [Number, Number] {
+        var n = s.readings.size();
+        var level = new Status(s).level();
+        var end = (n == 0 || level == Status.OLD || level == Status.NONE) ? s.now : s.readings[n - 1][0];
+        return [end - hours * 3600, end];
+    }
+
+    // The mg/dL at the bottom and top of the chart: 45 to 215, widened to fit a reading
+    // outside it.
+    function scale(s as Snapshot) as [Number, Number] {
+        var sp = span(s);
+        var lo = 45;
+        var hi = 215;
+        for (var i = 0; i < s.readings.size(); i++) {
+            var r = s.readings[i];
+            if (r[0] < sp[0] || r[0] > sp[1]) { continue; }
+            if (r[1] - 5 < lo) { lo = r[1] - 5; }
+            if (r[1] + 5 > hi) { hi = r[1] + 5; }
+        }
+        return [lo, hi];
+    }
+
+    function x(t as Number, sp as [Number, Number]) as Float {
+        return X0 + (X1 - X0) * (t - sp[0]) / (sp[1] - sp[0]).toFloat();
+    }
+
+    function y(v as Numeric, sc as [Number, Number]) as Float {
+        return Y1 - (v - sc[0]) * (Y1 - Y0) / (sc[1] - sc[0]).toFloat();
+    }
+
+    // Where the bolus dots go: one per bolus in the time shown, except any that would
+    // cover the chart's numbers.
+    function dots(s as Snapshot) as Array<Float> {
+        var sp = span(s);
+        var out = [] as Array<Float>;
+        for (var i = 0; i < s.boluses.size(); i++) {
+            var t = s.boluses[i][0];
+            if (t < sp[0] || t > sp[1]) { continue; }
+            var at = x(t, sp);
+            if (at > DOT_CLEAR_X) { out.add(at); }
+        }
+        return out;
+    }
+
+    function draw(dc as Graphics.Dc, s as Snapshot) as Void {
+        var sp = span(s);
+        var sc = scale(s);
+        var status = new Status(s);
+        var level = status.level();
+        var runs = lines(s, sp, sc);
+        var n = s.readings.size();
+        var shown = n > 0 && s.readings[n - 1][0] >= sp[0];
+        var late = level == Status.OLD || level == Status.NONE;
+        // The watch cannot blend a line over what is under it, so the glow is drawn
+        // first, solid, and the shading then covers the half of it below the line.
+        trace(dc, runs, sc, [[20, 0.07], [14, 0.13], [10, 0.22]]);
+        if (shown && !late) {
+            var last = s.readings[n - 1];
+            Draw.pen(dc, Draw.dim(zoneColour(last[1]), 0.30));
+            dc.fillCircle(x(last[0], sp), y(last[1], sc), 17);
+        }
+        shade(dc, runs);
+        var dotted = targetLine();
+        dc.drawBitmap(0, y(180, sc) - 2, dotted);
+        dc.drawBitmap(0, y(70, sc) - 2, dotted);
+        trace(dc, runs, sc, [[6, 1.0]]);
+
+        if (shown) {
+            var last = s.readings[n - 1];
+            var lx = x(last[0], sp);
+            var ly = y(last[1], sc);
+            var c = zoneColour(last[1]);
+            if (late) {
+                var count = (s.now - last[0]) / 60 / 7;
+                Draw.pen(dc, Draw.META);
+                for (var k = 1; k <= count; k++) { dc.fillCircle(lx + (X1 - lx) * k / (count + 1), ly, 3); }
+                dc.fillCircle(X1, ly, 11);
+                Draw.pen(dc, 0);
+                dc.fillCircle(X1, ly, 7);
+                dc.fillCircle(lx, ly, 10.5);
+                Draw.pen(dc, c);
+                dc.fillCircle(lx, ly, 7.5);
+            } else {
+                Draw.pen(dc, c);
+                dc.fillCircle(lx, ly, 12);
+                Draw.pen(dc, 0xFFFFFF);
+                dc.fillCircle(lx, ly, 7);
+            }
+        }
+
+        var f = Draw.words(31);
+        Draw.textAt(dc, 32, y(180, sc) - 20, "180", f, Draw.META);
+        Draw.textAt(dc, 38, y(70, sc) + 22, "70", f, Draw.META);
+
+        var d = dots(s);
+        for (var i = 0; i < d.size(); i++) {
+            Draw.pen(dc, 0);
+            dc.fillCircle(d[i], DOT_Y, 11);
+            Draw.pen(dc, Draw.BLUE);
+            dc.fillCircle(d[i], DOT_Y, 7);
+        }
+        drawHours(dc);
+    }
+
+    // The hours under the chart, the one shown on a raised key.
+    private function drawHours(dc as Graphics.Dc) as Void {
+        var widths = [34, 36, 34, 49, 51];
+        var f = Draw.words(31);
+        var at = Draw.R - 114;
+        for (var i = 0; i < HOURS.size(); i++) {
+            var h = HOURS[i] as Number;
+            var w = (widths[i] as Number) + (h == hours ? 21 : 0);
+            if (h == hours) {
+                Draw.pen(dc, 0x3A404A);
+                dc.fillRoundedRectangle(at + 2, 384, w - 4, 42, 11);
+                dc.setStroke(Draw.hair([0x3A404A, 0x3A404A], 42));
+                dc.setPenWidth(1.5);
+                dc.drawRoundedRectangle(at + 2, 384, w - 4, 42, 11);
+            }
+            Draw.text(dc, at + w / 2.0, 406, h == hours ? h + "h" : h.toString(), f, h == hours ? Draw.INK : Draw.META);
+            at += w;
+        }
+    }
+
+    // The readings in the time shown as smoothed runs of points, broken at gaps.
+    private function lines(s as Snapshot, sp as [Number, Number], sc as [Number, Number]) as Array<Array<[Float, Float]>> {
+        var runs = [] as Array<Array<[Float, Float]>>;
+        var run = [] as Array<[Float, Float]>;
+        var prev = 0;
+        // Every reading up to 6 hours; every second at 12 and every fourth at 24, as in the
+        // design's 24-hour picture, so the watch draws at most about 75 points.
+        var every = hours <= 6 ? 1 : hours / 6;
+        var n = s.readings.size();
+        for (var i = 0; i < n; i++) {
+            var r = s.readings[i];
+            if (r[0] < sp[0] || r[0] > sp[1]) { continue; }
+            if ((n - 1 - i) % every != 0) { continue; }
+            if (run.size() > 0 && r[0] - prev > BREAK + (every - 1) * 300) {
+                runs.add(smooth(run));
+                run = [] as Array<[Float, Float]>;
+            }
+            run.add([x(r[0], sp), y(r[1], sc)]);
+            prev = r[0];
+        }
+        if (run.size() > 0) { runs.add(smooth(run)); }
+        return runs;
+    }
+
+    // The same curve as draw4's smooth(): a Catmull-Rom spline through the readings.
+    private function smooth(p as Array<[Float, Float]>) as Array<[Float, Float]> {
+        var n = p.size();
+        if (n < 3) { return p; }
+        var out = [p[0]] as Array<[Float, Float]>;
+        for (var i = 0; i < n - 1; i++) {
+            var a = p[i > 0 ? i - 1 : 0];
+            var b = p[i];
+            var c = p[i + 1];
+            var e = p[i + 2 < n ? i + 2 : n - 1];
+            var c1x = b[0] + (c[0] - a[0]) / 6;
+            var c1y = b[1] + (c[1] - a[1]) / 6;
+            var c2x = c[0] - (e[0] - b[0]) / 6;
+            var c2y = c[1] - (e[1] - b[1]) / 6;
+            var m = ((c[0] - b[0]) / 3).toNumber();
+            if (m < 1) { m = 1; }
+            if (m > 8) { m = 8; }
+            for (var k = 1; k <= m; k++) {
+                var t = k / m.toFloat();
+                var u = 1 - t;
+                out.add([u * u * u * b[0] + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * c[0],
+                         u * u * u * b[1] + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * c[1]]);
+            }
+        }
+        return out;
+    }
+
+    // Blue-grey shading under the line, fading out below the chart.
+    private function shade(dc as Graphics.Dc, runs as Array<Array<[Float, Float]>>) as Void {
+        var top = Y1;
+        for (var i = 0; i < runs.size(); i++) {
+            for (var k = 0; k < runs[i].size(); k++) {
+                if (runs[i][k][1] < top) { top = runs[i][k][1].toNumber(); }
+            }
+        }
+        var foot = Y1 + 18;
+        if (top >= foot) { return; }
+        var h = foot - top;
+        if (_shadeTop != top) {
+            // Two spare rows of the last colour, so a piece's bottom edge never wraps to the top.
+            var ref = Graphics.createBufferedBitmap({:width => 2, :height => h + 2});
+            var bdc = (ref.get() as Graphics.BufferedBitmap).getDc();
+            for (var i = 0; i < h + 2; i++) {
+                var f = i < h ? i / (h - 1.0) : 1.0;
+                bdc.setColor(Draw.dim(Draw.mix(0x7F9BBF, 0x2D3944, f), 0.62 * (1 - f)), Graphics.COLOR_TRANSPARENT);
+                bdc.drawLine(0, i, 2, i);
+            }
+            _shade = ref;
+            _shadeTop = top;
+        }
+        // One four-sided piece per step: the watch fills only convex shapes.
+        dc.setAntiAlias(false);
+        var quad = [[0, 0], [0, 0], [0, foot], [0, foot]] as Array<Graphics.Point2D>;
+        for (var i = 0; i < runs.size(); i++) {
+            var run = runs[i];
+            for (var k = 0; k < run.size() - 1; k++) {
+                var a = run[k];
+                var b = run[k + 1];
+                // The texture starts at this piece's top; shift it to the chart's.
+                var high = (a[1] < b[1] ? a[1] : b[1]).toNumber();
+                dc.setFill(new Graphics.BitmapTexture({:bitmap => _shade as Graphics.BufferedBitmapReference, :offsetX => 0, :offsetY => high - top}));
+                quad[0] = [a[0], a[1]];
+                quad[1] = [b[0] + 1, b[1]];
+                quad[2] = [b[0] + 1, foot];
+                quad[3] = [a[0], foot];
+                dc.fillPolygon(quad);
+            }
+        }
+        dc.setAntiAlias(true);
+    }
+
+    private var _shade as Graphics.BufferedBitmapReference or Null = null;
+    private var _shadeTop as Number = -1;
+
+    // A dotted target line, drawn once: green dots on nothing.
+    private function targetLine() as Graphics.BufferedBitmap {
+        if (_dotted == null) {
+            var ref = Graphics.createBufferedBitmap({:width => 454, :height => 5, :alphaBlending => Graphics.ALPHA_BLENDING_FULL});
+            var b = ref.get() as Graphics.BufferedBitmap;
+            var bdc = b.getDc();
+            bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
+            bdc.clear();
+            bdc.setColor(Draw.dim(Draw.GREEN, 0.8), Graphics.COLOR_TRANSPARENT);
+            for (var tx = 1; tx < 454; tx += 9) { bdc.fillRectangle(tx, 1, 3, 3); }
+            _dotted = b;
+        }
+        return _dotted as Graphics.BufferedBitmap;
+    }
+
+    private var _dotted as Graphics.BufferedBitmap or Null = null;
+
+    // The line in its zone colours, in layers of [width, strength over black].
+    private function trace(dc as Graphics.Dc, runs as Array<Array<[Float, Float]>>, sc as [Number, Number], layers as Array<Array<Numeric> >) as Void {
+        var hy = y(180, sc);
+        var ly = y(70, sc);
+        var zones = [Draw.HIGH, Draw.SAGE, Draw.LOW];
+        for (var l = 0; l < layers.size(); l++) {
+            var w = layers[l][0] as Number;
+            var a = layers[l][1] as Float;
+            var pens = new Array<Number>[3];
+            for (var z = 0; z < 3; z++) { pens[z] = Draw.argb(255, Draw.dim(zones[z] as Number, a)); }
+            dc.setPenWidth(w);
+            for (var i = 0; i < runs.size(); i++) {
+                var run = runs[i];
+                var was = -1;
+                if (run.size() > 1) {
+                    var z0 = run[0][1] < hy ? 0 : run[0][1] > ly ? 2 : 1;
+                    dc.setFill(pens[z0]);
+                    dc.fillCircle(run[0][0], run[0][1], w / 2);
+                }
+                for (var k = 0; k < run.size() - 1; k++) {
+                    var p = run[k];
+                    var q = run[k + 1];
+                    var my = (p[1] + q[1]) / 2;
+                    var z = my < hy ? 0 : my > ly ? 2 : 1;
+                    if (z != was) {
+                        dc.setStroke(pens[z]);
+                        dc.setFill(pens[z]);
+                        was = z;
+                    }
+                    dc.drawLine(p[0], p[1], q[0], q[1]);
+                    dc.fillCircle(q[0], q[1], w / 2);
+                }
+            }
+        }
+    }
+
+    static function zoneColour(v as Numeric) as Number {
+        return v < 70 ? Draw.LOW : v > 180 ? Draw.HIGH : Draw.SAGE;
+    }
+}

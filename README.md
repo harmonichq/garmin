@@ -16,7 +16,35 @@ messaging; that app, built on ControlX2, holds the pump connection through pumpX
 
 ```bash
 SDK="$(cat ~/Library/Application\ Support/Garmin/ConnectIQ/current-sdk.cfg)"
-"$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -o bin/garmin-pump.prg -y <developer_key.der>
+"$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -o bin/harmonic.prg -y <developer_key.der>
 ```
 
 Or open this folder in VS Code (Monkey C extension) and run *Monkey C: Build for Device*.
+
+## Run in the simulator
+
+```bash
+open "$SDK/bin/ConnectIQ.app"
+"$SDK/bin/monkeydo" bin/harmonic.prg venu445mm
+```
+
+The app runs on a made-up phone until the phone messages land (W3). Its settings choose what the
+made-up phone shows and answers: the reading (in range, low, high, old, none), whether the pump is
+connected, and how a bolus, a check, a cancel and a carbs log turn out. Change them in the simulator
+under *File > Edit Persistent Storage > Edit Application.Properties data*, then restart the app.
+
+## Test
+
+```bash
+"$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -t -o bin/harmonic-test.prg -y <developer_key.der>
+"$SDK/bin/monkeydo" bin/harmonic-test.prg venu445mm -t
+```
+
+## Screen pictures
+
+With the simulator open, this captures every screen state beside its design picture into
+`docs/evidence/w1/` (about 20 seconds a state; name states to capture only those):
+
+```bash
+python3 tools/evidence.py <developer_key.der> [state ...]
+```

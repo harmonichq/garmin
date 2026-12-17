@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
-    <iq:application id="0e4c31d8-1388-4543-941f-87c46f1ca7c0" type="watch-app" name="@Strings.AppName" entry="PumpApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="5.1.0">
+    <iq:application id="0e4c31d8-1388-4543-941f-87c46f1ca7c0" type="watch-app" name="@Strings.AppName" entry="HarmonicApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="5.1.0">
         <iq:products>
             <iq:product id="venu445mm"/>
         </iq:products>
