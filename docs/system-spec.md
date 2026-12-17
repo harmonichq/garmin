@@ -21,6 +21,13 @@ One Android app named Harmonic, built from the ControlX2 fork, replaces the Harm
 - Insulin on board, boluses, basal, profile, alerts: the pump, through PumpX2. Printed as the pump reports them.
 - Carbs without a bolus: stored on the phone and fed to the engine as its carb log.
 
+- Harmonic's engine today reads history downloaded from Tandem Source. On the phone it will read the pump's own history and Dexcom Share instead. A9 must show that both give the same results before the website is turned off.
+- Share keeps 24 hours. A longer stretch without internet leaves a hole in the glucose history that Share cannot fill.
+
+## Apps that must stay on the phone
+- Dexcom's app: reads the sensor, uploads to Share, and sounds Dexcom's alarms. Harmonic has no glucose alarms.
+- Garmin Connect: carries messages between the phone and the watch.
+
 ## Phone and watch messages
 Every message carries `v` (1) and `type`. Times are Unix seconds.
 
@@ -70,6 +77,7 @@ Watch tickets (W) live in this repo and phone tickets (A) in `harmonichq/android
 | A11 | Insights | A9 | Compare with the website |
 | A12 | Overview | A9 | Compare with the website |
 | A13 | Pump, pairing and Settings | A1 | Pair his pump |
+| A15 | Turn on uploads to Tandem Source, replacing the t:slim app's | A13 | One real upload, compared with Tandem Source |
 | A14 | Switch over: turn off the website, remove the old apps | all | A week of normal use first |
 
 ## Testing
@@ -80,4 +88,5 @@ Watch tickets (W) live in this repo and phone tickets (A) in `harmonichq/android
 
 ## Not decided
 - What the data field looks like.
+- Whether Harmonic shows pump alerts as phone notifications. Today's design shows them only on the Pump page and its badge.
 - If the on-phone engine fails its test, the home server is the fallback.
