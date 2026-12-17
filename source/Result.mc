@@ -38,6 +38,11 @@ class ResultView extends WatchUi.View {
         self.ask = ask;
     }
 
+    // Try again and Check again: see Press.
+    function onLayout(dc as Graphics.Dc) as Void {
+        setLayout(Press.zones([[64, 310, 326, 90]]));
+    }
+
     function onShow() as Void {
         _shown = true;
         ask.onChange = method(:changed);
@@ -191,6 +196,13 @@ class ResultDelegate extends WatchUi.BehaviorDelegate {
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
         return tap(p[0], p[1]);
+    }
+
+    // The watch's touch-down on a control: see Press.
+    function onSelectable(event as WatchUi.SelectableEvent) as Boolean {
+        var t = Press.at(event);
+        press(t[0], t[1], t[2]);
+        return false;
     }
 
     // A finger down, moving or lifting: the button looks held while it is under it.

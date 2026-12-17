@@ -64,6 +64,10 @@ class ActionsView extends WatchUi.View {
 
     function onShow() as Void { opened = null; }
 
+    function onLayout(dc as Graphics.Dc) as Void {
+        setLayout(Press.zones([[44, 208, 366, 96], [78, 320, 298, 90]]));
+    }
+
     function onHide() as Void { _tick.stop(); }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -172,6 +176,13 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
         return tap(p[0], p[1]);
+    }
+
+    // The watch's touch-down on a control: see Press.
+    function onSelectable(event as WatchUi.SelectableEvent) as Boolean {
+        var t = Press.at(event);
+        press(t[0], t[1], t[2]);
+        return false;
     }
 
     // A finger down, moving or lifting: the Actions button under it looks held.

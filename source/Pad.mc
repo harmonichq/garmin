@@ -31,6 +31,14 @@ class PadView extends WatchUi.View {
         self.entry = entry;
     }
 
+    function onLayout(dc as Graphics.Dc) as Void {
+        var r = [[0, PAD_DONE_Y, 454, 78]] as Array<[Number, Number, Number, Number]>;
+        for (var i = 0; i < 12; i++) {
+            r.add([KEY_X[i % 3] as Number, keyTop(i / 3), KEY_W[i % 3] as Number, 66]);
+        }
+        setLayout(Press.zones(r));
+    }
+
     function onUpdate(dc as Graphics.Dc) as Void {
         var log = kind == :log;
         Draw.top(dc, Status.IN_RANGE);
@@ -89,6 +97,13 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
         return tap(p[0], p[1]);
+    }
+
+    // The watch's touch-down on a control: see Press.
+    function onSelectable(event as WatchUi.SelectableEvent) as Boolean {
+        var t = Press.at(event);
+        press(t[0], t[1], t[2]);
+        return false;
     }
 
     // A finger down, moving or lifting: the key under it looks held.
@@ -157,6 +172,10 @@ class UnitsView extends WatchUi.View {
         self.dose = dose;
     }
 
+    function onLayout(dc as Graphics.Dc) as Void {
+        setLayout(Press.zones([[28, 150, 88, 88], [338, 150, 88, 88], [77, 310, 300, 92]]));
+    }
+
     function onUpdate(dc as Graphics.Dc) as Void {
         Draw.top(dc, Status.IN_RANGE);
         var f = Draw.words(31);
@@ -202,6 +221,13 @@ class UnitsDelegate extends WatchUi.BehaviorDelegate {
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
         return tap(p[0], p[1]);
+    }
+
+    // The watch's touch-down on a control: see Press.
+    function onSelectable(event as WatchUi.SelectableEvent) as Boolean {
+        var t = Press.at(event);
+        press(t[0], t[1], t[2]);
+        return false;
     }
 
     // A finger down, moving or lifting: the button under it looks held.
