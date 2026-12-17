@@ -729,6 +729,27 @@ module Tests {
         return ok;
     }
 
+    // Swiping turns between Glucose and Actions, one slide at a time, and taps reach
+    // the page turned to.
+    (:test)
+    function pagesTurn(logger as Logger) as Boolean {
+        quiet();
+        var v = new PagesView();
+        var d = new PagesDelegate(v);
+        d.onNextPage();
+        var ok = check(logger, "next is Actions", v.page, 1);
+        ok &= check(logger, "sliding", v.sliding(), true);
+        d.onPreviousPage();
+        ok &= check(logger, "no second turn mid-slide", v.page, 1);
+        v.slid();
+        ok &= check(logger, "slide over", v.sliding(), false);
+        d.onPreviousPage();
+        ok &= check(logger, "back to Glucose", v.page, 0);
+        v.slid();
+        v.onHide();
+        return ok;
+    }
+
     // A control under the finger looks held until the finger lifts or leaves it, and the
     // held screen draws fast enough not to lag the touch.
     (:test)

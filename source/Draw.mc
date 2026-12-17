@@ -107,6 +107,14 @@ module Draw {
         dc.drawBitmap(x, y, b);
     }
 
+    // The page dots on the left: Glucose, then Actions.
+    function pages(dc as Graphics.Dc, page as Number) as Void {
+        for (var k = 0; k < 2; k++) {
+            pen(dc, k == page ? INK : DOT_OFF);
+            dc.fillCircle(17, R - 12 + 24 * k, k == page ? 6 : 5);
+        }
+    }
+
     // The bright top edge on a button: white over the button's own gradient, strong at
     // the top and faint from halfway down (draw4's "hair").
     function hair(lit as Array<Number>, h as Number) as Graphics.BitmapTexture {
