@@ -23,14 +23,10 @@ Or open this folder in VS Code (Monkey C extension) and run *Monkey C: Build for
 
 ## Run in the simulator
 
-```bash
-open "$SDK/bin/ConnectIQ.app"
-"$SDK/bin/monkeydo" bin/harmonic.prg venu445mm
-```
-
-The app talks to Harmonic's phone app through Garmin Connect, as `docs/system-spec.md` describes.
-With no phone app on the other end, it shows No reading and Pump not connected. The made-up phone
-that answers in the tests and the screen pictures is only built into test builds.
+Do not run `bin/harmonic.prg` in the simulator. The app asks the phone for its state as it starts. Garmin's
+phone messaging in the simulator then looks for an Android phone over ADB, and shows an error when it
+finds none. To see the screens, use the tests or the screen pictures below: both run on the made-up
+phone, which never reaches for a phone.
 
 ## Test
 
@@ -44,10 +40,12 @@ that answers in the tests and the screen pictures is only built into test builds
 For when Harmonic's phone app (A6) exists. The watch app's id, `0e4c31d8-1388-4543-941f-87c46f1ca7c0`
 in `manifest.xml`, is the one the phone app must name to reach it.
 
-1. Build the app for the watch:
+1. Build the app for the watch, signed with your own Connect IQ developer key (the `.der` file
+   Connect IQ made for you; keep it out of this repo):
 
    ```bash
-   "$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -r -o bin/harmonic.prg -y <developer_key.der>
+   SDK="$(cat ~/Library/Application\ Support/Garmin/ConnectIQ/current-sdk.cfg)"
+   "$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -r -o bin/harmonic.prg -y <path to your developer_key.der>
    ```
 
 2. Plug the watch into the Mac with its USB cable. macOS shows it only through an MTP app, such as
