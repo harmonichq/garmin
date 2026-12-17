@@ -1,6 +1,7 @@
 import Toybox.Background;
 import Toybox.Communications;
 import Toybox.Lang;
+import Toybox.System;
 
 // Carries the system spec's messages between the watch and Harmonic's phone app.
 typedef Link as interface {
@@ -35,12 +36,23 @@ class GarminLink {
     }
 
     function received(m as Communications.PhoneAppMessage) as Void {
+        var d = m.data;
+        System.println("Harmonic: heard " + (d instanceof Dictionary ? d["type"] : "a message that is not a dictionary"));
         if (_heard != null) { (_heard as Method(message as Object or Null) as Void).invoke(m.data); }
+    }
+
+    // The watch could not take in a message from the phone, though Garmin Connect counted
+    // it delivered. Logged only: the phone sends its state again.
+    function refused(err as Communications.PhoneAppMessageError) as Void {
+        System.println("Harmonic: a phone message was refused: " + (err == Communications.PHONE_APP_MESSAGE_ERROR_OUT_OF_MEMORY ? "out of memory" : "out of storage"));
     }
 
     function send(message as Dictionary, unsent as Method(id as String) as Void) as Void {
         if (!_listening) {
             Communications.registerForPhoneAppMessages(method(:received));
+            if (Communications has :registerForPhoneAppMessageErrors) {
+                Communications.registerForPhoneAppMessageErrors(method(:refused));
+            }
             _listening = true;
         }
         Communications.transmit(message, null, new Delivery(message["id"] as String, unsent));
@@ -61,6 +73,7 @@ class Delivery extends Communications.ConnectionListener {
     function onComplete() as Void {}
 
     function onError() as Void {
+        System.println("Harmonic: " + _id + " did not reach the phone");
         _unsent.invoke(_id);
     }
 }
