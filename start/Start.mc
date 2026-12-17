@@ -8,6 +8,6 @@ module Start {
     }
 
     function views() as [WatchUi.Views, WatchUi.InputDelegates] {
-        return [new GlucoseView(), new PageDelegate(0, null)];
+        return pages();
     }
 }

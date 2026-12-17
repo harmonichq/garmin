@@ -24,18 +24,9 @@ module Draw {
     const OLD = 0x8D8579;
     const DOT_OFF = 0x6B645B;
 
-    // A button's lit gradient, top to bottom.
-    const LIT_BLUE = [0xA9CBFA, 0x4F86D6];
-    const LIT_RED = [0xFF8F82, 0xD8402F];
-    const LIT_AMBER = [0xF2CB86, 0xC08A35];
-    const LIT_TEAL = [0xB5E0DF, 0x5E9F9F];
-    const LIT_SURF = [0x4A4F58, 0x1D1F23];
-    const LIT_DARK = [0x23262A, 0x131416];
-    const KEY = [0x454A53, 0x25282D];
-    const KEY_DARK = [0x2A2D33, 0x17191C];
-
     var _fonts as Dictionary<Number, Graphics.VectorFont> = {};
     var _textures as Dictionary<String, Graphics.BitmapTexture> = {};
+    var _bitmaps as Dictionary<ResourceId, WatchUi.BitmapResource> = {};
 
     // Roboto for words, Yantramanav for numbers, both regular weight, at a size in pixels.
     // The watch sizes a font by its line height, not its em, so a size in px is scaled up
@@ -57,14 +48,6 @@ module Draw {
     // Sets every drawing tool to one opaque colour.
     function pen(dc as Graphics.Dc, c as Number) as Void {
         var argb = argb(255, c);
-        dc.setColor(c, Graphics.COLOR_TRANSPARENT);
-        dc.setFill(argb);
-        dc.setStroke(argb);
-    }
-
-    // Sets every drawing tool to a colour at an opacity from 0 to 1.
-    function penAlpha(dc as Graphics.Dc, c as Number, a as Float) as Void {
-        var argb = argb((a * 255).toNumber(), c);
         dc.setColor(c, Graphics.COLOR_TRANSPARENT);
         dc.setFill(argb);
         dc.setStroke(argb);
@@ -105,38 +88,24 @@ module Draw {
         pen(dc, 0);
         dc.clear();
         dc.fillRectangle(0, 0, 454, 454);
-        var key = level == OLD_LEVEL ? Status.NONE : level;
-        var glow = _glowRef != null && _glowKey == key ? (_glowRef as Graphics.BufferedBitmapReference).get() : null;
-        if (glow == null) {
-            // Drawn once a level, as ~100 large circles; each frame copies the picture.
-            var c = 0x4F86D6;
-            var o = 0.50;
-            if (level == Status.LOW) { c = 0xE0483A; o = 0.62; }
-            else if (level == Status.HIGH) { c = 0xB98A1E; }
-            else if (level == Status.OLD || level == Status.NONE) { c = 0x5C6470; o = 0.40; }
-            var ref = Graphics.createBufferedBitmap({:width => 454, :height => GLOW_H});
-            var bdc = (ref.get() as Graphics.BufferedBitmap).getDc();
-            bdc.setAntiAlias(false);
-            pen(bdc, 0);
-            bdc.clear();
-            bdc.fillRectangle(0, 0, 454, GLOW_H);
-            // Centre (227, -70), radius 265; full strength inside 53 px, fading to none at 265.
-            for (var r = 265; r > 70; r -= 2) {
-                bdc.setFill(argb(255, dim(c, o * (265 - r) / 212.0)));
-                bdc.fillCircle(227, -70, r);
-            }
-            _glowRef = ref;
-            _glowKey = key;
-            glow = ref.get();
-        }
-        dc.drawBitmap(0, 0, glow as Graphics.BufferedBitmap);
+        var glow = level == Status.LOW ? Rez.Drawables.GlowRed
+                 : level == Status.HIGH ? Rez.Drawables.GlowYellow
+                 : level == Status.OLD || level == Status.NONE ? Rez.Drawables.GlowGrey : Rez.Drawables.GlowBlue;
+        bitmap(dc, 0, 0, glow);
         dc.setAntiAlias(true);
     }
 
-    const GLOW_H = 196;   // the glow's circles end at y 195
-    var _glowRef as Graphics.BufferedBitmapReference or Null = null;
-    var _glowKey as Number = -1;
-    const OLD_LEVEL = Status.OLD;
+    // One of the app's pictures, at (x, y). The lit shapes (glow, buttons, keys) are
+    // baked by tools/lit.py: drawn here, they would fill through gradient textures, which
+    // cost seconds on the watch.
+    function bitmap(dc as Graphics.Dc, x as Numeric, y as Numeric, id as ResourceId) as Void {
+        var b = _bitmaps[id];
+        if (b == null) {
+            b = WatchUi.loadResource(id) as WatchUi.BitmapResource;
+            _bitmaps[id] = b;
+        }
+        dc.drawBitmap(x, y, b);
+    }
 
     // The page dots on the left: Glucose, then Actions.
     function pages(dc as Graphics.Dc, page as Number) as Void {
@@ -146,102 +115,37 @@ module Draw {
         }
     }
 
-    // A vertical gradient as a fill tool. The watch starts a texture at the top of the
-    // shape it fills, so one gradient serves every shape of its height.
-    function gradient(lit as Array<Number>, h as Number) as Graphics.BitmapTexture {
-        var key = lit[0] + "/" + lit[1] + "/" + h;
-        var t = _textures[key];
-        if (t == null) {
-            var ref = Graphics.createBufferedBitmap({:width => 2, :height => h});
-            var bdc = (ref.get() as Graphics.BufferedBitmap).getDc();
-            for (var i = 0; i < h; i++) {
-                bdc.setColor(mix(lit[0], lit[1], i / (h - 1.0)), Graphics.COLOR_TRANSPARENT);
-                bdc.drawLine(0, i, 2, i);
-            }
-            t = new Graphics.BitmapTexture({:bitmap => ref, :offsetX => 0, :offsetY => 0});
-            _textures[key] = t;
-        }
-        return t;
-    }
-
     // The bright top edge on a button: white over the button's own gradient, strong at
     // the top and faint from halfway down (draw4's "hair").
     function hair(lit as Array<Number>, h as Number) as Graphics.BitmapTexture {
         var key = "h" + lit[0] + "/" + lit[1] + "/" + h;
         var t = _textures[key];
         if (t == null) {
-            var ref = Graphics.createBufferedBitmap({:width => 2, :height => h});
-            var bdc = (ref.get() as Graphics.BufferedBitmap).getDc();
+            // Held by its texture, so the watch never drops it (see Chart.draw).
+            var edge = Graphics.createBufferedBitmap({:width => 2, :height => h}).get() as Graphics.BufferedBitmap;
+            var bdc = edge.getDc();
             for (var i = 0; i < h; i++) {
                 var f = i / (h - 1.0);
                 var a = f < 0.5 ? 0.85 - (0.73 * f / 0.5) : 0.12;
                 bdc.setColor(mix(mix(lit[0], lit[1], f), 0xFFFFFF, a), Graphics.COLOR_TRANSPARENT);
                 bdc.drawLine(0, i, 2, i);
             }
-            t = new Graphics.BitmapTexture({:bitmap => ref, :offsetX => 0, :offsetY => 0});
+            t = new Graphics.BitmapTexture({:bitmap => edge, :offsetX => 0, :offsetY => 0});
             _textures[key] = t;
         }
         return t;
     }
 
-    // A raised button: soft shadow below, lit gradient, bright top edge. Each kind of
-    // button is drawn once into a picture, which each frame copies: filling with the
-    // gradient textures costs hundreds of milliseconds a frame.
-    function button(dc as Graphics.Dc, x as Number, y as Number, w as Number, h as Number, r as Number, lit as Array<Number>) as Void {
-        var key = lit[0] + "/" + lit[1] + "/" + w + "/" + h + "/" + r;
-        var ref = _buttons[key];
-        var bmp = ref != null ? ref.get() : null;
-        if (bmp == null) {
-            ref = Graphics.createBufferedBitmap({:width => w + 20, :height => h + 20});
-            var bdc = (ref.get() as Graphics.BufferedBitmap).getDc();
-            bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
-            bdc.clear();
-            bdc.setAntiAlias(true);
-            drawButton(bdc, 10, 5, w, h, r, lit);
-            _buttons[key] = ref;
-            bmp = ref.get();
-        }
-        dc.drawBitmap(x - 10, y - 5, bmp as Graphics.BufferedBitmap);
-    }
+    // A held control (pressed look A, design page 2026-12-17) is darker and 2 px lower:
+    // its picture is baked darker as "<id>Held", and what is drawn on it takes this colour.
+    const HELD_DROP = 2;
 
-    var _buttons as Dictionary<String, Graphics.BufferedBitmapReference> = {};
+    function held(c as Number, h as Boolean) as Number { return h ? dim(c, 0.72) : c; }
 
-    function drawButton(dc as Graphics.Dc, x as Number, y as Number, w as Number, h as Number, r as Number, lit as Array<Number>) as Void {
-        var shade = [[10, 0.10], [7, 0.14], [4, 0.20], [2, 0.28]];
-        for (var i = 0; i < shade.size(); i++) {
-            var e = shade[i][0] as Number;
-            penAlpha(dc, 0, shade[i][1] as Float);
-            dc.fillRoundedRectangle(x - e, y + 5 - e, w + 2 * e, h + 2 * e, r + e);
-        }
-        dc.setFill(gradient(lit, h));
-        dc.fillRoundedRectangle(x, y, w, h, r);
-        dc.setStroke(hair(lit, h));
-        dc.setPenWidth(2);
-        dc.drawRoundedRectangle(x + 1, y + 1, w - 2, h - 2, r - 1);
-    }
-
-    // A flat lit slab, as a keypad key or its Next/Log bar: the gradient, with a light
-    // line inset along its top edge. Drawn once into a picture, like a button.
-    function slab(dc as Graphics.Dc, x as Number, y as Number, w as Number, h as Float, r as Number, lit as Array<Number>, edge as Float, inset as Number, pen as Float) as Void {
-        var gh = Math.ceil(h).toNumber();
-        var key = "s" + lit[0] + "/" + lit[1] + "/" + w + "/" + h + "/" + r + "/" + edge + "/" + inset + "/" + pen;
-        var ref = _buttons[key];
-        var bmp = ref != null ? ref.get() : null;
-        if (bmp == null) {
-            ref = Graphics.createBufferedBitmap({:width => w, :height => gh});
-            var bdc = (ref.get() as Graphics.BufferedBitmap).getDc();
-            bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
-            bdc.clear();
-            bdc.setAntiAlias(true);
-            bdc.setFill(gradient(lit, gh));
-            if (r > 0) { bdc.fillRoundedRectangle(0, 0, w, h, r); } else { bdc.fillRectangle(0, 0, w, gh); }
-            pen(bdc, mix(lit[0], 0xFFFFFF, edge));
-            bdc.setPenWidth(pen);
-            bdc.drawLine(inset, 1, w - inset, 1);
-            _buttons[key] = ref;
-            bmp = ref.get();
-        }
-        dc.drawBitmap(x, y, bmp as Graphics.BufferedBitmap);
+    // A raised button at (x, y): its picture holds the soft shadow below, the lit
+    // gradient and the bright top edge, 10 px wider each side and 5 px higher.
+    function button(dc as Graphics.Dc, x as Number, y as Number, id as ResourceId) as Void {
+        bitmap(dc, x - 10, y - 5, id);
     }
 
     // A line with round ends.
@@ -312,9 +216,10 @@ module Draw {
     }
 
     // Harmonic's carbs glyph, drawn ahead of time at the two sizes the screens use.
-    function carbs(dc as Graphics.Dc, x as Numeric, y as Numeric, big as Boolean) as Void {
-        var b = WatchUi.loadResource(big ? Rez.Drawables.Carbs44 : Rez.Drawables.Carbs36) as WatchUi.BitmapResource;
-        dc.drawBitmap(x - b.getWidth() / 2, y - b.getHeight() / 2, b);
+    // The small one darkens on a held Log carbs.
+    function carbs(dc as Graphics.Dc, x as Numeric, y as Numeric, big as Boolean, h as Boolean) as Void {
+        var s = big ? 44 : 36;
+        bitmap(dc, x - s / 2, y - s / 2, big ? Rez.Drawables.Carbs44 : h ? Rez.Drawables.Carbs36Held : Rez.Drawables.Carbs36);
     }
 
     // A tick in a lit circle, as after Sent and Logged.

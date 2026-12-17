@@ -45,7 +45,6 @@ class GlucoseView extends WatchUi.View {
         app().chart.draw(dc, s);
         var iob = st.iobText();
         if (iob != null) { Draw.iconLine(dc, 362, :drop, iob, Draw.INK, Draw.MEAL); }
-        Draw.pages(dc, 0);
         _tick.at(st.nextChange());
     }
 
@@ -57,6 +56,7 @@ class ActionsView extends WatchUi.View {
     // What a tap here opened: the keypad, or a check's or cancel's request. One tap opens
     // one screen; Actions takes taps again when it shows again.
     var opened as Object or Null = null;
+    var held as Symbol or Null = null;   // :bolus or :log, shown held after a tap
 
     private var _tick as Tick = new Tick();
 
@@ -89,35 +89,38 @@ class ActionsView extends WatchUi.View {
         }
 
         var f = Draw.words(34);
+        var h = held == :bolus;
+        var d = h ? Draw.HELD_DROP : 0;
         if (state == :running) {
-            Draw.button(dc, 44, 208, 366, 96, 48, Draw.LIT_RED);
-            label(dc, :cross, "Cancel bolus", Draw.ON_RED);
+            Draw.button(dc, 44, 208 + d, h ? Rez.Drawables.B366x96RedHeld : Rez.Drawables.B366x96Red);
+            label(dc, d, :cross, "Cancel bolus", Draw.held(Draw.ON_RED, h));
         } else if (state == :off) {
-            Draw.button(dc, 44, 208, 366, 96, 48, Draw.LIT_DARK);
-            label(dc, :unlink, "Bolus", 0x7A736A);
+            Draw.button(dc, 44, 208, Rez.Drawables.B366x96Dark);
+            label(dc, 0, :unlink, "Bolus", 0x7A736A);
         } else if (state == :noAnswer) {
-            Draw.button(dc, 44, 208, 366, 96, 48, Draw.LIT_BLUE);
-            Draw.text(dc, Draw.R, 257, "Check again", f, Draw.ON_BLUE);
+            Draw.button(dc, 44, 208 + d, h ? Rez.Drawables.B366x96BlueHeld : Rez.Drawables.B366x96Blue);
+            Draw.text(dc, Draw.R, 257 + d, "Check again", f, Draw.held(Draw.ON_BLUE, h));
         } else {
-            Draw.button(dc, 44, 208, 366, 96, 48, Draw.LIT_BLUE);
-            label(dc, :drop, "Bolus", Draw.ON_BLUE);
+            Draw.button(dc, 44, 208 + d, h ? Rez.Drawables.B366x96BlueHeld : Rez.Drawables.B366x96Blue);
+            label(dc, d, :drop, "Bolus", Draw.held(Draw.ON_BLUE, h));
         }
-        Draw.button(dc, 78, 320, 298, 90, 45, Draw.LIT_SURF);
-        Draw.carbs(dc, 141, 364, false);
-        Draw.textAt(dc, 168, 366, "Log carbs", Draw.words(32), Draw.INK);
-        Draw.pages(dc, 1);
+        h = held == :log;
+        d = h ? Draw.HELD_DROP : 0;
+        Draw.button(dc, 78, 320 + d, h ? Rez.Drawables.B298x90SurfHeld : Rez.Drawables.B298x90Surf);
+        Draw.carbs(dc, 141, 364 + d, false, h);
+        Draw.textAt(dc, 168, 366 + d, "Log carbs", Draw.words(32), Draw.held(Draw.INK, h));
         _tick.at(st.nextChange());
     }
 
-    // An icon and its word, centred together on the Bolus button.
-    private function label(dc as Graphics.Dc, icon as Symbol, words as String, c as Number) as Void {
+    // An icon and its word, centred together on the Bolus button, d px lower when held.
+    private function label(dc as Graphics.Dc, d as Number, icon as Symbol, words as String, c as Number) as Void {
         var f = Draw.words(34);
         var w = dc.getTextWidthInPixels(words, f);
         var x = Draw.R - (40 + w) / 2;
-        if (icon == :drop) { Draw.drop(dc, x + 14, 255, 34, c); }
-        else if (icon == :cross) { Draw.cross(dc, x + 14, 255, 34, 2.4, c); }
-        else { Draw.unlink(dc, x + 14, 255, 34, 2.4, c); }
-        Draw.textAt(dc, x + 42, 257, words, f, c);
+        if (icon == :drop) { Draw.drop(dc, x + 14, 255 + d, 34, c); }
+        else if (icon == :cross) { Draw.cross(dc, x + 14, 255 + d, 34, 2.4, c); }
+        else { Draw.unlink(dc, x + 14, 255 + d, 34, 2.4, c); }
+        Draw.textAt(dc, x + 42, 257 + d, words, f, c);
     }
 }
 
@@ -136,34 +139,177 @@ class Tick {
     }
 }
 
-// Glucose and Actions, a page loop swiped up and down.
+// Glucose and Actions, swiped up and down. One view draws both and the page dots over
+// them, so the dots stay still while the pages slide: during a slide the two pages move
+// as pictures under the dots. Garmin's own slides move the whole view, dots included,
+// and its page loop draws its own indicator instead of these dots.
+function pages() as [WatchUi.Views, WatchUi.InputDelegates] {
+    var v = new PagesView();
+    return [v, new PagesDelegate(v)];
+}
+
+class PagesView extends WatchUi.View {
+    // How long a slide takes, in seconds, close to the watch's own.
+    const SLIDE_S = 0.3;
+
+    var page as Number = 0;   // 0 Glucose, 1 Actions
+    var glucose as GlucoseView = new GlucoseView();
+    var actions as ActionsView = new ActionsView();
+
+    private var _slide as Slide or Null = null;
+    // The two pictures a slide draws the pages into, made once and used for every slide.
+    // Between slides they are not held, so the watch may drop them; each slide draws
+    // into them afresh, and makes them again if they were dropped.
+    private var _pictures as Array<Graphics.BufferedBitmapReference> or Null = null;
+
+    function initialize() { View.initialize(); }
+
+    function onShow() as Void { if (page == 1) { actions.onShow(); } }
+
+    function onHide() as Void {
+        glucose.onHide();
+        actions.onHide();
+    }
+
+    function current() as GlucoseView or ActionsView { return page == 0 ? glucose : actions; }
+
+    function sliding() as Boolean { return _slide != null; }
+
+    function onUpdate(dc as Graphics.Dc) as Void {
+        var s = _slide;
+        if (s != null) {
+            s.draw(dc);
+            Draw.pages(dc, s.locY < 227 ? 1 - page : page);
+        } else {
+            current().onUpdate(dc);
+            Draw.pages(dc, page);
+        }
+    }
+
+    // Turns to the other page: the next one comes up from below, the previous one down
+    // from above. With no room for the two pictures a slide needs, the page changes at once.
+    function turn(next as Boolean) as Void {
+        if (_slide != null) { return; }
+        var from = current();
+        page = 1 - page;
+        if (page == 1) { actions.onShow(); }
+        try {
+            if (_pictures == null) {
+                _pictures = [Graphics.createBufferedBitmap({:width => 454, :height => 454}),
+                             Graphics.createBufferedBitmap({:width => 454, :height => 454})];
+            }
+            var p = _pictures as Array<Graphics.BufferedBitmapReference>;
+            var a = p[0].get() as Graphics.BufferedBitmap or Null;
+            var b = p[1].get() as Graphics.BufferedBitmap or Null;
+            if (a != null && b != null) {
+                var s = new Slide(from, a, current(), b, next);
+                _slide = s;
+                WatchUi.animate(s, :locY, WatchUi.ANIM_TYPE_EASE_IN_OUT, 0, 454, SLIDE_S, method(:slid));
+            }
+        } catch (e) {
+            _slide = null;
+        }
+        if (_slide == null) { WatchUi.requestUpdate(); }
+        // Drawn into the slide's picture, the page left behind stops its redraws after.
+        from.onHide();
+    }
+
+    // The slide is over: its pictures are no longer held, and the page draws itself again.
+    function slid() as Void {
+        _slide = null;
+        WatchUi.requestUpdate();
+    }
+}
+
+// Two pages drawn into pictures, moving together by locY (0 to 454) while a slide runs.
+// The slide holds the pictures, so the watch cannot drop them before it ends.
+class Slide extends WatchUi.Drawable {
+    private var _from as Graphics.BufferedBitmap;
+    private var _to as Graphics.BufferedBitmap;
+    private var _up as Boolean;
+
+    function initialize(from as WatchUi.View, a as Graphics.BufferedBitmap, to as WatchUi.View, b as Graphics.BufferedBitmap, up as Boolean) {
+        Drawable.initialize({:locX => 0, :locY => 0});
+        from.onUpdate(a.getDc());
+        to.onUpdate(b.getDc());
+        _from = a;
+        _to = b;
+        _up = up;
+    }
+
+    function draw(dc as Graphics.Dc) as Void {
+        var y = locY.toNumber();
+        if (_up) {
+            dc.drawBitmap(0, -y, _from);
+            dc.drawBitmap(0, 454 - y, _to);
+        } else {
+            dc.drawBitmap(0, y, _from);
+            dc.drawBitmap(0, y - 454, _to);
+        }
+    }
+}
+
+class PagesDelegate extends WatchUi.BehaviorDelegate {
+    private var _view as PagesView;
+    private var _pages as Array<PageDelegate>;
+
+    function initialize(view as PagesView) {
+        BehaviorDelegate.initialize();
+        _view = view;
+        _pages = [new PageDelegate(0, null), new PageDelegate(1, view.actions)];
+    }
+
+    function onNextPage() as Boolean {
+        _view.turn(true);
+        return true;
+    }
+
+    function onPreviousPage() as Boolean {
+        _view.turn(false);
+        return true;
+    }
+
+    // Taps go to the page showing, and none while the pages slide.
+    function onTap(event as WatchUi.ClickEvent) as Boolean {
+        return _view.sliding() ? true : here().onTap(event);
+    }
+
+    private function here() as PageDelegate { return _pages[_view.page]; }
+}
+
+// Taps and touches on Glucose or Actions, from PagesDelegate.
 class PageDelegate extends WatchUi.BehaviorDelegate {
+    var flash as Flash;
     private var _page as Number;
     private var _actions as ActionsView or Null;
 
     function initialize(page as Number, actions as ActionsView or Null) {
         BehaviorDelegate.initialize();
+        flash = new Flash(method(:hold), method(:tap));
         _page = page;
         _actions = actions;
     }
 
-    function onNextPage() as Boolean { return turn(WatchUi.SLIDE_UP); }
-
-    function onPreviousPage() as Boolean { return turn(WatchUi.SLIDE_DOWN); }
-
-    private function turn(slide as WatchUi.SlideType) as Boolean {
-        if (_page == 0) {
-            var v = new ActionsView();
-            WatchUi.switchToView(v, new PageDelegate(1, v), slide);
-        } else {
-            WatchUi.switchToView(new GlucoseView(), new PageDelegate(0, null), slide);
-        }
+    function onTap(event as WatchUi.ClickEvent) as Boolean {
+        var p = event.getCoordinates();
+        touch(p[0], p[1]);
         return true;
     }
 
-    function onTap(event as WatchUi.ClickEvent) as Boolean {
-        var p = event.getCoordinates();
-        return tap(p[0], p[1]);
+    // A tap: the button under it shows held for a moment, then the tap acts (see Flash).
+    function touch(x as Number, y as Number) as Void { flash.tap(_page == 0 ? null : button(x, y), x, y); }
+
+    function hold(id as Object or Null) as Void { (_actions as ActionsView).held = id as Symbol or Null; }
+
+    // The Actions button at (x, y) that takes a tap now: :bolus, :log or null.
+    private function button(x as Number, y as Number) as Symbol or Null {
+        var view = _actions as ActionsView;
+        if (view.opened != null) { return null; }
+        if (x >= 44 && x <= 410 && y >= 208 && y <= 304) {
+            return new Status(app().phone.snapshot()).bolusState() == :off ? null : :bolus;
+        }
+        if (x >= 78 && x <= 376 && y >= 320 && y <= 410) { return :log; }
+        return null;
     }
 
     function tap(x as Number, y as Number) as Boolean {

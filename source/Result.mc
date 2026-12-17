@@ -26,6 +26,7 @@ class ResultView extends WatchUi.View {
     var ask as Ask;
     var entry as Entry or Null = null;          // the carbs typed, while quoting
     var next as WatchUi.View or Null = null;    // where a quote moved this screen on to
+    var held as Boolean = false;                // the button shows held after a tap
 
     private var _turn as Number = 90;
     private var _spin as Timer.Timer or Null = null;
@@ -105,6 +106,7 @@ class ResultView extends WatchUi.View {
         var kind = ask.kind;
         var amount = amount();
         var big = Draw.nums(78);
+        var d = held ? Draw.HELD_DROP : 0;
         if (ask.waiting()) {
             var c = kind == :canceling ? Draw.LOW : kind == :logging ? Draw.MEAL : Draw.BLUE;
             dc.setPenWidth(9);
@@ -116,7 +118,7 @@ class ResultView extends WatchUi.View {
                 var a = Math.toRadians(_turn - 108 * k);
                 dc.fillCircle(Draw.R + 52 * Math.cos(a), 154 - 52 * Math.sin(a), 4.5);
             }
-            if (kind == :logging) { Draw.carbs(dc, Draw.R, 154, true); }
+            if (kind == :logging) { Draw.carbs(dc, Draw.R, 154, true, false); }
             else { Draw.drop(dc, Draw.R, 154, 44, c); }
             Draw.text(dc, Draw.R, 256, amount, big, Draw.INK);
             // Waiting for a quote has no word of its own.
@@ -125,7 +127,7 @@ class ResultView extends WatchUi.View {
             if (word != null) { Draw.text(dc, Draw.R, 314, word, Draw.words(32), Draw.META); }
         } else if (kind == :sent || kind == :logged) {
             var teal = kind == :logged;
-            Draw.button(dc, Draw.R - 46, 108, 92, 92, 46, teal ? Draw.LIT_TEAL : Draw.LIT_BLUE);
+            Draw.button(dc, Draw.R - 46, 108, teal ? Rez.Drawables.B92x92Teal : Rez.Drawables.B92x92Blue);
             Draw.tick(dc, 108, teal ? Draw.ON_TEAL : Draw.ON_BLUE);
             Draw.text(dc, Draw.R, 256, amount, big, Draw.INK);
             Draw.text(dc, Draw.R, 314, teal ? "Logged" : "Sent to pump", Draw.words(32), Draw.META);
@@ -134,14 +136,15 @@ class ResultView extends WatchUi.View {
             mark(dc, 52, :cross);
             Draw.text(dc, Draw.R, 200, amount, big, Draw.INK);
             Draw.text(dc, Draw.R, log ? 262 : 258, log ? "Not logged" : "Not sent", Draw.words(32), Draw.LOW);
-            Draw.button(dc, 77, 310, 300, 90, 45, log ? Draw.LIT_TEAL : Draw.LIT_BLUE);
-            Draw.text(dc, Draw.R, 357, "Try again", Draw.words(34), log ? Draw.ON_TEAL : Draw.ON_BLUE);
+            Draw.button(dc, 77, 310 + d, log ? (held ? Rez.Drawables.B300x90TealHeld : Rez.Drawables.B300x90Teal)
+                                             : held ? Rez.Drawables.B300x90BlueHeld : Rez.Drawables.B300x90Blue);
+            Draw.text(dc, Draw.R, 357 + d, "Try again", Draw.words(34), Draw.held(log ? Draw.ON_TEAL : Draw.ON_BLUE, held));
         } else if (kind == :noAnswer) {
             mark(dc, 52, :question);
             Draw.text(dc, Draw.R, 200, amount, big, Draw.INK);
             Draw.text(dc, Draw.R, 258, "No answer from pump", Draw.words(32), Draw.WARN);
-            Draw.button(dc, 77, 310, 300, 90, 45, Draw.LIT_BLUE);
-            Draw.text(dc, Draw.R, 357, "Check again", Draw.words(34), Draw.ON_BLUE);
+            Draw.button(dc, 77, 310 + d, held ? Rez.Drawables.B300x90BlueHeld : Rez.Drawables.B300x90Blue);
+            Draw.text(dc, Draw.R, 357 + d, "Check again", Draw.words(34), Draw.held(Draw.ON_BLUE, held));
         } else if (kind == :canceled) {
             mark(dc, 96, :cross);
             Draw.text(dc, Draw.R, 240, "Bolus canceled", Draw.words(42), Draw.INK);
@@ -153,28 +156,30 @@ class ResultView extends WatchUi.View {
             mark(dc, 62, :bang);
             Draw.text(dc, Draw.R, 205, "Bolus may still be running", Draw.words(35), Draw.INK);
             Draw.text(dc, Draw.R, 258, "No answer from pump", Draw.words(31), Draw.WARN);
-            Draw.button(dc, 64, 310, 326, 90, 45, Draw.LIT_RED);
-            Draw.text(dc, Draw.R, 357, "Try again", Draw.words(34), Draw.ON_RED);
+            Draw.button(dc, 64, 310 + d, held ? Rez.Drawables.B326x90RedHeld : Rez.Drawables.B326x90Red);
+            Draw.text(dc, Draw.R, 357 + d, "Try again", Draw.words(34), Draw.held(Draw.ON_RED, held));
         }
     }
 
     // The lit circle at the top of a result: a red cross, or an amber ? or !.
     private function mark(dc as Graphics.Dc, y as Number, what as Symbol) as Void {
         if (what == :cross) {
-            Draw.button(dc, Draw.R - 46, y, 92, 92, 46, Draw.LIT_RED);
+            Draw.button(dc, Draw.R - 46, y, Rez.Drawables.B92x92Red);
             Draw.cross(dc, Draw.R, y + 46, 56, 2.6, Draw.ON_RED);
         } else {
-            Draw.button(dc, Draw.R - 46, y, 92, 92, 46, Draw.LIT_AMBER);
+            Draw.button(dc, Draw.R - 46, y, Rez.Drawables.B92x92Amber);
             Draw.text(dc, Draw.R, y + 49, what == :question ? "?" : "!", Draw.words(62), Draw.ON_AMBER);
         }
     }
 }
 
 class ResultDelegate extends WatchUi.BehaviorDelegate {
+    var flash as Flash;
     private var _view as ResultView;
 
     function initialize(view as ResultView) {
         BehaviorDelegate.initialize();
+        flash = new Flash(method(:hold), method(:tap));
         _view = view;
     }
 
@@ -187,11 +192,21 @@ class ResultDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
-        return tap(p[0], p[1]);
+        touch(p[0], p[1]);
+        return true;
+    }
+
+    // A tap: the control under it shows held for a moment, then the tap acts (see Flash).
+    function touch(x as Number, y as Number) as Void { flash.tap(_view.ask.hasButton() && onButton(x, y) ? true : null, x, y); }
+
+    function hold(id as Object or Null) as Void { _view.held = id != null; }
+
+    private function onButton(x as Number, y as Number) as Boolean {
+        return y >= 310 && y <= 400 && x >= 64 && x <= 390;
     }
 
     function tap(x as Number, y as Number) as Boolean {
-        if (y >= 310 && y <= 400 && x >= 64 && x <= 390) { _view.ask.retry(); }
+        if (onButton(x, y)) { _view.ask.retry(); }
         return true;
     }
 }

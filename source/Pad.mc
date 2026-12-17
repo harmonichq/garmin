@@ -23,6 +23,7 @@ function openPad(kind as Symbol, entry as Entry, push as Boolean) as PadView {
 class PadView extends WatchUi.View {
     var kind as Symbol;   // :bolus or :log
     var entry as Entry;
+    var held as Number or Null = null;   // the key shown held after a tap, 0 to 11, or 12 for Next or Log
 
     function initialize(kind as Symbol, entry as Entry) {
         View.initialize();
@@ -44,26 +45,33 @@ class PadView extends WatchUi.View {
             var w = KEY_W[col] as Number;
             var cx = KEY_CX[col] as Number;
             var t = KEYS.substring(i, i + 1) as String;
-            var lit = t.equals("+") || t.equals("<") ? Draw.KEY_DARK : Draw.KEY;
-            Draw.slab(dc, x, y, w, 66.5, 5, lit, 0.22, 4, 1.5);
+            var h = held == i;
+            if (h) { y += Draw.HELD_DROP; }
+            var dark = t.equals("+") || t.equals("<");
+            Draw.bitmap(dc, x, y, dark ? (h ? Rez.Drawables.KeyDark169Held : Rez.Drawables.KeyDark169)
+                                : w == 112 ? (h ? Rez.Drawables.Key112Held : Rez.Drawables.Key112)
+                                : h ? Rez.Drawables.Key169Held : Rez.Drawables.Key169);
             if (t.equals("<")) {
                 var by = y + 33;
-                Draw.pen(dc, Draw.INK);
+                Draw.pen(dc, Draw.held(Draw.INK, h));
                 dc.fillPolygon([[cx - 21, by], [cx - 9, by - 13], [cx + 19, by - 13], [cx + 19, by + 13], [cx - 9, by + 13]]);
-                Draw.pen(dc, 0x17191C);
+                Draw.pen(dc, Draw.held(0x17191C, h));
                 Draw.line(dc, cx, by - 5, cx + 10, by + 5, 3);
                 Draw.line(dc, cx + 10, by - 5, cx, by + 5, 3);
             } else {
-                Draw.text(dc, cx, y + 35.5, t, f, Draw.INK);
+                Draw.text(dc, cx, y + 35.5, t, f, Draw.held(Draw.INK, h));
             }
         }
-        var lit = log ? Draw.LIT_TEAL : Draw.LIT_BLUE;
-        Draw.slab(dc, 0, PAD_DONE_Y, 454, 78.0, 0, lit, 0.8, 70, 2.0);
-        Draw.text(dc, Draw.R, 410, log ? "Log" : "Next", Draw.words(34), log ? Draw.ON_TEAL : Draw.ON_BLUE);
+        var h = held == 12;
+        var d = h ? Draw.HELD_DROP : 0;
+        Draw.bitmap(dc, 0, PAD_DONE_Y + d, log ? (h ? Rez.Drawables.BarTealHeld : Rez.Drawables.BarTeal)
+                                            : h ? Rez.Drawables.BarBlueHeld : Rez.Drawables.BarBlue);
+        Draw.text(dc, Draw.R, 410 + d, log ? "Log" : "Next", Draw.words(34), Draw.held(log ? Draw.ON_TEAL : Draw.ON_BLUE, h));
     }
 }
 
 class PadDelegate extends WatchUi.BehaviorDelegate {
+    var flash as Flash;
     var opened as ResultView or Null = null;   // the wait Next or Log opened
 
     private var _view as PadView;
@@ -71,6 +79,7 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
 
     function initialize(view as PadView) {
         BehaviorDelegate.initialize();
+        flash = new Flash(method(:hold), method(:tap));
         _view = view;
     }
 
@@ -81,7 +90,22 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
-        return tap(p[0], p[1]);
+        touch(p[0], p[1]);
+        return true;
+    }
+
+    // A tap: the control under it shows held for a moment, then the tap acts (see Flash).
+    function touch(x as Number, y as Number) as Void { flash.tap(_done ? null : key(x, y), x, y); }
+
+    function hold(id as Object or Null) as Void { _view.held = id as Number or Null; }
+
+    // The key at (x, y): 0 to 11 along the rows, 12 for Next or Log, null above the keys.
+    private function key(x as Number, y as Number) as Number or Null {
+        if (y >= PAD_DONE_Y) { return 12; }
+        if (y < keyTop(0)) { return null; }
+        var row = 3;
+        while (row > 0 && y < keyTop(row)) { row -= 1; }
+        return row * 3 + (x < 170 ? 0 : x < 284 ? 1 : 2);
     }
 
     function tap(x as Number, y as Number) as Boolean {
@@ -106,11 +130,8 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
             }
             return true;
         }
-        if (y < keyTop(0)) { return true; }
-        var row = 3;
-        while (row > 0 && y < keyTop(row)) { row -= 1; }
-        var col = x < 170 ? 0 : x < 284 ? 1 : 2;
-        var i = row * 3 + col;
+        var i = key(x, y);
+        if (i == null) { return true; }
         entry.press(KEYS.substring(i, i + 1) as String);
         WatchUi.requestUpdate();
         return true;
@@ -121,6 +142,7 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
 class UnitsView extends WatchUi.View {
     var entry as Entry;
     var dose as Dose;
+    var held as Symbol or Null = null;   // :minus, :plus or :deliver, shown held after a tap
 
     function initialize(entry as Entry, dose as Dose) {
         View.initialize();
@@ -137,22 +159,28 @@ class UnitsView extends WatchUi.View {
         Draw.text(dc, Draw.R, 264, "units", f, Draw.META);
         for (var k = 0; k < 2; k++) {
             var x = k == 0 ? 72 : 382;
-            Draw.button(dc, x - 44, 150, 88, 88, 44, Draw.LIT_SURF);
-            Draw.pen(dc, Draw.INK);
-            Draw.line(dc, x - 14, 194, x + 14, 194, 5);
-            if (k == 1) { Draw.line(dc, x, 180, x, 208, 5); }
+            var h = held == (k == 0 ? :minus : :plus);
+            var d = h ? Draw.HELD_DROP : 0;
+            Draw.button(dc, x - 44, 150 + d, h ? Rez.Drawables.B88x88SurfHeld : Rez.Drawables.B88x88Surf);
+            Draw.pen(dc, Draw.held(Draw.INK, h));
+            Draw.line(dc, x - 14, 194 + d, x + 14, 194 + d, 5);
+            if (k == 1) { Draw.line(dc, x, 180 + d, x, 208 + d, 5); }
         }
-        Draw.button(dc, 77, 310, 300, 92, 46, Draw.LIT_BLUE);
-        Draw.text(dc, Draw.R, 358, "Deliver", Draw.words(36), Draw.ON_BLUE);
+        var h = held == :deliver;
+        var d = h ? Draw.HELD_DROP : 0;
+        Draw.button(dc, 77, 310 + d, h ? Rez.Drawables.B300x92BlueHeld : Rez.Drawables.B300x92Blue);
+        Draw.text(dc, Draw.R, 358 + d, "Deliver", Draw.words(36), Draw.held(Draw.ON_BLUE, h));
     }
 }
 
 class UnitsDelegate extends WatchUi.BehaviorDelegate {
+    var flash as Flash;
     private var _view as UnitsView;
     private var _done as Boolean = false;   // Deliver was tapped
 
     function initialize(view as UnitsView) {
         BehaviorDelegate.initialize();
+        flash = new Flash(method(:hold), method(:tap));
         _view = view;
     }
 
@@ -168,17 +196,32 @@ class UnitsDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
-        return tap(p[0], p[1]);
+        touch(p[0], p[1]);
+        return true;
+    }
+
+    // A tap: the control under it shows held for a moment, then the tap acts (see Flash).
+    function touch(x as Number, y as Number) as Void { flash.tap(_done ? null : button(x, y), x, y); }
+
+    function hold(id as Object or Null) as Void { _view.held = id as Symbol or Null; }
+
+    // The button at (x, y): :minus, :plus, :deliver or null.
+    private function button(x as Number, y as Number) as Symbol or Null {
+        if (y >= 140 && y <= 248 && x <= 126) { return :minus; }
+        if (y >= 140 && y <= 248 && x >= 328) { return :plus; }
+        if (y >= 310 && y <= 402 && x >= 77 && x <= 377) { return :deliver; }
+        return null;
     }
 
     function tap(x as Number, y as Number) as Boolean {
         if (_done) { return true; }
         var dose = _view.dose;
-        if (y >= 140 && y <= 248 && x <= 126) {
+        var b = button(x, y);
+        if (b == :minus) {
             dose.minus();
-        } else if (y >= 140 && y <= 248 && x >= 328) {
+        } else if (b == :plus) {
             dose.plus();
-        } else if (y >= 310 && y <= 402 && x >= 77 && x <= 377) {
+        } else if (b == :deliver) {
             if (!bolusOffered()) {
                 // A bolus showed up since Bolus was tapped: Actions shows what to do now.
                 _done = true;
