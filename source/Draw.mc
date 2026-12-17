@@ -121,15 +121,16 @@ module Draw {
         var key = "h" + lit[0] + "/" + lit[1] + "/" + h;
         var t = _textures[key];
         if (t == null) {
-            var ref = Graphics.createBufferedBitmap({:width => 2, :height => h});
-            var bdc = (ref.get() as Graphics.BufferedBitmap).getDc();
+            // Held by its texture, so the watch never drops it (see Chart.draw).
+            var edge = Graphics.createBufferedBitmap({:width => 2, :height => h}).get() as Graphics.BufferedBitmap;
+            var bdc = edge.getDc();
             for (var i = 0; i < h; i++) {
                 var f = i / (h - 1.0);
                 var a = f < 0.5 ? 0.85 - (0.73 * f / 0.5) : 0.12;
                 bdc.setColor(mix(mix(lit[0], lit[1], f), 0xFFFFFF, a), Graphics.COLOR_TRANSPARENT);
                 bdc.drawLine(0, i, 2, i);
             }
-            t = new Graphics.BitmapTexture({:bitmap => ref, :offsetX => 0, :offsetY => 0});
+            t = new Graphics.BitmapTexture({:bitmap => edge, :offsetX => 0, :offsetY => 0});
             _textures[key] = t;
         }
         return t;

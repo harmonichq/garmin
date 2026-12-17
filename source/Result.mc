@@ -26,7 +26,7 @@ class ResultView extends WatchUi.View {
     var ask as Ask;
     var entry as Entry or Null = null;          // the carbs typed, while quoting
     var next as WatchUi.View or Null = null;    // where a quote moved this screen on to
-    var held as Boolean = false;                // the button is under the finger
+    var held as Boolean = false;                // the button shows held after a tap
 
     private var _turn as Number = 90;
     private var _spin as Timer.Timer or Null = null;
@@ -36,11 +36,6 @@ class ResultView extends WatchUi.View {
     function initialize(ask as Ask) {
         View.initialize();
         self.ask = ask;
-    }
-
-    // Try again and Check again: see Press.
-    function onLayout(dc as Graphics.Dc) as Void {
-        setLayout(Press.zones([[64, 310, 326, 90]]));
     }
 
     function onShow() as Void {
@@ -179,10 +174,12 @@ class ResultView extends WatchUi.View {
 }
 
 class ResultDelegate extends WatchUi.BehaviorDelegate {
+    var flash as Flash;
     private var _view as ResultView;
 
     function initialize(view as ResultView) {
         BehaviorDelegate.initialize();
+        flash = new Flash(method(:hold), method(:tap));
         _view = view;
     }
 
@@ -195,30 +192,14 @@ class ResultDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
-        return tap(p[0], p[1]);
+        touch(p[0], p[1]);
+        return true;
     }
 
-    // The watch's touch-down on a control: see Press.
-    function onSelectable(event as WatchUi.SelectableEvent) as Boolean {
-        var t = Press.at(event);
-        press(t[0], t[1], t[2]);
-        return false;
-    }
+    // A tap: the control under it shows held for a moment, then the tap acts (see Flash).
+    function touch(x as Number, y as Number) as Void { flash.tap(_view.ask.hasButton() && onButton(x, y) ? true : null, x, y); }
 
-    // A finger down, moving or lifting: the button looks held while it is under it.
-    function onDrag(event as WatchUi.DragEvent) as Boolean {
-        var p = event.getCoordinates();
-        press(p[0], p[1], event.getType() != WatchUi.DRAG_TYPE_STOP);
-        return false;
-    }
-
-    function press(x as Number, y as Number, down as Boolean) as Void {
-        var h = down && _view.ask.hasButton() && onButton(x, y);
-        if (h != _view.held) {
-            _view.held = h;
-            WatchUi.requestUpdate();
-        }
-    }
+    function hold(id as Object or Null) as Void { _view.held = id != null; }
 
     private function onButton(x as Number, y as Number) as Boolean {
         return y >= 310 && y <= 400 && x >= 64 && x <= 390;

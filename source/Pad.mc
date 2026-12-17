@@ -23,20 +23,12 @@ function openPad(kind as Symbol, entry as Entry, push as Boolean) as PadView {
 class PadView extends WatchUi.View {
     var kind as Symbol;   // :bolus or :log
     var entry as Entry;
-    var held as Number or Null = null;   // the key under the finger, 0 to 11, or 12 for Next or Log
+    var held as Number or Null = null;   // the key shown held after a tap, 0 to 11, or 12 for Next or Log
 
     function initialize(kind as Symbol, entry as Entry) {
         View.initialize();
         self.kind = kind;
         self.entry = entry;
-    }
-
-    function onLayout(dc as Graphics.Dc) as Void {
-        var r = [[0, PAD_DONE_Y, 454, 78]] as Array<[Number, Number, Number, Number]>;
-        for (var i = 0; i < 12; i++) {
-            r.add([KEY_X[i % 3] as Number, keyTop(i / 3), KEY_W[i % 3] as Number, 66]);
-        }
-        setLayout(Press.zones(r));
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -79,6 +71,7 @@ class PadView extends WatchUi.View {
 }
 
 class PadDelegate extends WatchUi.BehaviorDelegate {
+    var flash as Flash;
     var opened as ResultView or Null = null;   // the wait Next or Log opened
 
     private var _view as PadView;
@@ -86,6 +79,7 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
 
     function initialize(view as PadView) {
         BehaviorDelegate.initialize();
+        flash = new Flash(method(:hold), method(:tap));
         _view = view;
     }
 
@@ -96,30 +90,14 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
-        return tap(p[0], p[1]);
+        touch(p[0], p[1]);
+        return true;
     }
 
-    // The watch's touch-down on a control: see Press.
-    function onSelectable(event as WatchUi.SelectableEvent) as Boolean {
-        var t = Press.at(event);
-        press(t[0], t[1], t[2]);
-        return false;
-    }
+    // A tap: the control under it shows held for a moment, then the tap acts (see Flash).
+    function touch(x as Number, y as Number) as Void { flash.tap(_done ? null : key(x, y), x, y); }
 
-    // A finger down, moving or lifting: the key under it looks held.
-    function onDrag(event as WatchUi.DragEvent) as Boolean {
-        var p = event.getCoordinates();
-        press(p[0], p[1], event.getType() != WatchUi.DRAG_TYPE_STOP);
-        return false;
-    }
-
-    function press(x as Number, y as Number, down as Boolean) as Void {
-        var h = down && !_done ? key(x, y) : null;
-        if (h != _view.held) {
-            _view.held = h;
-            WatchUi.requestUpdate();
-        }
-    }
+    function hold(id as Object or Null) as Void { _view.held = id as Number or Null; }
 
     // The key at (x, y): 0 to 11 along the rows, 12 for Next or Log, null above the keys.
     private function key(x as Number, y as Number) as Number or Null {
@@ -164,16 +142,12 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
 class UnitsView extends WatchUi.View {
     var entry as Entry;
     var dose as Dose;
-    var held as Symbol or Null = null;   // :minus, :plus or :deliver, under the finger
+    var held as Symbol or Null = null;   // :minus, :plus or :deliver, shown held after a tap
 
     function initialize(entry as Entry, dose as Dose) {
         View.initialize();
         self.entry = entry;
         self.dose = dose;
-    }
-
-    function onLayout(dc as Graphics.Dc) as Void {
-        setLayout(Press.zones([[28, 150, 88, 88], [338, 150, 88, 88], [77, 310, 300, 92]]));
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -200,11 +174,13 @@ class UnitsView extends WatchUi.View {
 }
 
 class UnitsDelegate extends WatchUi.BehaviorDelegate {
+    var flash as Flash;
     private var _view as UnitsView;
     private var _done as Boolean = false;   // Deliver was tapped
 
     function initialize(view as UnitsView) {
         BehaviorDelegate.initialize();
+        flash = new Flash(method(:hold), method(:tap));
         _view = view;
     }
 
@@ -220,30 +196,14 @@ class UnitsDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
-        return tap(p[0], p[1]);
+        touch(p[0], p[1]);
+        return true;
     }
 
-    // The watch's touch-down on a control: see Press.
-    function onSelectable(event as WatchUi.SelectableEvent) as Boolean {
-        var t = Press.at(event);
-        press(t[0], t[1], t[2]);
-        return false;
-    }
+    // A tap: the control under it shows held for a moment, then the tap acts (see Flash).
+    function touch(x as Number, y as Number) as Void { flash.tap(_done ? null : button(x, y), x, y); }
 
-    // A finger down, moving or lifting: the button under it looks held.
-    function onDrag(event as WatchUi.DragEvent) as Boolean {
-        var p = event.getCoordinates();
-        press(p[0], p[1], event.getType() != WatchUi.DRAG_TYPE_STOP);
-        return false;
-    }
-
-    function press(x as Number, y as Number, down as Boolean) as Void {
-        var h = down && !_done ? button(x, y) : null;
-        if (h != _view.held) {
-            _view.held = h;
-            WatchUi.requestUpdate();
-        }
-    }
+    function hold(id as Object or Null) as Void { _view.held = id as Symbol or Null; }
 
     // The button at (x, y): :minus, :plus, :deliver or null.
     private function button(x as Number, y as Number) as Symbol or Null {

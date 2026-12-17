@@ -750,55 +750,94 @@ module Tests {
         return ok;
     }
 
-    // A control under the finger looks held until the finger lifts or leaves it, and the
-    // held screen draws fast enough not to lag the touch.
+    // A tap shows its control held at once, and acts once the held look is over; a
+    // second tap meanwhile acts the first at once. The held screen draws fast enough not
+    // to lag the tap.
     (:test)
-    function heldControlsLookPressed(logger as Logger) as Boolean {
+    function tapsShowHeld(logger as Logger) as Boolean {
         quiet();
         var ok = true;
         var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
         var view = new ActionsView();
         var actions = new PageDelegate(1, view);
         view.onUpdate(bdc);
-        actions.press(227, 365, true);
+        actions.touch(227, 365);
         ok &= check(logger, "Log carbs held", view.held, :log);
+        ok &= check(logger, "not yet opened", view.opened, null);
         var t0 = System.getTimer();
         view.onUpdate(bdc);
         var t = System.getTimer() - t0;
         view.onHide();
         logger.debug("Actions with Log carbs held: " + t + " ms");
         ok &= check(logger, "held Actions under 150 ms", t < 150, true);
-        actions.press(227, 256, true);
-        ok &= check(logger, "moved onto Bolus", view.held, :bolus);
-        actions.press(227, 180, true);
-        ok &= check(logger, "moved off the buttons", view.held, null);
-        actions.press(227, 256, true);
-        actions.press(227, 256, false);
-        ok &= check(logger, "lifted", view.held, null);
+        actions.flash.done();
+        ok &= check(logger, "then normal", view.held, null);
+        ok &= check(logger, "and Log carbs opened", view.opened instanceof PadView, true);
+        actions.touch(227, 180);
+        ok &= check(logger, "a tap on no button shows nothing held", view.held, null);
 
         var pv = new PadView(:log, new Entry());
         var pad = new PadDelegate(pv);
-        pad.press(227, 180, true);
+        pad.touch(227, 180);
         ok &= check(logger, "key 5 held", pv.held, 4);
-        pad.press(227, 410, true);
+        ok &= check(logger, "5 not typed yet", pv.entry.text(), "0 g");
+        pad.touch(339, 180);
+        ok &= check(logger, "a second tap types the first at once", pv.entry.text(), "5 g");
+        ok &= check(logger, "and holds key 6", pv.held, 5);
+        pad.flash.done();
+        ok &= check(logger, "both typed", pv.entry.text(), "56 g");
+        ok &= check(logger, "nothing held", pv.held, null);
+        pad.touch(227, 410);
         ok &= check(logger, "Log held", pv.held, 12);
-        pad.press(227, 410, false);
-        ok &= check(logger, "Log lifted", pv.held, null);
+        pad.flash.done();
+        ok &= check(logger, "Log acted", pad.opened != null, true);
 
         var uv = new UnitsView(typed("45"), new Dose(45));
         var units = new UnitsDelegate(uv);
-        units.press(72, 194, true);
+        units.touch(72, 194);
         ok &= check(logger, "minus held", uv.held, :minus);
-        units.press(227, 356, true);
+        units.touch(382, 194);
+        ok &= check(logger, "plus held", uv.held, :plus);
+        units.flash.done();
+        ok &= check(logger, "minus then plus", uv.dose.text(), "4.5");
+        units.touch(227, 356);
         ok &= check(logger, "Deliver held", uv.held, :deliver);
 
-        var failed = new Ask(:notSent);
-        var rv = new ResultView(failed);
-        new ResultDelegate(rv).press(227, 356, true);
+        var rv = new ResultView(new Ask(:notSent));
+        var r = new ResultDelegate(rv);
+        r.touch(227, 356);
         ok &= check(logger, "Try again held", rv.held, true);
+        r.flash.done();
+        ok &= check(logger, "Try again normal", rv.held, false);
         var sent = new ResultView(new Ask(:sent));
-        new ResultDelegate(sent).press(227, 356, true);
+        new ResultDelegate(sent).touch(227, 356);
         ok &= check(logger, "Sent to pump has no button", sent.held, false);
+        return ok;
+    }
+
+    // Swiping back and forth many times leaves Glucose's chart drawn from its picture:
+    // a redraw at 24 hours stays under 150 ms, which only the picture is fast enough for.
+    (:test)
+    function swipesKeepTheChart(logger as Logger) as Boolean {
+        quiet();
+        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
+        app().chart.hours = 24;
+        var v = new PagesView();
+        var d = new PagesDelegate(v);
+        v.onUpdate(bdc);
+        for (var i = 0; i < 30; i++) {
+            if (i % 2 == 0) { d.onNextPage(); } else { d.onPreviousPage(); }
+            v.slid();
+            v.onUpdate(bdc);
+        }
+        var ok = check(logger, "back on Glucose", v.page, 0);
+        var t0 = System.getTimer();
+        v.onUpdate(bdc);
+        var t = System.getTimer() - t0;
+        logger.debug("Glucose at 24 hours after 30 swipes: " + t + " ms");
+        ok &= check(logger, "chart from its picture, under 150 ms", t < 150, true);
+        v.onHide();
+        app().chart.hours = 3;
         return ok;
     }
 

@@ -56,18 +56,13 @@ class ActionsView extends WatchUi.View {
     // What a tap here opened: the keypad, or a check's or cancel's request. One tap opens
     // one screen; Actions takes taps again when it shows again.
     var opened as Object or Null = null;
-    var held as Symbol or Null = null;   // :bolus or :log, under the finger
+    var held as Symbol or Null = null;   // :bolus or :log, shown held after a tap
 
     private var _tick as Tick = new Tick();
 
     function initialize() { View.initialize(); }
 
     function onShow() as Void { opened = null; }
-
-    // Bolus and Log carbs, for their held look: see Press.
-    function zones() as Array<WatchUi.Drawable> {
-        return Press.zones([[44, 208, 366, 96], [78, 320, 298, 90]]);
-    }
 
     function onHide() as Void { _tick.stop(); }
 
@@ -162,10 +157,12 @@ class PagesView extends WatchUi.View {
     var actions as ActionsView = new ActionsView();
 
     private var _slide as Slide or Null = null;
+    // The two pictures a slide draws the pages into, made once and used for every slide.
+    // Between slides they are not held, so the watch may drop them; each slide draws
+    // into them afresh, and makes them again if they were dropped.
+    private var _pictures as Array<Graphics.BufferedBitmapReference> or Null = null;
 
     function initialize() { View.initialize(); }
-
-    function onLayout(dc as Graphics.Dc) as Void { setLayout(page == 1 ? actions.zones() : []); }
 
     function onShow() as Void { if (page == 1) { actions.onShow(); } }
 
@@ -196,43 +193,48 @@ class PagesView extends WatchUi.View {
         var from = current();
         page = 1 - page;
         if (page == 1) { actions.onShow(); }
-        setLayout(page == 1 ? actions.zones() : []);
         try {
-            var s = new Slide(from, current(), next);
-            _slide = s;
-            WatchUi.animate(s, :locY, WatchUi.ANIM_TYPE_EASE_IN_OUT, 0, 454, SLIDE_S, method(:slid));
+            if (_pictures == null) {
+                _pictures = [Graphics.createBufferedBitmap({:width => 454, :height => 454}),
+                             Graphics.createBufferedBitmap({:width => 454, :height => 454})];
+            }
+            var p = _pictures as Array<Graphics.BufferedBitmapReference>;
+            var a = p[0].get() as Graphics.BufferedBitmap or Null;
+            var b = p[1].get() as Graphics.BufferedBitmap or Null;
+            if (a != null && b != null) {
+                var s = new Slide(from, a, current(), b, next);
+                _slide = s;
+                WatchUi.animate(s, :locY, WatchUi.ANIM_TYPE_EASE_IN_OUT, 0, 454, SLIDE_S, method(:slid));
+            }
         } catch (e) {
             _slide = null;
-            WatchUi.requestUpdate();
         }
+        if (_slide == null) { WatchUi.requestUpdate(); }
         // Drawn into the slide's picture, the page left behind stops its redraws after.
         from.onHide();
     }
 
-    // The slide is over: its pictures are let go, and the page draws itself again.
+    // The slide is over: its pictures are no longer held, and the page draws itself again.
     function slid() as Void {
         _slide = null;
         WatchUi.requestUpdate();
     }
 }
 
-// Two pages as pictures, moving together by locY (0 to 454) while a slide runs.
+// Two pages drawn into pictures, moving together by locY (0 to 454) while a slide runs.
+// The slide holds the pictures, so the watch cannot drop them before it ends.
 class Slide extends WatchUi.Drawable {
-    private var _from as Graphics.BufferedBitmapReference;
-    private var _to as Graphics.BufferedBitmapReference;
+    private var _from as Graphics.BufferedBitmap;
+    private var _to as Graphics.BufferedBitmap;
     private var _up as Boolean;
 
-    function initialize(from as WatchUi.View, to as WatchUi.View, up as Boolean) {
+    function initialize(from as WatchUi.View, a as Graphics.BufferedBitmap, to as WatchUi.View, b as Graphics.BufferedBitmap, up as Boolean) {
         Drawable.initialize({:locX => 0, :locY => 0});
-        _from = picture(from);
-        _to = picture(to);
+        from.onUpdate(a.getDc());
+        to.onUpdate(b.getDc());
+        _from = a;
+        _to = b;
         _up = up;
-    }
-
-    private function picture(v as WatchUi.View) as Graphics.BufferedBitmapReference {
-        var ref = Graphics.createBufferedBitmap({:width => 454, :height => 454});
-        v.onUpdate((ref.get() as Graphics.BufferedBitmap).getDc());
-        return ref;
     }
 
     function draw(dc as Graphics.Dc) as Void {
@@ -267,17 +269,9 @@ class PagesDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // Taps and touches go to the page showing, and none while the pages slide.
+    // Taps go to the page showing, and none while the pages slide.
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         return _view.sliding() ? true : here().onTap(event);
-    }
-
-    function onSelectable(event as WatchUi.SelectableEvent) as Boolean {
-        return _view.sliding() ? false : here().onSelectable(event);
-    }
-
-    function onDrag(event as WatchUi.DragEvent) as Boolean {
-        return _view.sliding() ? false : here().onDrag(event);
     }
 
     private function here() as PageDelegate { return _pages[_view.page]; }
@@ -285,43 +279,27 @@ class PagesDelegate extends WatchUi.BehaviorDelegate {
 
 // Taps and touches on Glucose or Actions, from PagesDelegate.
 class PageDelegate extends WatchUi.BehaviorDelegate {
+    var flash as Flash;
     private var _page as Number;
     private var _actions as ActionsView or Null;
 
     function initialize(page as Number, actions as ActionsView or Null) {
         BehaviorDelegate.initialize();
+        flash = new Flash(method(:hold), method(:tap));
         _page = page;
         _actions = actions;
     }
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
-        return tap(p[0], p[1]);
+        touch(p[0], p[1]);
+        return true;
     }
 
-    // The watch's touch-down on a control: see Press.
-    function onSelectable(event as WatchUi.SelectableEvent) as Boolean {
-        var t = Press.at(event);
-        press(t[0], t[1], t[2]);
-        return false;
-    }
+    // A tap: the button under it shows held for a moment, then the tap acts (see Flash).
+    function touch(x as Number, y as Number) as Void { flash.tap(_page == 0 ? null : button(x, y), x, y); }
 
-    // A finger down, moving or lifting: the Actions button under it looks held.
-    function onDrag(event as WatchUi.DragEvent) as Boolean {
-        var p = event.getCoordinates();
-        press(p[0], p[1], event.getType() != WatchUi.DRAG_TYPE_STOP);
-        return false;
-    }
-
-    function press(x as Number, y as Number, down as Boolean) as Void {
-        if (_page == 0) { return; }
-        var view = _actions as ActionsView;
-        var h = down ? button(x, y) : null;
-        if (h != view.held) {
-            view.held = h;
-            WatchUi.requestUpdate();
-        }
-    }
+    function hold(id as Object or Null) as Void { (_actions as ActionsView).held = id as Symbol or Null; }
 
     // The Actions button at (x, y) that takes a tap now: :bolus, :log or null.
     private function button(x as Number, y as Number) as Symbol or Null {

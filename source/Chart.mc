@@ -72,14 +72,27 @@ class Chart {
     // Draws the chart from a picture, made again only when what it shows changes: the
     // readings, the boluses, the hours, the reading's level and, while the reading is
     // old, the minute (the dotted trail runs to now).
+    // The picture is held, which locks it in the watch's graphics memory: one that is
+    // not held can be dropped when that memory fills, and comes back blank. With no room
+    // for it, the chart is drawn straight onto the screen instead.
     function draw(dc as Graphics.Dc, s as Snapshot) as Void {
         var level = new Status(s).level();
         var minute = level == Status.OLD || level == Status.NONE ? s.now / 60 : 0;
-        var bmp = _picture != null ? (_picture as Graphics.BufferedBitmapReference).get() : null;
+        var bmp = _picture;
         if (bmp == null || s.readings != _readings || s.boluses != _boluses || hours != _hours || level != _level || minute != _minute) {
-            if (bmp == null) { _picture = Graphics.createBufferedBitmap({:width => 454, :height => PICTURE_H}); }
-            bmp = (_picture as Graphics.BufferedBitmapReference).get();
-            var bdc = (bmp as Graphics.BufferedBitmap).getDc();
+            if (bmp == null) {
+                try {
+                    bmp = Graphics.createBufferedBitmap({:width => 454, :height => PICTURE_H}).get() as Graphics.BufferedBitmap or Null;
+                } catch (e) {
+                    bmp = null;
+                }
+                if (bmp == null) {
+                    paint(dc, s);
+                    return;
+                }
+                _picture = bmp;
+            }
+            var bdc = bmp.getDc();
             bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
             bdc.clear();
             bdc.setAntiAlias(true);
@@ -92,13 +105,13 @@ class Chart {
             _level = level;
             _minute = minute;
         }
-        dc.drawBitmap(0, PICTURE_Y, bmp as Graphics.BufferedBitmap);
+        dc.drawBitmap(0, PICTURE_Y, bmp);
     }
 
     // The picture covers the chart from its glow's top to the hours under it.
     const PICTURE_Y = 136;
     const PICTURE_H = 300;
-    private var _picture as Graphics.BufferedBitmapReference or Null = null;
+    private var _picture as Graphics.BufferedBitmap or Null = null;   // held: see draw()
     private var _oy as Number = 0;   // PICTURE_Y while painting the picture
     private var _readings as Object or Null = null;
     private var _boluses as Object or Null = null;
@@ -250,14 +263,14 @@ class Chart {
         var h = foot - top;
         if (_shadeTop != top) {
             // Two spare rows of the last colour, so a piece's bottom edge never wraps to the top.
-            var ref = Graphics.createBufferedBitmap({:width => 2, :height => h + 2});
-            var bdc = (ref.get() as Graphics.BufferedBitmap).getDc();
+            var shade = Graphics.createBufferedBitmap({:width => 2, :height => h + 2}).get() as Graphics.BufferedBitmap;
+            var bdc = shade.getDc();
             for (var i = 0; i < h + 2; i++) {
                 var f = i < h ? i / (h - 1.0) : 1.0;
                 bdc.setColor(Draw.dim(Draw.mix(0x7F9BBF, 0x2D3944, f), 0.62 * (1 - f)), Graphics.COLOR_TRANSPARENT);
                 bdc.drawLine(0, i, 2, i);
             }
-            _shade = ref;
+            _shade = shade;
             _shadeTop = top;
         }
         // One four-sided piece per step: the watch fills only convex shapes.
@@ -270,7 +283,7 @@ class Chart {
                 var b = run[k + 1];
                 // The texture starts at this piece's top; shift it to the chart's.
                 var high = (a[1] < b[1] ? a[1] : b[1]).toNumber();
-                dc.setFill(new Graphics.BitmapTexture({:bitmap => _shade as Graphics.BufferedBitmapReference, :offsetX => 0, :offsetY => high - top}));
+                dc.setFill(new Graphics.BitmapTexture({:bitmap => _shade as Graphics.BufferedBitmap, :offsetX => 0, :offsetY => high - top}));
                 quad[0] = [a[0], a[1]];
                 quad[1] = [b[0] + 1, b[1]];
                 quad[2] = [b[0] + 1, foot];
@@ -281,7 +294,7 @@ class Chart {
         dc.setAntiAlias(true);
     }
 
-    private var _shade as Graphics.BufferedBitmapReference or Null = null;
+    private var _shade as Graphics.BufferedBitmap or Null = null;   // held, as the chart's picture
     private var _shadeTop as Number = -1;
 
     // A dotted target line, drawn once: green dots on nothing.
