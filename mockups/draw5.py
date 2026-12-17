@@ -110,7 +110,21 @@ def trace(st, x0, x1, y0, y1, w):
             + f'<circle cx="{x1}" cy="{yy}" r="7" fill="#000" stroke="{META}" stroke-width="3.5"/><circle cx="{last}" cy="{yy}" r="7.5" fill="{LOW}" stroke="#000" stroke-width="3"/>')
 
 # A. The number: reading and arrow as large as the cell holds; the age, then insulin on board, when there is room.
-def field_a(c, st): return glow(c, st) + place(*fit(c, st))
+def field_a(c, st):
+    if c["width"] == N and c["height"] == 225: return field_a_half(c, st)
+    return glow(c, st) + place(*fit(c, st))
+
+# A, at half screen (Connor, round 2): the number and arrow on top, the chart under it using most of the half.
+def field_a_half(c, st):
+    y, h = c["y"], c["height"]
+    for ch in (112, 100, 90):
+        for p in SIZES:
+            W, H = measure((), p); b = box(c, H, hi=y+h-14-ch-14)
+            if not b or b[2] < W or p < 68: continue
+            g = box(c, ch, lo=b[1]+H+14, m=14)
+            if not g or g[2] < 300: continue
+            return glow(c, st) + lines(st, (), p)[2](b[0], b[1], b[2]) + trace(st, g[0], g[0]+g[2], g[1]+8, g[1]+ch-6, g[2])
+    return glow(c, st) + place(*fit(c, st))
 
 # B. The number with its chart: the chart sits under the number in tall cells and beside it in wide ones.
 def field_b(c, st):
@@ -173,3 +187,6 @@ for r, (cap, lay, k) in enumerate(PICK):
     y = 70+r*(N*Z+30); s += T(200, y+N*Z/2, cap, 24, CAPC, a="end")
     for i, (_, _, f) in enumerate(DIRS): s += f'<g transform="translate({220+i*CW} {y}) scale({Z})">{watch(lay, k, lambda c: f(c, "live"))}</g>'
 shoot("compare", int(220+3*CW), int(70+4*(N*Z+30)), s)
+
+# Round 2: A at half screen, larger
+shoot("field-a-half", int(60+5*(N*.8+30)), int(110+N*.8), "".join(T(30+j*(N*.8+30)+N*.4, 40, cap, 28, CAPC) + f'<g transform="translate({30+j*(N*.8+30)} 70) scale(.8)">{watch("2 Fields", 0, lambda c: field_a(c, st))}</g>' for j, (st, cap) in enumerate(STATES)))
