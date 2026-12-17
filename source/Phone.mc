@@ -47,6 +47,10 @@ class Snapshot {
     var bolus as Bolus or Null = null;              // the current bolus, or none
 }
 
+// How often a watch left open asks the phone for its state, well inside the 15 minutes
+// the phone keeps sending to a watch after hearing from it.
+const ASK_AGAIN_S = 300;
+
 var seeded as Boolean = false;   // random ids are seeded once a run
 
 // The message version (system spec, Phone and watch messages). Version 1 carried tenths.
@@ -68,6 +72,7 @@ class Phone {
     private var _waiting as Dictionary<String, Array> = {};   // id: [type, done, about, sent at]
     private var _sent as Array or Null;   // [id, hundredths, carbs, sent at] of the bolus sent
     private var _count as Number = 0;
+    private var _askedAt as Number = 0;   // when the watch last sent the phone anything
 
     function initialize(link as Link) {
         _link = link;
@@ -85,6 +90,13 @@ class Phone {
     // Asks the phone for its state; the app does this when it starts.
     function refresh() as Void {
         send(newId(), "refresh", {}, null, null);
+    }
+
+    // While the app is open: asks for the state again once ASK_AGAIN_S have passed since
+    // the watch last sent anything. The phone sends its state only to a watch it has heard
+    // from lately, so a watch left open keeps getting what the phone knows. now: Unix seconds.
+    function stillOpen(now as Number) as Void {
+        if (now - _askedAt >= ASK_AGAIN_S) { refresh(); }
     }
 
     // The bolus the phone's own state names, without the one the watch saved.
@@ -164,6 +176,7 @@ class Phone {
 
     private function send(id as String, type as String, m as Dictionary, done as Method or Null, about) as String {
         var now = Time.now().value();
+        _askedAt = now;
         m.put("v", PROTOCOL);
         m.put("type", type);
         m.put("id", id);
