@@ -4,19 +4,19 @@ import Toybox.Math;
 import Toybox.System;
 import Toybox.Time;
 
-// The bolus the phone is working on (system spec: `state.bolus`). Units are in tenths.
+// The bolus the phone is working on (system spec: `state.bolus`). Units are in hundredths.
 class Bolus {
     var id as String;
-    var tenths as Number;
+    var hundredths as Number;
     var carbs as Number;
     var outcome as String;
     var running as Boolean = false;   // the pump is still delivering it
     var delivered as Number or Null = null;   // thousandths, when the pump reports them
     var until as Number or Null = null;   // a bolus the watch saved: when it stops showing it
 
-    function initialize(id as String, tenths as Number, carbs as Number, outcome as String) {
+    function initialize(id as String, hundredths as Number, carbs as Number, outcome as String) {
         self.id = id;
-        self.tenths = tenths;
+        self.hundredths = hundredths;
         self.carbs = carbs;
         self.outcome = outcome;
     }
@@ -28,7 +28,7 @@ class Answer {
     var outcome as String;
     var delivered as Number or Null = null;   // thousandths, when the pump reports it
     var carbs as Number = 0;
-    var tenths as Number = 0;                 // a quote's units
+    var hundredths as Number = 0;                 // a quote's units
 
     function initialize(id as String, outcome as String) {
         self.id = id;
@@ -49,12 +49,16 @@ class Snapshot {
 
 var seeded as Boolean = false;   // random ids are seeded once a run
 
+// The message version (system spec, Phone and watch messages). Version 1 carried tenths.
+const PROTOCOL = 2;
+
 // Everything the watch shows comes from here, and every request goes through here, as
 // the messages in the system spec over a Link. Each request returns its id, and its
 // answer comes back to `done` carrying that id, once, and only while it is waited for.
 // Malformed messages, and states older than the one shown, are ignored.
 // A bolus the watch sent is kept in the watch's storage until the phone's state names
-// it or WAIT_MS has passed, so a restart still shows Check again for it.
+// it or WAIT_MS has passed, so a restart still shows Check again for it. It is stored
+// under "sent", in hundredths; a version 1 watch stored it under "bolus", in tenths.
 class Phone {
     var onChange as Method() as Void or Null = null;
 
@@ -62,14 +66,15 @@ class Phone {
     private var _state as Snapshot;
     private var _stateAt as Number or Null = null;     // the phone's `now` in the state shown
     private var _waiting as Dictionary<String, Array> = {};   // id: [type, done, about, sent at]
-    private var _sent as Array or Null;   // [id, tenths, carbs, sent at] of the bolus sent
+    private var _sent as Array or Null;   // [id, hundredths, carbs, sent at] of the bolus sent
     private var _count as Number = 0;
 
     function initialize(link as Link) {
         _link = link;
         _state = new Snapshot();
         _state.pump = false;   // until the phone says, the watch cannot tell whether a bolus is running
-        _sent = Application.Storage.getValue("bolus") as Array or Null;
+        _sent = Application.Storage.getValue("sent") as Array or Null;
+        upgradeSent();
         if (!$.seeded) {
             Math.srand(System.getTimer() + Time.now().value());
             $.seeded = true;
@@ -117,20 +122,31 @@ class Phone {
 
     private function forget() as Void {
         _sent = null;
-        Application.Storage.deleteValue("bolus");
+        Application.Storage.deleteValue("sent");
     }
 
-    // The units, in tenths, the phone works out for these carbs.
+    // A bolus a version 1 watch saved, in tenths, is kept as ten times as many
+    // hundredths: exact, and it still shows Check again until its time is up.
+    private function upgradeSent() as Void {
+        var old = Application.Storage.getValue("bolus") as Array or Null;
+        if (old == null) { return; }
+        Application.Storage.deleteValue("bolus");
+        if (_sent != null || old.size() != 4 || !(old[1] instanceof Number)) { return; }
+        _sent = [old[0], (old[1] as Number) * 10, old[2], old[3]];
+        Application.Storage.setValue("sent", _sent);
+    }
+
+    // The units, in hundredths, the phone works out for these carbs.
     function quote(carbs as Number, done as Method(answer as Answer) as Void) as String {
         return send(newId(), "quote", {"carbs" => carbs}, done, carbs);
     }
 
     // Saved before it is sent, so a restart cannot lose it.
-    function bolus(tenths as Number, carbs as Number, done as Method(answer as Answer) as Void) as String {
+    function bolus(hundredths as Number, carbs as Number, done as Method(answer as Answer) as Void) as String {
         var id = newId();
-        _sent = [id, tenths, carbs, Time.now().value()];
-        Application.Storage.setValue("bolus", _sent);
-        return send(id, "bolus", {"units" => tenths, "carbs" => carbs}, done, id);
+        _sent = [id, hundredths, carbs, Time.now().value()];
+        Application.Storage.setValue("sent", _sent);
+        return send(id, "bolus", {"units" => hundredths, "carbs" => carbs}, done, id);
     }
 
     // Asks what happened to a bolus. It only reads: it never sends one.
@@ -148,7 +164,7 @@ class Phone {
 
     private function send(id as String, type as String, m as Dictionary, done as Method or Null, about) as String {
         var now = Time.now().value();
-        m.put("v", 1);
+        m.put("v", PROTOCOL);
         m.put("type", type);
         m.put("id", id);
         m.put("sentAt", now);
@@ -177,7 +193,7 @@ class Phone {
 
     // A message from the phone.
     function heard(m as Object or Null) as Void {
-        if (!(m instanceof Dictionary) || number(m["v"]) != 1) { return; }
+        if (!(m instanceof Dictionary) || number(m["v"]) != PROTOCOL) { return; }
         var type = m["type"];
         if (!(type instanceof String)) { return; }
         if (type.equals("state")) {
@@ -203,7 +219,7 @@ class Phone {
             var carbs = number(m["carbs"]);
             // Only a quote for the carbs asked about ends the wait.
             if (units == null || carbs == null || carbs != r[2]) { return; }
-            a.tenths = units;
+            a.hundredths = units;
             a.carbs = carbs;
         } else {
             var outcome = m["outcome"];

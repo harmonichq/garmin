@@ -8,6 +8,8 @@ const KEY_W = [169, 112, 169];
 const KEY_CX = [115, 227, 339];
 // Number keys 66 px tall, Next and Log 78 px (design: Tokens).
 const PAD_DONE_Y = 376;
+// The units' width between the - and + buttons (x 116 to 338), less 8 px each side.
+const UNITS_ROOM = 206;
 
 function keyTop(row as Number) as Number { return (102 + row * 68.5 + 0.5).toNumber(); }
 
@@ -155,7 +157,13 @@ class UnitsView extends WatchUi.View {
         var f = Draw.words(31);
         Draw.text(dc, Draw.R, 50, "Bolus", f, Draw.META);
         Draw.text(dc, Draw.R, 98, entry.grams() + " g", f, Draw.INK);
-        Draw.text(dc, Draw.R, 196, dose.text(), Draw.nums(112), Draw.INK);
+        // From 10 U, two decimals are wider than the room between - and +: the number
+        // is drawn smaller to fit it.
+        var s = dose.text();
+        var px = 112;
+        var w = dc.getTextWidthInPixels(s, Draw.nums(px));
+        if (w > UNITS_ROOM) { px = px * UNITS_ROOM / w; }
+        Draw.text(dc, Draw.R, 196, s, Draw.nums(px), Draw.INK);
         Draw.text(dc, Draw.R, 264, "units", f, Draw.META);
         for (var k = 0; k < 2; k++) {
             var x = k == 0 ? 72 : 382;
@@ -229,7 +237,7 @@ class UnitsDelegate extends WatchUi.BehaviorDelegate {
             } else if (dose.deliverable()) {
                 _done = true;
                 var a = new Ask(:sending);
-                a.tenths = dose.tenths();
+                a.hundredths = dose.hundredths();
                 a.grams = _view.entry.grams();
                 openResult(a, false);
             }

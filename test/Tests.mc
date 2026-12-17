@@ -70,7 +70,7 @@ module Tests {
         empty.now = NOW;
         ok &= check(logger, "no readings at all, each minute", new Status(empty).nextChange(), 60);
         var s = snap(142, 3 * MIN + 20, 2400, []);
-        s.bolus = new Bolus("a", 45, 45, "sending");
+        s.bolus = new Bolus("a", 450, 45, "sending");
         s.bolus.until = NOW + 20;
         ok &= check(logger, "the saved bolus's end comes first", new Status(s).nextChange(), 20);
         return ok;
@@ -116,11 +116,11 @@ module Tests {
     function lastBolusShown(logger as Logger) as Boolean {
         var ok = true;
         var s = snap(142, 3 * MIN, 2400, [[NOW - 135 * MIN, 2000], [NOW - 40 * MIN, 3200]] as Array<[Number, Number]>);
-        ok &= check(logger, "under an hour", new Status(s).lastBolusText(), "Bolus 3.2 U, 40m ago");
-        s = snap(288, 3 * MIN, 12400, [[NOW - (4 * 60 + 48) * MIN, 12600]] as Array<[Number, Number]>);
-        ok &= check(logger, "longest", new Status(s).lastBolusText(), "Bolus 12.6 U, 4h 48m ago");
+        ok &= check(logger, "under an hour", new Status(s).lastBolusText(), "Bolus 3.20 U, 40m ago");
+        s = snap(288, 3 * MIN, 12400, [[NOW - (4 * 60 + 48) * MIN, 12650]] as Array<[Number, Number]>);
+        ok &= check(logger, "longest", new Status(s).lastBolusText(), "Bolus 12.65 U, 4h 48m ago");
         s = snap(142, 3 * MIN, 400, [[NOW - 5 * 60 * MIN, 5000]] as Array<[Number, Number]>);
-        ok &= check(logger, "exactly five hours", new Status(s).lastBolusText(), "Bolus 5.0 U, 5h 0m ago");
+        ok &= check(logger, "exactly five hours", new Status(s).lastBolusText(), "Bolus 5.00 U, 5h 0m ago");
         return ok;
     }
 
@@ -140,23 +140,23 @@ module Tests {
     function bolusInProgress(logger as Logger) as Boolean {
         var ok = true;
         var s = snap(142, 3 * MIN, 2400, [[NOW - 40 * MIN, 3200]] as Array<[Number, Number]>);
-        s.bolus = new Bolus("a", 50, 0, "sent");
+        s.bolus = new Bolus("a", 500, 0, "sent");
         s.bolus.running = true;
         ok &= check(logger, "running state", new Status(s).bolusState(), :running);
-        ok &= check(logger, "running line", new Status(s).bolusLine(), "5.0 U bolus sent");
+        ok &= check(logger, "running line", new Status(s).bolusLine(), "5.00 U bolus sent");
         s.bolus.running = false;
         ok &= check(logger, "sent and finished offers Bolus", new Status(s).bolusState(), :none);
-        ok &= check(logger, "finished shows the last bolus", new Status(s).bolusLine(), "Bolus 3.2 U, 40m ago");
-        s.bolus = new Bolus("b", 45, 45, "noAnswer");
+        ok &= check(logger, "finished shows the last bolus", new Status(s).bolusLine(), "Bolus 3.20 U, 40m ago");
+        s.bolus = new Bolus("b", 450, 45, "noAnswer");
         ok &= check(logger, "no answer state", new Status(s).bolusState(), :noAnswer);
-        ok &= check(logger, "no answer line", new Status(s).bolusLine(), "4.5 U bolus, no answer");
+        ok &= check(logger, "no answer line", new Status(s).bolusLine(), "4.50 U bolus, no answer");
         s.pump = false;
         ok &= check(logger, "pump not connected keeps Check again", new Status(s).bolusState(), :noAnswer);
         s.pump = true;
         s.bolus = null;
         s.pump = false;
         ok &= check(logger, "pump not connected", new Status(s).bolusState(), :off);
-        ok &= check(logger, "pump not connected keeps the last bolus", new Status(s).bolusLine(), "Bolus 3.2 U, 40m ago");
+        ok &= check(logger, "pump not connected keeps the last bolus", new Status(s).bolusLine(), "Bolus 3.20 U, 40m ago");
         return ok;
     }
 
@@ -168,10 +168,10 @@ module Tests {
         for (var i = 0; i < names.size(); i++) {
             var s = snap(142, 3 * MIN, 2400, []);
             s.pump = false;
-            s.bolus = new Bolus("a", 50, 0, names[i] as String);
+            s.bolus = new Bolus("a", 500, 0, names[i] as String);
             s.bolus.running = true;
             ok &= check(logger, names[i] as String, new Status(s).bolusState(), :running);
-            ok &= check(logger, names[i] + " line", new Status(s).bolusLine(), "5.0 U bolus sent");
+            ok &= check(logger, names[i] + " line", new Status(s).bolusLine(), "5.00 U bolus sent");
         }
         return ok;
     }
@@ -186,7 +186,7 @@ module Tests {
         var names = want.keys();
         for (var i = 0; i < names.size(); i++) {
             var s = snap(142, 3 * MIN, 2400, []);
-            s.bolus = new Bolus("a", 45, 45, names[i] as String);
+            s.bolus = new Bolus("a", 450, 45, names[i] as String);
             ok &= check(logger, names[i] as String, new Status(s).bolusState(), want[names[i]]);
         }
         return ok;
@@ -282,38 +282,47 @@ module Tests {
         return ok;
     }
 
-    // The pump reports units delivered in thousandths; the watch shows the nearest tenth.
+    // The pump reports units delivered in thousandths; the watch shows the nearest hundredth.
     (:test)
     function deliveredRounded(logger as Logger) as Boolean {
-        var ok = check(logger, "1215", Status.thousandths(1215), "1.2");
-        ok &= check(logger, "1250 rounds up", Status.thousandths(1250), "1.3");
-        ok &= check(logger, "1249 rounds down", Status.thousandths(1249), "1.2");
-        ok &= check(logger, "under a twentieth", Status.thousandths(49), "0.0");
+        var ok = check(logger, "1215 rounds up", Status.thousandths(1215), "1.22");
+        ok &= check(logger, "1214 rounds down", Status.thousandths(1214), "1.21");
+        ok &= check(logger, "a whole unit", Status.thousandths(1000), "1.00");
+        ok &= check(logger, "under a two-hundredth", Status.thousandths(4), "0.00");
+        ok &= check(logger, "one hundredth", Status.thousandths(10), "0.01");
         return ok;
     }
 
     (:test)
     function unitsAdjust(logger as Logger) as Boolean {
         var ok = true;
-        var d = new Dose(45);
-        ok &= check(logger, "the quote as sent", d.text(), "4.5");
+        var d = new Dose(670);
+        ok &= check(logger, "the quote as sent", d.text(), "6.70");
         d.plus();
-        ok &= check(logger, "plus a tenth", d.text(), "4.6");
-        ok &= check(logger, "held in tenths", d.tenths(), 46);
+        ok &= check(logger, "plus a hundredth", d.text(), "6.71");
+        ok &= check(logger, "held in hundredths", d.hundredths(), 671);
         d.minus();
         d.minus();
-        ok &= check(logger, "minus a tenth", d.text(), "4.4");
-        ok &= check(logger, "a small quote", new Dose(3).text(), "0.3");
-        d = new Dose(1);
+        ok &= check(logger, "minus a hundredth", d.text(), "6.69");
+        d = new Dose(6);
         d.minus();
         d.minus();
-        ok &= check(logger, "never below zero", d.text(), "0.0");
-        ok &= check(logger, "zero cannot be delivered", d.deliverable(), false);
-        d = new Dose(249);
+        ok &= check(logger, "minus stops at the pump's 0.05 U", d.text(), "0.05");
+        ok &= check(logger, "0.05 U can be delivered", d.deliverable(), true);
+        d = new Dose(3);
+        ok &= check(logger, "a quote under 0.05 U as sent", d.text(), "0.03");
+        ok &= check(logger, "under 0.05 U cannot be delivered", d.deliverable(), false);
+        d.minus();
+        ok &= check(logger, "minus does nothing under 0.05 U", d.text(), "0.03");
         d.plus();
         d.plus();
-        ok &= check(logger, "never above the pump's 25 U", d.text(), "25.0");
-        ok &= check(logger, "a big quote is held to 25 U", new Dose(310).text(), "25.0");
+        ok &= check(logger, "plus steps up to 0.05 U", d.text(), "0.05");
+        ok &= check(logger, "a zero quote", new Dose(0).deliverable(), false);
+        d = new Dose(2499);
+        d.plus();
+        d.plus();
+        ok &= check(logger, "never above the pump's 25 U", d.text(), "25.00");
+        ok &= check(logger, "a big quote is held to 25 U", new Dose(3100).text(), "25.00");
         return ok;
     }
 
@@ -323,6 +332,7 @@ module Tests {
 
     function quiet() as MadeUp {
         Application.Storage.deleteValue("bolus");
+        Application.Storage.deleteValue("sent");
         var p = new MadeUp();
         p.answerMs = 0;
         app().phone = new Phone(p);
@@ -337,7 +347,7 @@ module Tests {
     }
 
     (:test)
-    function quoteInTenths(logger as Logger) as Boolean {
+    function quoteInHundredths(logger as Logger) as Boolean {
         var p = quiet();
         var d = new PadDelegate(new PadView(:bolus, typed("45")));
         d.tap(227, 410);
@@ -345,13 +355,13 @@ module Tests {
         v.onShow();
         p.answerNext();
         var u = v.next as UnitsView;
-        var ok = check(logger, "quote shown as sent", u.dose.text(), "4.5");
+        var ok = check(logger, "quote shown as sent", u.dose.text(), "4.50");
         var ud = new UnitsDelegate(u);
         ud.tap(382, 194);
         ud.tap(227, 356);
         var b = p.asked[1] as Array;
         ok &= check(logger, "asked", kinds(p), "quote bolus ");
-        ok &= check(logger, "bolus sent in tenths", b[2], 46);
+        ok &= check(logger, "bolus sent in hundredths", b[2], 451);
         ok &= check(logger, "with its carbs", b[3], 45);
         return ok;
     }
@@ -380,7 +390,7 @@ module Tests {
         var id = (p.asked[0] as Array)[1] as String;
         var wrong = new Answer(id, "");
         wrong.carbs = 20;
-        wrong.tenths = 20;
+        wrong.hundredths = 20;
         a.onQuote(wrong);
         ok &= check(logger, "a quote for other carbs is ignored", a.kind, :quoting);
         a.timeout();
@@ -418,12 +428,12 @@ module Tests {
     (:test)
     function bolusRechecked(logger as Logger) as Boolean {
         var p = quiet();
-        p.startBolus(50, 50, "sent");
-        var u = new UnitsDelegate(new UnitsView(typed("45"), new Dose(45)));
+        p.startBolus(500, 50, "sent");
+        var u = new UnitsDelegate(new UnitsView(typed("45"), new Dose(450)));
         u.tap(227, 356);
         var ok = check(logger, "Deliver sends nothing", kinds(p), "");
         var a = new Ask(:notSent);
-        a.tenths = 45;
+        a.hundredths = 450;
         a.retry();
         ok &= check(logger, "Try again sends nothing", kinds(p), "");
         ok &= check(logger, "and goes back to Actions", a.kind, :gone);
@@ -435,7 +445,7 @@ module Tests {
     function restartKeepsBolus(logger as Logger) as Boolean {
         quiet();
         var a = new Ask(:sending);
-        a.tenths = 45;
+        a.hundredths = 450;
         a.grams = 30;
         a.start();
         var restarted = new Phone(new MadeUp());
@@ -443,8 +453,23 @@ module Tests {
         var ok = check(logger, "the bolus is still there", s.bolus != null && (s.bolus as Bolus).id.equals(a.bolusId), true);
         ok &= check(logger, "with its carbs", (s.bolus as Bolus).carbs, 30);
         ok &= check(logger, "Actions shows Check again", new Status(s).bolusState(), :noAnswer);
-        Application.Storage.setValue("bolus", ["old", 45, 30, s.now - 71]);
+        Application.Storage.setValue("sent", ["old", 450, 30, s.now - 71]);
         ok &= check(logger, "forgotten 70 s after sending", new Phone(new MadeUp()).snapshot().bolus, null);
+        return ok;
+    }
+
+    // A bolus a version 1 watch saved, in tenths, is kept after the upgrade as ten times
+    // as many hundredths, and still shows Check again.
+    (:test)
+    function savedBolusUpgraded(logger as Logger) as Boolean {
+        quiet();
+        Application.Storage.setValue("bolus", ["v1", 45, 30, Time.now().value() - 10]);
+        var s = new Phone(new MadeUp()).snapshot();
+        var ok = check(logger, "still there", s.bolus != null && (s.bolus as Bolus).id.equals("v1"), true);
+        ok &= check(logger, "4.5 U is 450 hundredths", (s.bolus as Bolus).hundredths, 450);
+        ok &= check(logger, "Actions shows Check again", new Status(s).bolusState(), :noAnswer);
+        ok &= check(logger, "the old entry is gone", Application.Storage.getValue("bolus"), null);
+        ok &= check(logger, "kept after another restart", new Phone(new MadeUp()).snapshot().bolus != null, true);
         return ok;
     }
 
@@ -452,27 +477,27 @@ module Tests {
     (:test)
     function checkFindsCancel(logger as Logger) as Boolean {
         var p = quiet();
-        p.startBolus(45, 45, "sent");
+        p.startBolus(450, 45, "sent");
         var id = (p.snapshot().bolus as Bolus).id;
         var x = new Ask(:canceling);
         x.bolusId = id;
-        x.tenths = 45;
+        x.hundredths = 450;
         x.start();
         p.answerNext();
         var c = new Ask(:checking);
         c.bolusId = id;
-        c.tenths = 45;
+        c.hundredths = 450;
         c.start();
         p.answerNext();
         var ok = check(logger, "canceled", c.kind, :canceled);
         ok &= check(logger, "with the units delivered, as the pump reports them", c.delivered, 1215);
 
         p = quiet();
-        p.startBolus(45, 45, "canceling");
+        p.startBolus(450, 45, "canceling");
         var b = p.snapshot().bolus as Bolus;
         c = new Ask(:checking);
         c.bolusId = b.id;
-        c.tenths = 45;
+        c.hundredths = 450;
         c.start();
         p.answerNext();
         ok &= check(logger, "canceling", c.kind, :canceling);
@@ -489,11 +514,11 @@ module Tests {
     (:test)
     function cancelEndsInTime(logger as Logger) as Boolean {
         var p = quiet();
-        p.startBolus(45, 45, "canceling");
+        p.startBolus(450, 45, "canceling");
         var b = p.snapshot().bolus as Bolus;
         var c = new Ask(:checking);
         c.bolusId = b.id;
-        c.tenths = 45;
+        c.hundredths = 450;
         c.start();
         var t0 = System.getTimer();
         p.answerNext();
@@ -520,15 +545,15 @@ module Tests {
     (:test)
     function canceledFromState(logger as Logger) as Boolean {
         var p = quiet();
-        p.startBolus(45, 45, "sent");
+        p.startBolus(450, 45, "sent");
         p.cancelOutcome = "canceling";
         var id = (p.snapshot().bolus as Bolus).id;
         var x = new Ask(:canceling);
         x.bolusId = id;
-        x.tenths = 45;
+        x.hundredths = 450;
         x.start();
         p.answerNext();
-        p.deliver(state(Time.now().value() + 1, {"id" => id, "units" => 45, "carbs" => 45, "outcome" => "canceled", "delivered" => 1215}));
+        p.deliver(state(Time.now().value() + 1, {"id" => id, "units" => 450, "carbs" => 45, "outcome" => "canceled", "delivered" => 1215}));
         x.tick(System.getTimer() + 1000);
         var ok = check(logger, "canceled", x.kind, :canceled);
         ok &= check(logger, "with the units delivered", x.delivered, 1215);
@@ -540,11 +565,11 @@ module Tests {
     (:test)
     function followedCancelEnds(logger as Logger) as Boolean {
         var p = quiet();
-        p.startBolus(45, 45, "canceling");
+        p.startBolus(450, 45, "canceling");
         var b = p.snapshot().bolus as Bolus;
         var c = new Ask(:checking);
         c.bolusId = b.id;
-        c.tenths = 45;
+        c.hundredths = 450;
         c.start();
         p.answerNext();
         p.setOutcome("canceled");
@@ -561,10 +586,10 @@ module Tests {
     function cancelAnsweredCanceling(logger as Logger) as Boolean {
         var p = quiet();
         p.cancelOutcome = "canceling";
-        p.startBolus(45, 45, "sent");
+        p.startBolus(450, 45, "sent");
         var x = new Ask(:canceling);
         x.bolusId = (p.snapshot().bolus as Bolus).id;
-        x.tenths = 45;
+        x.hundredths = 450;
         x.start();
         p.answerNext();
         return check(logger, "keeps Canceling", x.kind, :canceling);
@@ -576,7 +601,7 @@ module Tests {
         var p = quiet();
         p.deliverOutcome = "notSent";
         var a = new Ask(:sending);
-        a.tenths = 45;
+        a.hundredths = 450;
         a.grams = 45;
         a.start();
         p.answerNext();
@@ -593,7 +618,7 @@ module Tests {
         var want = [[:sending, :noAnswer], [:checking, :noAnswer], [:canceling, :cancelNoAnswer], [:logging, :notLogged]];
         for (var i = 0; i < want.size(); i++) {
             var a = new Ask(want[i][0] as Symbol);
-            a.tenths = 45;
+            a.hundredths = 450;
             a.grams = 20;
             a.bolusId = "b";
             a.start();
@@ -607,7 +632,7 @@ module Tests {
     function noBackWhileWaiting(logger as Logger) as Boolean {
         quiet();
         var a = new Ask(:sending);
-        a.tenths = 45;
+        a.hundredths = 450;
         a.start();
         var d = new ResultDelegate(new ResultView(a));
         var ok = check(logger, "back held while sending", d.onBack(), true);
@@ -620,7 +645,7 @@ module Tests {
     function answersMatchById(logger as Logger) as Boolean {
         var p = quiet();
         var a = new Ask(:sending);
-        a.tenths = 45;
+        a.hundredths = 450;
         a.grams = 45;
         a.start();
         var first = (p.asked[0] as Array)[1];
@@ -639,12 +664,12 @@ module Tests {
         var p = quiet();
         p.checkOutcome = "notSent";
         p.cancelOutcome = "cancelNoAnswer";
-        p.startBolus(45, 45, "noAnswer");
+        p.startBolus(450, 45, "noAnswer");
         var ok = true;
         // Check again, then Try again: a new bolus with the first one's carbs.
         var c = new Ask(:checking);
         c.bolusId = "first";
-        c.tenths = 45;
+        c.hundredths = 450;
         c.grams = 45;
         c.start();
         p.answerNext();
@@ -658,7 +683,7 @@ module Tests {
         // Cancel, no answer, Try again: the same bolus again.
         var x = new Ask(:canceling);
         x.bolusId = "second";
-        x.tenths = 45;
+        x.hundredths = 450;
         x.start();
         p.answerNext();
         p.answerNext();
@@ -671,7 +696,7 @@ module Tests {
     (:test)
     function checkAgainKeepsCarbs(logger as Logger) as Boolean {
         var p = quiet();
-        p.startBolus(45, 30, "noAnswer");
+        p.startBolus(450, 30, "noAnswer");
         var a = new ActionsView();
         new PageDelegate(1, a).tap(227, 256);
         return check(logger, "check carries the bolus's carbs", (a.opened as Ask).grams, 30);
@@ -685,7 +710,7 @@ module Tests {
         pad.tap(227, 410);
         pad.tap(227, 410);
         ok &= check(logger, "Next twice", kinds(p), "quote ");
-        var units = new UnitsDelegate(new UnitsView(typed("45"), new Dose(45)));
+        var units = new UnitsDelegate(new UnitsView(typed("45"), new Dose(450)));
         units.tap(227, 356);
         units.tap(227, 356);
         ok &= check(logger, "Deliver twice", kinds(p), "quote bolus ");
@@ -696,13 +721,13 @@ module Tests {
         p = quiet();
 
         p = quiet();
-        p.startBolus(45, 45, "sent");
+        p.startBolus(450, 45, "sent");
         var actions = new PageDelegate(1, new ActionsView());
         actions.tap(227, 256);
         actions.tap(227, 256);
         ok &= check(logger, "Cancel bolus twice", kinds(p), "cancel ");
         p = quiet();
-        p.startBolus(45, 45, "noAnswer");
+        p.startBolus(450, 45, "noAnswer");
         actions = new PageDelegate(1, new ActionsView());
         actions.tap(227, 256);
         actions.tap(227, 256);
@@ -719,7 +744,7 @@ module Tests {
         p = quiet();
         p.deliverOutcome = "notSent";
         var a = new Ask(:sending);
-        a.tenths = 45;
+        a.hundredths = 450;
         a.start();
         p.answerNext();
         var r = new ResultDelegate(new ResultView(a));
@@ -792,7 +817,7 @@ module Tests {
         pad.flash.done();
         ok &= check(logger, "Log acted", pad.opened != null, true);
 
-        var uv = new UnitsView(typed("45"), new Dose(45));
+        var uv = new UnitsView(typed("45"), new Dose(450));
         var units = new UnitsDelegate(uv);
         units.touch(72, 194);
         ok &= check(logger, "minus held", uv.held, :minus);
@@ -846,14 +871,14 @@ module Tests {
     // would send them, and read what the watch sent.
 
     function state(now as Number, bolus as Dictionary or Null) as Dictionary {
-        var s = {"v" => 1, "type" => "state", "now" => now, "readings" => [[now - 600, 130], [now - 180, 142]],
+        var s = {"v" => 2, "type" => "state", "now" => now, "readings" => [[now - 600, 130], [now - 180, 142]],
                  "trend" => "flat", "iob" => 2400, "boluses" => [[now - 3600, 4500]], "pump" => true};
         if (bolus != null) { s.put("bolus", bolus); }
         return s;
     }
 
     function result(id as String or Null, outcome as String) as Dictionary {
-        return {"v" => 1, "type" => "result", "id" => id, "outcome" => outcome};
+        return {"v" => 2, "type" => "result", "id" => id, "outcome" => outcome};
     }
 
     function sent(p as MadeUp, i as Number) as Dictionary {
@@ -868,7 +893,7 @@ module Tests {
         var asks = [[:quoting, 0], [:sending, 0], [:checking, 0], [:canceling, 0], [:logging, 0]];
         for (var i = 0; i < asks.size(); i++) {
             var a = new Ask(asks[i][0] as Symbol);
-            a.tenths = 45;
+            a.hundredths = 450;
             a.grams = 30;
             a.bolusId = "b1";
             a.start();
@@ -878,7 +903,7 @@ module Tests {
         var ids = {};
         for (var i = 0; i < 5; i++) {
             var m = sent(p, i);
-            ok &= check(logger, "v", m["v"], 1);
+            ok &= check(logger, "v", m["v"], 2);
             ok &= check(logger, "type", m["type"], types[i]);
             ok &= check(logger, "an id", m["id"] instanceof String, true);
             ok &= check(logger, "sent now", (m["sentAt"] as Number) - now <= 1 && (m["sentAt"] as Number) >= now, true);
@@ -886,7 +911,7 @@ module Tests {
         }
         ok &= check(logger, "every id new", ids.size(), 5);
         ok &= check(logger, "quote carbs", sent(p, 0)["carbs"], 30);
-        ok &= check(logger, "bolus units", sent(p, 1)["units"], 45);
+        ok &= check(logger, "bolus units", sent(p, 1)["units"], 450);
         ok &= check(logger, "bolus carbs", sent(p, 1)["carbs"], 30);
         ok &= check(logger, "check names the bolus", sent(p, 2)["bolusId"], "b1");
         ok &= check(logger, "check sends no units", sent(p, 2).hasKey("units"), false);
@@ -919,7 +944,7 @@ module Tests {
     function stateShown(logger as Logger) as Boolean {
         var p = quiet();
         var now = Time.now().value();
-        p.deliver(state(now, {"id" => "b1", "units" => 45, "carbs" => 30, "outcome" => "sent", "running" => true, "delivered" => 1215}));
+        p.deliver(state(now, {"id" => "b1", "units" => 450, "carbs" => 30, "outcome" => "sent", "running" => true, "delivered" => 1215}));
         var s = app().phone.snapshot();
         var ok = check(logger, "reading", s.readings[1][1], 142);
         ok &= check(logger, "its time", s.readings[1][0], now - 180);
@@ -929,7 +954,7 @@ module Tests {
         ok &= check(logger, "pump", s.pump, true);
         var b = s.bolus as Bolus;
         ok &= check(logger, "bolus id", b.id, "b1");
-        ok &= check(logger, "units in tenths", b.tenths, 45);
+        ok &= check(logger, "units in hundredths", b.hundredths, 450);
         ok &= check(logger, "carbs", b.carbs, 30);
         ok &= check(logger, "outcome", b.outcome, "sent");
         ok &= check(logger, "running", b.running, true);
@@ -960,7 +985,7 @@ module Tests {
         var now = Time.now().value();
         p.deliver(state(now, null));
         p.deliver(state(now, null));
-        var older = state(now - 60, {"id" => "b1", "units" => 45, "carbs" => 30, "outcome" => "sent", "running" => true});
+        var older = state(now - 60, {"id" => "b1", "units" => 450, "carbs" => 30, "outcome" => "sent", "running" => true});
         p.deliver(older);
         var s = app().phone.snapshot();
         var ok = check(logger, "older state ignored", s.bolus, null);
@@ -974,25 +999,25 @@ module Tests {
         var now = Time.now().value();
         p.deliver(state(now, null));
         var a = new Ask(:sending);
-        a.tenths = 45;
+        a.hundredths = 450;
         a.start();
         var id = a.bolusId as String;
         var bad = [null, "state", 5, [1, 2], {}, {"type" => "state"},
-            {"v" => 2, "type" => "result", "id" => id, "outcome" => "sent"},
-            {"v" => 1, "type" => "news", "id" => id, "outcome" => "sent"},
-            {"v" => 1, "type" => 7, "id" => id, "outcome" => "sent"},
-            result(null, "sent"), {"v" => 1, "type" => "result", "id" => id},
-            {"v" => 1, "type" => "result", "id" => id, "outcome" => 3},
-            {"v" => 1, "type" => "result", "id" => id, "outcome" => "sent", "delivered" => "1"},
-            {"v" => 1, "type" => "result", "id" => id, "outcome" => "sent", "carbs" => [30]},
-            {"v" => 1, "type" => "quote", "id" => id, "units" => 45, "carbs" => 30}];
+            {"v" => 1, "type" => "result", "id" => id, "outcome" => "sent"},
+            {"v" => 2, "type" => "news", "id" => id, "outcome" => "sent"},
+            {"v" => 2, "type" => 7, "id" => id, "outcome" => "sent"},
+            result(null, "sent"), {"v" => 2, "type" => "result", "id" => id},
+            {"v" => 2, "type" => "result", "id" => id, "outcome" => 3},
+            {"v" => 2, "type" => "result", "id" => id, "outcome" => "sent", "delivered" => "1"},
+            {"v" => 2, "type" => "result", "id" => id, "outcome" => "sent", "carbs" => [30]},
+            {"v" => 2, "type" => "quote", "id" => id, "units" => 450, "carbs" => 30}];
         var broken = [["readings", "x"], ["readings", [[now, 99], 4]], ["readings", [[now, "99"]]], ["readings", [[now]]],
             ["now", "x"], ["trend", 3], ["iob", "2.4"], ["boluses", [[now, "4"]]], ["pump", "yes"],
             ["bolus", "b2"], ["bolus", {"id" => "b2", "units" => "45", "carbs" => 0, "outcome" => "sent"}],
-            ["bolus", {"units" => 45, "carbs" => 0, "outcome" => "sent"}],
-            ["bolus", {"id" => "b2", "units" => 45, "carbs" => 0, "outcome" => "sent", "running" => 1}]];
+            ["bolus", {"units" => 450, "carbs" => 0, "outcome" => "sent"}],
+            ["bolus", {"id" => "b2", "units" => 450, "carbs" => 0, "outcome" => "sent", "running" => 1}]];
         for (var i = 0; i < broken.size(); i++) {
-            var s = state(now + 1, {"id" => "b2", "units" => 45, "carbs" => 0, "outcome" => "sent", "running" => true});
+            var s = state(now + 1, {"id" => "b2", "units" => 450, "carbs" => 0, "outcome" => "sent", "running" => true});
             s.put(broken[i][0], broken[i][1]);
             bad.add(s);
         }
@@ -1011,7 +1036,7 @@ module Tests {
     function answeredOnceById(logger as Logger) as Boolean {
         var p = quiet();
         var a = new Ask(:sending);
-        a.tenths = 45;
+        a.hundredths = 450;
         a.start();
         var id = a.bolusId as String;
         p.deliver(result("other", "notSent"));
@@ -1032,11 +1057,11 @@ module Tests {
         var id = sent(p, 0)["id"] as String;
         p.deliver(result(id, "sent"));
         var ok = check(logger, "a result for a quote id: ignored", a.kind, :quoting);
-        p.deliver({"v" => 1, "type" => "quote", "id" => id, "units" => 30, "carbs" => 30});
+        p.deliver({"v" => 2, "type" => "quote", "id" => id, "units" => 30, "carbs" => 30});
         ok &= check(logger, "other carbs: ignored", a.kind, :quoting);
-        p.deliver({"v" => 1, "type" => "quote", "id" => id, "units" => 45, "carbs" => 45});
+        p.deliver({"v" => 2, "type" => "quote", "id" => id, "units" => 450, "carbs" => 45});
         ok &= check(logger, "quoted", a.kind, :quoted);
-        ok &= check(logger, "in tenths", a.tenths, 45);
+        ok &= check(logger, "in hundredths", a.hundredths, 450);
         return ok;
     }
 
@@ -1045,7 +1070,7 @@ module Tests {
     function lateAnswerIgnored(logger as Logger) as Boolean {
         var p = quiet();
         var a = new Ask(:sending);
-        a.tenths = 45;
+        a.hundredths = 450;
         a.start();
         a.tick(System.getTimer() + 71000);
         var ok = check(logger, "no answer", a.kind, :noAnswer);
@@ -1066,7 +1091,7 @@ module Tests {
         var asks = [] as Array<Ask>;
         for (var i = 0; i < kinds.size(); i++) {
             var a = new Ask(kinds[i] as Symbol);
-            a.tenths = 45;
+            a.hundredths = 450;
             a.grams = 45;
             a.bolusId = "b1";
             a.start();
@@ -1086,7 +1111,7 @@ module Tests {
     function savedBolusOverLink(logger as Logger) as Boolean {
         var p = quiet();
         var a = new Ask(:sending);
-        a.tenths = 45;
+        a.hundredths = 450;
         a.grams = 30;
         a.start();
         var id = a.bolusId as String;
@@ -1095,7 +1120,7 @@ module Tests {
         var now = Time.now().value();
         q.deliver(state(now, null));
         var ok = check(logger, "restarted: Check again", new Status(app().phone.snapshot()).bolusState(), :noAnswer);
-        q.deliver(state(now + 1, {"id" => id, "units" => 45, "carbs" => 30, "outcome" => "sent", "running" => true}));
+        q.deliver(state(now + 1, {"id" => id, "units" => 450, "carbs" => 30, "outcome" => "sent", "running" => true}));
         ok &= check(logger, "named by the phone: Cancel bolus", new Status(app().phone.snapshot()).bolusState(), :running);
         return ok;
     }
@@ -1104,9 +1129,9 @@ module Tests {
     // delivered.
     (:test)
     function thousandthsRoundedOnce(logger as Logger) as Boolean {
-        var s = snap(142, 3 * MIN, 1250, [[NOW - 40 * MIN, 1050]] as Array<[Number, Number]>);
-        var ok = check(logger, "1250 on board", new Status(s).iobText(), "1.3 U on board");
-        ok &= check(logger, "1050 last bolus", new Status(s).lastBolusText(), "Bolus 1.1 U, 40m ago");
+        var s = snap(142, 3 * MIN, 1250, [[NOW - 40 * MIN, 1055]] as Array<[Number, Number]>);
+        var ok = check(logger, "1250 on board", new Status(s).iobText(), "1.25 U on board");
+        ok &= check(logger, "1055 last bolus", new Status(s).lastBolusText(), "Bolus 1.06 U, 40m ago");
         return ok;
     }
 
@@ -1117,7 +1142,7 @@ module Tests {
         var p = quiet();
         var x = new Ask(:canceling);
         x.bolusId = "b1";
-        x.tenths = 45;
+        x.hundredths = 450;
         x.start();
         p.deliver(result(sent(p, 0)["id"] as String, "canceling"));
         p.deliver(state(Time.now().value() + 1, null));
@@ -1154,7 +1179,7 @@ module Tests {
     function followReadsPhoneState(logger as Logger) as Boolean {
         var p = quiet();
         var a = new Ask(:sending);
-        a.tenths = 45;
+        a.hundredths = 450;
         a.start();
         var id = a.bolusId as String;
         p.deliver(result(id, "sent"));
@@ -1176,7 +1201,7 @@ module Tests {
         var p = quiet();
         var c = new Ask(:checking);
         c.bolusId = "b1";
-        c.tenths = 45;
+        c.hundredths = 450;
         c.start();
         p.deliver(result(sent(p, 0)["id"] as String, "sending"));
         var ok = check(logger, "Sending", c.kind, :sending);
@@ -1190,7 +1215,7 @@ module Tests {
         c.bolusId = "b3";
         c.start();
         p.deliver(result(sent(p, 2)["id"] as String, "sending"));
-        p.deliver(state(Time.now().value() + 5, {"id" => "b3", "units" => 45, "carbs" => 0, "outcome" => "sent", "running" => true}));
+        p.deliver(state(Time.now().value() + 5, {"id" => "b3", "units" => 450, "carbs" => 0, "outcome" => "sent", "running" => true}));
         c.tick(System.getTimer() + 1000);
         ok &= check(logger, "the state shows it sent", c.kind, :sent);
         return ok;

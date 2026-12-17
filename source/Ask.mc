@@ -13,7 +13,7 @@ const WAIT_MS = 70000;
 // WAIT_MS of its start.
 class Ask {
     var kind as Symbol;
-    var tenths as Number = 0;           // the bolus, in tenths of a unit
+    var hundredths as Number = 0;       // the bolus, in hundredths of a unit
     var grams as Number = 0;            // the carbs: logged, or the bolus's
     var bolusId as String or Null = null;
     var delivered as Number or Null = null;   // thousandths, as the pump reports them
@@ -37,7 +37,7 @@ class Ask {
         if (kind == :quoting) {
             _waiting = phone.quote(grams, method(:onQuote));
         } else if (kind == :sending) {
-            _waiting = phone.bolus(tenths, grams, method(:onBolus));
+            _waiting = phone.bolus(hundredths, grams, method(:onBolus));
             bolusId = _waiting;
         } else if (kind == :checking) {
             _waiting = phone.check(bolusId as String, method(:onBolus));
@@ -84,7 +84,7 @@ class Ask {
     // A quote counts only for the carbs it was asked for.
     function onQuote(a as Answer) as Void {
         if (a.carbs != grams || !settle(a)) { return; }
-        tenths = a.tenths;
+        hundredths = a.hundredths;
         kind = a.outcome.equals("noAnswer") ? :quoteNoAnswer : :quoted;
         changed();
     }

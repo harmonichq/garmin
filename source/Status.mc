@@ -115,20 +115,20 @@ class Status {
     // Actions' second line: the bolus in progress, or the last bolus.
     function bolusLine() as String or Null {
         var state = bolusState();
-        if (state == :running) { return tenths((_s.bolus as Bolus).tenths) + " U bolus sent"; }
-        if (state == :noAnswer) { return tenths((_s.bolus as Bolus).tenths) + " U bolus, no answer"; }
+        if (state == :running) { return hundredths((_s.bolus as Bolus).hundredths) + " U bolus sent"; }
+        if (state == :noAnswer) { return hundredths((_s.bolus as Bolus).hundredths) + " U bolus, no answer"; }
         return lastBolusText();
     }
 
     // Units the pump reports in thousandths (delivered, on board, past boluses), shown
-    // to the nearest tenth: 1250 is "1.3".
+    // to the nearest hundredth: 1215 is "1.22".
     static function thousandths(t as Number) as String {
-        return tenths((t + 50) / 100);
+        return hundredths((t + 5) / 10);
     }
 
-    // Tenths of a unit as the watch shows them: 45 is "4.5".
-    static function tenths(t as Number) as String {
-        return (t / 10) + "." + (t % 10);
+    // Hundredths of a unit as the watch shows them: 670 is "6.70", 5 is "0.05".
+    static function hundredths(h as Number) as String {
+        return (h / 100) + "." + (h % 100).format("%02d");
     }
 }
 
