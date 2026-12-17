@@ -8,13 +8,14 @@ class HarmonicApp extends Application.AppBase {
 
     function initialize() {
         AppBase.initialize();
-        phone = new Phone();
+        phone = new Phone(Start.link());
         chart = new Chart();
     }
 
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
         phone.onChange = new Lang.Method(WatchUi, :requestUpdate) as Method() as Void;
-        return Start.views(phone);
+        phone.refresh();
+        return Start.views();
     }
 }
 

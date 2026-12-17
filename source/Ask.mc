@@ -85,7 +85,7 @@ class Ask {
     function onQuote(a as Answer) as Void {
         if (a.carbs != grams || !settle(a)) { return; }
         tenths = a.tenths;
-        kind = :quoted;
+        kind = a.outcome.equals("noAnswer") ? :quoteNoAnswer : :quoted;
         changed();
     }
 

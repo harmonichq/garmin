@@ -2,6 +2,7 @@ import Toybox.Application;
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Test;
+import Toybox.Time;
 
 // Unit tests, run in the simulator: see the README. Every reading here is made up.
 (:test)
@@ -302,25 +303,19 @@ module Tests {
         return ok;
     }
 
-    // A made-up phone whose state a test sets outright, once `state` is given.
-    class StatePhone extends Phone {
-        var state as Snapshot or Null = null;
-        function initialize() { Phone.initialize(); }
-        function snapshot() as Snapshot { return state != null ? state as Snapshot : Phone.snapshot(); }
-    }
+    // Requests, through the screens that send them. The watch's phone talks to the
+    // made-up phone over the link; it never answers by itself here, and answerNext()
+    // plays the phone's next answer.
 
-    // Requests, through the screens that send them. The made-up phone never answers by
-    // itself here; answerNext() plays the phone's next answer.
-
-    function quiet() as Phone {
+    function quiet() as MadeUp {
         Application.Storage.deleteValue("bolus");
-        var p = new Phone();
+        var p = new MadeUp();
         p.answerMs = 0;
-        app().phone = p;
+        app().phone = new Phone(p);
         return p;
     }
 
-    function kinds(p as Phone) as String {
+    function kinds(p as MadeUp) as String {
         var out = "";
         for (var i = 0; i < p.asked.size(); i++) { out += (p.asked[i] as Array)[0] + " "; }
         return out;
@@ -428,13 +423,13 @@ module Tests {
         a.tenths = 45;
         a.grams = 30;
         a.start();
-        var restarted = new Phone();
+        var restarted = new Phone(new MadeUp());
         var s = restarted.snapshot();
         var ok = check(logger, "the bolus is still there", s.bolus != null && (s.bolus as Bolus).id.equals(a.bolusId), true);
         ok &= check(logger, "with its carbs", (s.bolus as Bolus).carbs, 30);
         ok &= check(logger, "Actions shows Check again", new Status(s).bolusState(), :noAnswer);
         Application.Storage.setValue("bolus", ["old", 45, 30, s.now - 71]);
-        ok &= check(logger, "forgotten 70 s after sending", new Phone().snapshot().bolus, null);
+        ok &= check(logger, "forgotten 70 s after sending", new Phone(new MadeUp()).snapshot().bolus, null);
         return ok;
     }
 
@@ -466,7 +461,8 @@ module Tests {
         c.start();
         p.answerNext();
         ok &= check(logger, "canceling", c.kind, :canceling);
-        b.outcome = "cancelNoAnswer";
+        p.setOutcome("cancelNoAnswer");
+        p.push();
         c.tick(System.getTimer() + 1000);
         ok &= check(logger, "then how the cancel ended, from the phone's state", c.kind, :cancelNoAnswer);
         return ok;
@@ -487,6 +483,7 @@ module Tests {
         var t0 = System.getTimer();
         p.answerNext();
         p.namesBolus = false;
+        p.push();
         c.tick(t0 + 1000);
         var ok = check(logger, "gone from the state: a check", kinds(p), "check check ");
         p.answerNext();
@@ -507,10 +504,7 @@ module Tests {
     // Canceled seen in the phone's state shows the units delivered.
     (:test)
     function canceledFromState(logger as Logger) as Boolean {
-        var p = new StatePhone();
-        p.answerMs = 0;
-        Application.Storage.deleteValue("bolus");
-        app().phone = p;
+        var p = quiet();
         p.startBolus(45, 45, "sent");
         p.cancelOutcome = "canceling";
         var id = (p.snapshot().bolus as Bolus).id;
@@ -519,11 +513,7 @@ module Tests {
         x.tenths = 45;
         x.start();
         p.answerNext();
-        var s = new Snapshot();
-        var b = new Bolus(id, 45, 45, "canceled");
-        b.delivered = 1215;
-        s.bolus = b;
-        p.state = s;
+        p.deliver(state(Time.now().value() + 1, {"id" => id, "units" => 45, "carbs" => 45, "outcome" => "canceled", "delivered" => 1215}));
         x.tick(System.getTimer() + 1000);
         var ok = check(logger, "canceled", x.kind, :canceled);
         ok &= check(logger, "with the units delivered", x.delivered, 1215);
@@ -542,7 +532,8 @@ module Tests {
         c.tenths = 45;
         c.start();
         p.answerNext();
-        b.outcome = "canceled";
+        p.setOutcome("canceled");
+        p.push();
         c.tick(System.getTimer() + 1000);
         var ok = check(logger, "the bolus left the state: check it", c.kind, :checking);
         ok &= check(logger, "a check for that bolus", (p.asked[1] as Array)[1], b.id);
@@ -720,6 +711,263 @@ module Tests {
         r.tap(227, 356);
         r.tap(227, 356);
         ok &= check(logger, "Try again twice", kinds(p), "bolus bolus ");
+        return ok;
+    }
+
+    // Messages over the link (system spec: Phone and watch messages). The made-up phone
+    // here is only the far end of the link: tests hand the watch messages as the phone
+    // would send them, and read what the watch sent.
+
+    function state(now as Number, bolus as Dictionary or Null) as Dictionary {
+        var s = {"v" => 1, "type" => "state", "now" => now, "readings" => [[now - 600, 130], [now - 180, 142]],
+                 "trend" => "flat", "iob" => 2400, "boluses" => [[now - 3600, 4500]], "pump" => true};
+        if (bolus != null) { s.put("bolus", bolus); }
+        return s;
+    }
+
+    function result(id as String or Null, outcome as String) as Dictionary {
+        return {"v" => 1, "type" => "result", "id" => id, "outcome" => outcome};
+    }
+
+    function sent(p as MadeUp, i as Number) as Dictionary {
+        return p.sent[i] as Dictionary;
+    }
+
+    // Each request goes out as the spec shapes it, with a new id and the time it was sent.
+    (:test)
+    function requestsFollowTheSpec(logger as Logger) as Boolean {
+        var p = quiet();
+        var now = Time.now().value();
+        var asks = [[:quoting, 0], [:sending, 0], [:checking, 0], [:canceling, 0], [:logging, 0]];
+        for (var i = 0; i < asks.size(); i++) {
+            var a = new Ask(asks[i][0] as Symbol);
+            a.tenths = 45;
+            a.grams = 30;
+            a.bolusId = "b1";
+            a.start();
+        }
+        var ok = check(logger, "five messages", p.sent.size(), 5);
+        var types = ["quote", "bolus", "check", "cancel", "carbs"];
+        var ids = {};
+        for (var i = 0; i < 5; i++) {
+            var m = sent(p, i);
+            ok &= check(logger, "v", m["v"], 1);
+            ok &= check(logger, "type", m["type"], types[i]);
+            ok &= check(logger, "an id", m["id"] instanceof String, true);
+            ok &= check(logger, "sent now", (m["sentAt"] as Number) - now <= 1 && (m["sentAt"] as Number) >= now, true);
+            ids.put(m["id"], true);
+        }
+        ok &= check(logger, "every id new", ids.size(), 5);
+        ok &= check(logger, "quote carbs", sent(p, 0)["carbs"], 30);
+        ok &= check(logger, "bolus units", sent(p, 1)["units"], 45);
+        ok &= check(logger, "bolus carbs", sent(p, 1)["carbs"], 30);
+        ok &= check(logger, "check names the bolus", sent(p, 2)["bolusId"], "b1");
+        ok &= check(logger, "check sends no units", sent(p, 2).hasKey("units"), false);
+        ok &= check(logger, "cancel names the bolus", sent(p, 3)["bolusId"], "b1");
+        ok &= check(logger, "carbs grams", sent(p, 4)["grams"], 30);
+        return ok;
+    }
+
+    (:test)
+    function refreshAtStart(logger as Logger) as Boolean {
+        var p = quiet();
+        app().phone.refresh();
+        var ok = check(logger, "refresh", sent(p, 0)["type"], "refresh");
+        ok &= check(logger, "with an id", sent(p, 0)["id"] instanceof String, true);
+        return ok;
+    }
+
+    // A restarted watch never reuses an id the phone remembers (rule 1).
+    (:test)
+    function idsDifferAcrossRestarts(logger as Logger) as Boolean {
+        var p = quiet();
+        new Ask(:quoting).start();
+        var q = new MadeUp();
+        app().phone = new Phone(q);
+        new Ask(:quoting).start();
+        return check(logger, "new id", sent(p, 0)["id"].equals(sent(q, 0)["id"]), false);
+    }
+
+    (:test)
+    function stateShown(logger as Logger) as Boolean {
+        var p = quiet();
+        var now = Time.now().value();
+        p.deliver(state(now, {"id" => "b1", "units" => 45, "carbs" => 30, "outcome" => "sent", "running" => true, "delivered" => 1215}));
+        var s = app().phone.snapshot();
+        var ok = check(logger, "reading", s.readings[1][1], 142);
+        ok &= check(logger, "its time", s.readings[1][0], now - 180);
+        ok &= check(logger, "trend", s.trend, "flat");
+        ok &= check(logger, "insulin on board, from thousandths", (s.iob as Float).format("%.3f"), "2.400");
+        ok &= check(logger, "last bolus, from thousandths", s.boluses[0][1].format("%.3f"), "4.500");
+        ok &= check(logger, "pump", s.pump, true);
+        var b = s.bolus as Bolus;
+        ok &= check(logger, "bolus id", b.id, "b1");
+        ok &= check(logger, "units in tenths", b.tenths, 45);
+        ok &= check(logger, "carbs", b.carbs, 30);
+        ok &= check(logger, "outcome", b.outcome, "sent");
+        ok &= check(logger, "running", b.running, true);
+        ok &= check(logger, "delivered", b.delivered, 1215);
+        ok &= check(logger, "Cancel bolus", new Status(s).bolusState(), :running);
+        p.deliver(state(now + 5, null));
+        ok &= check(logger, "the phone stops naming it", app().phone.snapshot().bolus, null);
+        return ok;
+    }
+
+    // Before any state, the watch does not know whether a bolus is running.
+    (:test)
+    function noStateNoBolus(logger as Logger) as Boolean {
+        var p = quiet();
+        var ok = check(logger, "no state: Bolus is dark", bolusOffered(), false);
+        ok &= check(logger, "and no reading", app().phone.snapshot().readings.size(), 0);
+        p.deliver(state(Time.now().value(), null));
+        ok &= check(logger, "a state: Bolus", bolusOffered(), true);
+        return ok;
+    }
+
+    // States arriving out of order or twice: an older one is ignored.
+    (:test)
+    function olderStateIgnored(logger as Logger) as Boolean {
+        var p = quiet();
+        var now = Time.now().value();
+        p.deliver(state(now, null));
+        p.deliver(state(now, null));
+        var older = state(now - 60, {"id" => "b1", "units" => 45, "carbs" => 30, "outcome" => "sent", "running" => true});
+        p.deliver(older);
+        var s = app().phone.snapshot();
+        var ok = check(logger, "older state ignored", s.bolus, null);
+        return ok;
+    }
+
+    // Malformed messages are ignored and never shown.
+    (:test)
+    function malformedIgnored(logger as Logger) as Boolean {
+        var p = quiet();
+        var now = Time.now().value();
+        p.deliver(state(now, null));
+        var a = new Ask(:sending);
+        a.tenths = 45;
+        a.start();
+        var id = a.bolusId as String;
+        var bad = [null, "state", 5, [1, 2], {}, {"type" => "state"},
+            {"v" => 2, "type" => "result", "id" => id, "outcome" => "sent"},
+            {"v" => 1, "type" => "news", "id" => id, "outcome" => "sent"},
+            {"v" => 1, "type" => 7, "id" => id, "outcome" => "sent"},
+            result(null, "sent"), {"v" => 1, "type" => "result", "id" => id},
+            {"v" => 1, "type" => "result", "id" => id, "outcome" => 3},
+            {"v" => 1, "type" => "result", "id" => id, "outcome" => "sent", "delivered" => "1"},
+            {"v" => 1, "type" => "result", "id" => id, "outcome" => "sent", "carbs" => [30]},
+            {"v" => 1, "type" => "quote", "id" => id, "units" => 45, "carbs" => 30}];
+        var broken = [["readings", "x"], ["readings", [[now, 99], 4]], ["readings", [[now, "99"]]], ["readings", [[now]]],
+            ["now", "x"], ["trend", 3], ["iob", "2.4"], ["boluses", [[now, "4"]]], ["pump", "yes"],
+            ["bolus", "b2"], ["bolus", {"id" => "b2", "units" => "45", "carbs" => 0, "outcome" => "sent"}],
+            ["bolus", {"units" => 45, "carbs" => 0, "outcome" => "sent"}],
+            ["bolus", {"id" => "b2", "units" => 45, "carbs" => 0, "outcome" => "sent", "running" => 1}]];
+        for (var i = 0; i < broken.size(); i++) {
+            var s = state(now + 1, {"id" => "b2", "units" => 45, "carbs" => 0, "outcome" => "sent", "running" => true});
+            s.put(broken[i][0], broken[i][1]);
+            bad.add(s);
+        }
+        for (var i = 0; i < bad.size(); i++) { p.deliver(bad[i]); }
+        var s = app().phone.snapshot();
+        var ok = check(logger, "the good state stays", s.readings[1][1], 142);
+        ok &= check(logger, "no bolus from a broken state", s.bolus != null && (s.bolus as Bolus).id.equals("b2"), false);
+        ok &= check(logger, "no answer taken", a.kind, :sending);
+        p.deliver(result(id, "sent"));
+        ok &= check(logger, "then the good answer is", a.kind, :sent);
+        return ok;
+    }
+
+    // Answers are matched by id and taken once.
+    (:test)
+    function answeredOnceById(logger as Logger) as Boolean {
+        var p = quiet();
+        var a = new Ask(:sending);
+        a.tenths = 45;
+        a.start();
+        var id = a.bolusId as String;
+        p.deliver(result("other", "notSent"));
+        var ok = check(logger, "another id: still sending", a.kind, :sending);
+        p.deliver(result(id, "sent"));
+        ok &= check(logger, "its id: sent", a.kind, :sent);
+        p.deliver(result(id, "notSent"));
+        ok &= check(logger, "again: ignored", a.kind, :sent);
+        return ok;
+    }
+
+    (:test)
+    function quoteOverLink(logger as Logger) as Boolean {
+        var p = quiet();
+        var a = new Ask(:quoting);
+        a.grams = 45;
+        a.start();
+        var id = sent(p, 0)["id"] as String;
+        p.deliver(result(id, "sent"));
+        var ok = check(logger, "a result for a quote id: ignored", a.kind, :quoting);
+        p.deliver({"v" => 1, "type" => "quote", "id" => id, "units" => 30, "carbs" => 30});
+        ok &= check(logger, "other carbs: ignored", a.kind, :quoting);
+        p.deliver({"v" => 1, "type" => "quote", "id" => id, "units" => 45, "carbs" => 45});
+        ok &= check(logger, "quoted", a.kind, :quoted);
+        ok &= check(logger, "in tenths", a.tenths, 45);
+        return ok;
+    }
+
+    // A late answer, after the 70 s, is not taken.
+    (:test)
+    function lateAnswerIgnored(logger as Logger) as Boolean {
+        var p = quiet();
+        var a = new Ask(:sending);
+        a.tenths = 45;
+        a.start();
+        a.tick(System.getTimer() + 71000);
+        var ok = check(logger, "no answer", a.kind, :noAnswer);
+        p.deliver(result(a.bolusId as String, "sent"));
+        ok &= check(logger, "late answer ignored", a.kind, :noAnswer);
+        return ok;
+    }
+
+    // Phone not connected, or Garmin Connect not running: the message cannot be sent.
+    (:test)
+    function unsentRequestsEnd(logger as Logger) as Boolean {
+        var p = quiet();
+        p.deliver(state(Time.now().value(), null));
+        p.fails = true;
+        var kinds = [:sending, :quoting, :checking, :canceling, :logging];
+        var want = [:noAnswer, :quoteNoAnswer, :noAnswer, :cancelNoAnswer, :logging];
+        var ok = true;
+        var asks = [] as Array<Ask>;
+        for (var i = 0; i < kinds.size(); i++) {
+            var a = new Ask(kinds[i] as Symbol);
+            a.tenths = 45;
+            a.grams = 45;
+            a.bolusId = "b1";
+            a.start();
+            p.answerNext();
+            ok &= check(logger, "unsent " + kinds[i], a.kind, want[i]);
+            asks.add(a);
+        }
+        ok &= check(logger, "an unsent bolus still shows Check again", new Status(app().phone.snapshot()).bolusState(), :noAnswer);
+        var log = asks[4] as Ask;
+        log.tick(System.getTimer() + 71000);
+        ok &= check(logger, "unsent carbs: Not logged after the 70 s", log.kind, :notLogged);
+        return ok;
+    }
+
+    // A restart keeps the sent bolus over the link: Check again until the phone names it.
+    (:test)
+    function savedBolusOverLink(logger as Logger) as Boolean {
+        var p = quiet();
+        var a = new Ask(:sending);
+        a.tenths = 45;
+        a.grams = 30;
+        a.start();
+        var id = a.bolusId as String;
+        var q = new MadeUp();
+        app().phone = new Phone(q);
+        var now = Time.now().value();
+        q.deliver(state(now, null));
+        var ok = check(logger, "restarted: Check again", new Status(app().phone.snapshot()).bolusState(), :noAnswer);
+        q.deliver(state(now + 1, {"id" => id, "units" => 45, "carbs" => 30, "outcome" => "sent", "running" => true}));
+        ok &= check(logger, "named by the phone: Cancel bolus", new Status(app().phone.snapshot()).bolusState(), :running);
         return ok;
     }
 }

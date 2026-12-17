@@ -28,10 +28,9 @@ open "$SDK/bin/ConnectIQ.app"
 "$SDK/bin/monkeydo" bin/harmonic.prg venu445mm
 ```
 
-The app runs on a made-up phone until the phone messages land (W3). Its settings choose what the
-made-up phone shows and answers: the reading (in range, low, high, old, none), whether the pump is
-connected, and how a bolus, a check, a cancel and a carbs log turn out. Change them in the simulator
-under *File > Edit Persistent Storage > Edit Application.Properties data*, then restart the app.
+The app talks to Harmonic's phone app through Garmin Connect, as `docs/system-spec.md` describes.
+With no phone app on the other end, it shows No reading and Pump not connected. The made-up phone
+that answers in the tests and the screen pictures is only built into test builds.
 
 ## Test
 
@@ -39,6 +38,28 @@ under *File > Edit Persistent Storage > Edit Application.Properties data*, then 
 "$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -t -o bin/harmonic-test.prg -y <developer_key.der>
 "$SDK/bin/monkeydo" bin/harmonic-test.prg venu445mm -t
 ```
+
+## Sideload on the Venu 4 45mm
+
+For when Harmonic's phone app (A6) exists. The watch app's id, `0e4c31d8-1388-4543-941f-87c46f1ca7c0`
+in `manifest.xml`, is the one the phone app must name to reach it.
+
+1. Build the app for the watch:
+
+   ```bash
+   "$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -r -o bin/harmonic.prg -y <developer_key.der>
+   ```
+
+2. Plug the watch into the Mac with its USB cable. macOS shows it only through an MTP app, such as
+   OpenMTP or Android File Transfer.
+3. Copy `bin/harmonic.prg` into the watch's `GARMIN/APPS` folder.
+4. Unplug the watch. Harmonic appears in its list of apps.
+5. On the phone, keep Garmin Connect running and paired with the watch, and install Harmonic's
+   phone app.
+6. Open Harmonic on the watch. It asks the phone for its state, and the reading appears within a
+   few seconds.
+
+To remove it, delete `harmonic.prg` from `GARMIN/APPS` the same way.
 
 ## Screen pictures
 
