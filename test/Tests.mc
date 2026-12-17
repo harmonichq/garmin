@@ -1051,6 +1051,41 @@ module Tests {
         return ok;
     }
 
+    // A watch left open asks for the state again every 5 minutes it has sent nothing, so
+    // the phone, which sends only to a watch it has heard from lately, keeps sending.
+    (:test)
+    function askAgainWhileOpen(logger as Logger) as Boolean {
+        var p = quiet();
+        var now = Time.now().value();
+        app().phone.refresh();
+        app().phone.stillOpen(now + ASK_AGAIN_S - 1);
+        var ok = check(logger, "not before 5 minutes", p.sent.size(), 1);
+        app().phone.stillOpen(now + ASK_AGAIN_S);
+        ok &= check(logger, "asks again", p.sent.size(), 2);
+        ok &= check(logger, "for the state", sent(p, 1)["type"], "refresh");
+        return ok;
+    }
+
+    // Every state the phone sends redraws the screen.
+    (:test)
+    function everyStateRedraws(logger as Logger) as Boolean {
+        quiet();
+        var phone = app().phone;
+        var count = new Counter();
+        phone.onChange = count.method(:add);
+        var now = Time.now().value();
+        var p = state(now, null);
+        p.put("iob", 0);
+        phone.heard(p);
+        p = state(now, null);
+        p.put("iob", 2150);
+        phone.heard(p);
+        var ok = check(logger, "a redraw for each state", count.n, 2);
+        ok &= check(logger, "showing the new insulin on board", new Status(phone.snapshot()).iobText(), "2.2 U on board");
+        phone.onChange = null;
+        return ok;
+    }
+
     // A restarted watch never reuses an id the phone remembers (rule 1).
     (:test)
     function idsDifferAcrossRestarts(logger as Logger) as Boolean {
@@ -1399,4 +1434,12 @@ module Tests {
         app().chart.hours = 3;
         return ok;
     }
+}
+
+// Counts calls, for tests.
+(:test)
+class Counter {
+    var n as Number = 0;
+    function initialize() {}
+    function add() as Void { n += 1; }
 }
