@@ -54,24 +54,25 @@ class Entry {
     }
 }
 
-// The units on Bolus's second step, adjusted a tenth at a time.
+// The units on Bolus's second step, held in whole tenths: the quote as the phone sent
+// it, adjusted a tenth at a time.
 class Dose {
     // The t:slim X2's largest single bolus. The pump's limit is the only one (system spec, rule 6).
     const MAX_TENTHS = 250;
 
     private var _tenths as Number;
 
-    function initialize(units as Float) {
-        _tenths = clamp((units * 10 + 0.5).toNumber());
+    function initialize(tenths as Number) {
+        _tenths = clamp(tenths);
     }
 
     function plus() as Void { _tenths = clamp(_tenths + 1); }
 
     function minus() as Void { _tenths = clamp(_tenths - 1); }
 
-    function units() as Float { return _tenths / 10.0; }
+    function tenths() as Number { return _tenths; }
 
-    function text() as String { return Status.units(units()); }
+    function text() as String { return Status.tenths(_tenths); }
 
     // Deliver does nothing at zero.
     function deliverable() as Boolean { return _tenths > 0; }

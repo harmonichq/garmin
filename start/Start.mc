@@ -5,6 +5,6 @@ import Toybox.WatchUi;
 module Start {
     function views(phone as Phone) as [WatchUi.Views, WatchUi.InputDelegates] {
         phone.useSettings();
-        return [new GlucoseView(), new PageDelegate(0)];
+        return [new GlucoseView(), new PageDelegate(0, null)];
     }
 }

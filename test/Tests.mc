@@ -49,7 +49,27 @@ module Tests {
         ok &= check(logger, "70 is in range", new Status(snap(70, MIN, 0.0, [])).level(), Status.IN_RANGE);
         ok &= check(logger, "180 is in range", new Status(snap(180, MIN, 0.0, [])).level(), Status.IN_RANGE);
         ok &= check(logger, "181 is high", new Status(snap(181, MIN, 0.0, [])).level(), Status.HIGH);
-        ok &= check(logger, "an old low keeps its zone", new Status(snap(64, 25 * MIN, 0.0, [])).zone(), Status.LOW);
+        return ok;
+    }
+
+    // When the age or its colour next changes, so a screen left open redraws then.
+    (:test)
+    function ageRedraw(logger as Logger) as Boolean {
+        var ok = true;
+        ok &= check(logger, "next minute", new Status(snap(142, 3 * MIN + 20, 2.4, [])).nextChange(), 40);
+        ok &= check(logger, "on the minute", new Status(snap(142, 4 * MIN, 2.4, [])).nextChange(), 60);
+        ok &= check(logger, "turns old just after 10 min", new Status(snap(142, 10 * MIN, 2.4, [])).nextChange(), 1);
+        ok &= check(logger, "old, next minute", new Status(snap(64, 25 * MIN, 2.4, [])).nextChange(), 60);
+        ok &= check(logger, "turns to no reading just after 30 min", new Status(snap(64, 30 * MIN, 2.4, [])).nextChange(), 1);
+        ok &= check(logger, "no reading never changes by itself", new Status(snap(64, 40 * MIN, 2.4, [])).nextChange(), null);
+        return ok;
+    }
+
+    (:test)
+    function noInsulinOnBoard(logger as Logger) as Boolean {
+        var s = snap(142, 3 * MIN, null, [[NOW - 40 * MIN, 3.2]] as Array<[Number, Float]>);
+        var ok = check(logger, "no line", new Status(s).iobText(), null);
+        ok &= check(logger, "no last bolus either", new Status(s).lastBolusText(), null);
         return ok;
     }
 
@@ -96,16 +116,39 @@ module Tests {
     function bolusInProgress(logger as Logger) as Boolean {
         var ok = true;
         var s = snap(142, 3 * MIN, 2.4, [[NOW - 40 * MIN, 3.2]] as Array<[Number, Float]>);
-        s.bolus = new Request("a", 5.0, "sent");
+        s.bolus = new Bolus("a", 50, 0, "sent");
+        s.bolus.running = true;
         ok &= check(logger, "running state", new Status(s).bolusState(), :running);
         ok &= check(logger, "running line", new Status(s).bolusLine(), "5.0 U bolus sent");
-        s.bolus = new Request("b", 4.5, "noAnswer");
+        s.bolus.running = false;
+        ok &= check(logger, "sent and finished offers Bolus", new Status(s).bolusState(), :none);
+        ok &= check(logger, "finished shows the last bolus", new Status(s).bolusLine(), "Bolus 3.2 U, 40m ago");
+        s.bolus = new Bolus("b", 45, 45, "noAnswer");
         ok &= check(logger, "no answer state", new Status(s).bolusState(), :noAnswer);
         ok &= check(logger, "no answer line", new Status(s).bolusLine(), "4.5 U bolus, no answer");
+        s.pump = false;
+        ok &= check(logger, "pump not connected keeps Check again", new Status(s).bolusState(), :noAnswer);
+        s.pump = true;
         s.bolus = null;
         s.pump = false;
         ok &= check(logger, "pump not connected", new Status(s).bolusState(), :off);
         ok &= check(logger, "pump not connected keeps the last bolus", new Status(s).bolusLine(), "Bolus 3.2 U, 40m ago");
+        return ok;
+    }
+
+    // Bolus is offered only when no bolus could still be going out.
+    (:test)
+    function oneBolusAtATime(logger as Logger) as Boolean {
+        var ok = true;
+        var want = {"sending" => :noAnswer, "noAnswer" => :noAnswer, "somethingNew" => :noAnswer,
+                    "canceling" => :running, "cancelNoAnswer" => :running,
+                    "notSent" => :none, "canceled" => :none};
+        var names = want.keys();
+        for (var i = 0; i < names.size(); i++) {
+            var s = snap(142, 3 * MIN, 2.4, []);
+            s.bolus = new Bolus("a", 45, 45, names[i] as String);
+            ok &= check(logger, names[i] as String, new Status(s).bolusState(), want[names[i]]);
+        }
         return ok;
     }
 
@@ -202,24 +245,214 @@ module Tests {
     (:test)
     function unitsAdjust(logger as Logger) as Boolean {
         var ok = true;
-        var d = new Dose(4.5);
-        ok &= check(logger, "from the quote", d.text(), "4.5");
+        var d = new Dose(45);
+        ok &= check(logger, "the quote as sent", d.text(), "4.5");
         d.plus();
         ok &= check(logger, "plus a tenth", d.text(), "4.6");
+        ok &= check(logger, "held in tenths", d.tenths(), 46);
         d.minus();
         d.minus();
         ok &= check(logger, "minus a tenth", d.text(), "4.4");
-        ok &= check(logger, "rounds the quote", new Dose(4.53).text(), "4.5");
-        d = new Dose(0.1);
+        ok &= check(logger, "a small quote", new Dose(3).text(), "0.3");
+        d = new Dose(1);
         d.minus();
         d.minus();
         ok &= check(logger, "never below zero", d.text(), "0.0");
         ok &= check(logger, "zero cannot be delivered", d.deliverable(), false);
-        d = new Dose(24.9);
+        d = new Dose(249);
         d.plus();
         d.plus();
         ok &= check(logger, "never above the pump's 25 U", d.text(), "25.0");
-        ok &= check(logger, "a big quote is held to 25 U", new Dose(31.0).text(), "25.0");
+        ok &= check(logger, "a big quote is held to 25 U", new Dose(310).text(), "25.0");
+        return ok;
+    }
+
+    // Requests, through the screens that send them. The made-up phone never answers by
+    // itself here; answerNext() plays the phone's next answer.
+
+    function quiet() as Phone {
+        var p = new Phone();
+        p.answerMs = 0;
+        app().phone = p;
+        return p;
+    }
+
+    function kinds(p as Phone) as String {
+        var out = "";
+        for (var i = 0; i < p.asked.size(); i++) { out += (p.asked[i] as Array)[0] + " "; }
+        return out;
+    }
+
+    (:test)
+    function quoteInTenths(logger as Logger) as Boolean {
+        var p = quiet();
+        var v = new PadView(:bolus, typed("45"));
+        var d = new PadDelegate(v);
+        d.tap(227, 410);
+        var u = d.units as UnitsView;
+        var ok = check(logger, "quote shown as sent", u.dose.text(), "4.5");
+        var ud = new UnitsDelegate(u);
+        ud.tap(382, 194);
+        ud.tap(227, 356);
+        var b = p.asked[1] as Array;
+        ok &= check(logger, "asked", kinds(p), "quote bolus ");
+        ok &= check(logger, "bolus sent in tenths", b[2], 46);
+        ok &= check(logger, "with its carbs", b[3], 45);
+        return ok;
+    }
+
+    (:test)
+    function correctionWithoutCarbs(logger as Logger) as Boolean {
+        var p = quiet();
+        var d = new PadDelegate(new PadView(:bolus, typed("")));
+        d.tap(227, 410);
+        var ok = check(logger, "Next asks for 0 g", (p.asked[0] as Array)[1], 0);
+        ok &= check(logger, "units screen opens", d.units != null, true);
+        var l = new PadDelegate(new PadView(:log, typed("")));
+        l.tap(227, 410);
+        ok &= check(logger, "Log still needs carbs", p.asked.size(), 1);
+        return ok;
+    }
+
+    (:test)
+    function everyWaitEnds(logger as Logger) as Boolean {
+        quiet();
+        var ok = true;
+        var want = [[:sending, :noAnswer], [:checking, :noAnswer], [:canceling, :cancelNoAnswer], [:logging, :notLogged]];
+        for (var i = 0; i < want.size(); i++) {
+            var a = new Ask(want[i][0] as Symbol);
+            a.tenths = 45;
+            a.grams = 20;
+            a.bolusId = "b";
+            a.start();
+            a.timeout();
+            ok &= check(logger, (want[i][0] as Symbol).toString(), a.kind, want[i][1]);
+        }
+        return ok;
+    }
+
+    (:test)
+    function noBackWhileWaiting(logger as Logger) as Boolean {
+        quiet();
+        var a = new Ask(:sending);
+        a.tenths = 45;
+        a.start();
+        var d = new ResultDelegate(new ResultView(a));
+        var ok = check(logger, "back held while sending", d.onBack(), true);
+        a.timeout();
+        ok &= check(logger, "back allowed once answered", d.onBack(), false);
+        return ok;
+    }
+
+    (:test)
+    function answersMatchById(logger as Logger) as Boolean {
+        var p = quiet();
+        var a = new Ask(:sending);
+        a.tenths = 45;
+        a.grams = 45;
+        a.start();
+        var first = (p.asked[0] as Array)[1];
+        a.timeout();
+        a.retry();
+        var ok = check(logger, "check names the bolus", (p.asked[1] as Array)[1], first);
+        p.answerNext();
+        ok &= check(logger, "the bolus's late answer does not settle the check", a.kind, :checking);
+        p.answerNext();
+        ok &= check(logger, "the check's own answer does", a.kind, :sent);
+        return ok;
+    }
+
+    (:test)
+    function checkAndCancelNameTheBolus(logger as Logger) as Boolean {
+        var p = quiet();
+        p.checkOutcome = "notSent";
+        p.cancelOutcome = "cancelNoAnswer";
+        p.startBolus(45, 45, "noAnswer");
+        var ok = true;
+        // Check again, then Try again: a new bolus with the first one's carbs.
+        var c = new Ask(:checking);
+        c.bolusId = "first";
+        c.tenths = 45;
+        c.grams = 45;
+        c.start();
+        p.answerNext();
+        ok &= check(logger, "check answered", c.kind, :notSent);
+        c.retry();
+        var b = p.asked[1] as Array;
+        ok &= check(logger, "check names it", (p.asked[0] as Array)[1], "first");
+        ok &= check(logger, "Try again is a new bolus", b[0], "bolus");
+        ok &= check(logger, "with a new id", b[1].equals("first"), false);
+        ok &= check(logger, "with the carbs", b[3], 45);
+        // Cancel, no answer, Try again: the same bolus again.
+        var x = new Ask(:canceling);
+        x.bolusId = "second";
+        x.tenths = 45;
+        x.start();
+        p.answerNext();
+        p.answerNext();
+        ok &= check(logger, "cancel had no answer", x.kind, :cancelNoAnswer);
+        x.retry();
+        ok &= check(logger, "repeat names the same bolus", (p.asked[3] as Array)[1], "second");
+        return ok;
+    }
+
+    (:test)
+    function checkAgainKeepsCarbs(logger as Logger) as Boolean {
+        var p = quiet();
+        p.startBolus(45, 30, "noAnswer");
+        var a = new ActionsView();
+        new PageDelegate(1, a).tap(227, 256);
+        return check(logger, "check carries the bolus's carbs", (a.opened as Ask).grams, 30);
+    }
+
+    (:test)
+    function oneRequestPerScreen(logger as Logger) as Boolean {
+        var p = quiet();
+        var ok = true;
+        var pad = new PadDelegate(new PadView(:bolus, typed("45")));
+        pad.tap(227, 410);
+        pad.tap(227, 410);
+        ok &= check(logger, "Next twice", kinds(p), "quote ");
+        var units = new UnitsDelegate(new UnitsView(typed("45"), new Dose(45)));
+        units.tap(227, 356);
+        units.tap(227, 356);
+        ok &= check(logger, "Deliver twice", kinds(p), "quote bolus ");
+        var log = new PadDelegate(new PadView(:log, typed("20")));
+        log.tap(227, 410);
+        log.tap(227, 410);
+        ok &= check(logger, "Log twice", kinds(p), "quote bolus carbs ");
+
+        p = quiet();
+        p.startBolus(45, 45, "sent");
+        var actions = new PageDelegate(1, new ActionsView());
+        actions.tap(227, 256);
+        actions.tap(227, 256);
+        ok &= check(logger, "Cancel bolus twice", kinds(p), "cancel ");
+        p = quiet();
+        p.startBolus(45, 45, "noAnswer");
+        actions = new PageDelegate(1, new ActionsView());
+        actions.tap(227, 256);
+        actions.tap(227, 256);
+        ok &= check(logger, "Check again twice", kinds(p), "check ");
+        p = quiet();
+        var view = new ActionsView();
+        actions = new PageDelegate(1, view);
+        actions.tap(227, 256);
+        var pad1 = view.opened;
+        actions.tap(227, 256);
+        ok &= check(logger, "Bolus twice opens one keypad", pad1 instanceof PadView && view.opened == pad1, true);
+        ok &= check(logger, "and asks nothing", p.asked.size(), 0);
+
+        p = quiet();
+        p.deliverOutcome = "notSent";
+        var a = new Ask(:sending);
+        a.tenths = 45;
+        a.start();
+        p.answerNext();
+        var r = new ResultDelegate(new ResultView(a));
+        r.tap(227, 356);
+        r.tap(227, 356);
+        ok &= check(logger, "Try again twice", kinds(p), "bolus bolus ");
         return ok;
     }
 }

@@ -8,95 +8,62 @@ import Toybox.WatchUi;
 // The evidence build sets it to 0, which keeps them open.
 var closeAfterMs as Number = 2500;
 
+// Starts a request and shows its screen: pushed over Actions, or in place of the keypad
+// or units screen that sent it, so a result always returns to Actions.
+function openResult(ask as Ask, push as Boolean) as ResultView {
+    ask.start();
+    var v = new ResultView(ask);
+    if (push) { WatchUi.pushView(v, new ResultDelegate(v), WatchUi.SLIDE_LEFT); }
+    else { WatchUi.switchToView(v, new ResultDelegate(v), WatchUi.SLIDE_LEFT); }
+    return v;
+}
+
 // A request on its way and what came of it: Sending, Checking, Canceling, Logging,
 // then the result. A result that closes by itself has no button.
 class ResultView extends WatchUi.View {
-    var kind as Symbol;
-    var amount as String;   // "4.5 U" or "20 g"
-    var units as Float = 0.0;
-    var grams as Number = 0;
-    var delivered as Float or Null = null;
+    var ask as Ask;
 
     private var _turn as Number = 90;
     private var _spin as Timer.Timer or Null = null;
     private var _close as Timer.Timer or Null = null;
-    private var _asked as Boolean = false;
+    private var _shown as Boolean = false;
 
-    function initialize(kind as Symbol, amount as String) {
+    function initialize(ask as Ask) {
         View.initialize();
-        self.kind = kind;
-        self.amount = amount;
+        self.ask = ask;
     }
 
     function onShow() as Void {
-        if (!_asked) { ask(); }
+        _shown = true;
+        ask.onChange = method(:changed);
         settled();
     }
 
     function onHide() as Void {
+        _shown = false;
         stop();
     }
 
-    // Sends this screen's request: the bolus, a check, a cancel or the carbs.
-    function ask() as Void {
-        _asked = true;
-        var phone = app().phone;
-        if (kind == :sending) { phone.bolus(units, grams, method(:onBolus)); }
-        else if (kind == :checking) { phone.check(method(:onBolus)); }
-        else if (kind == :canceling) { phone.cancel(method(:onCancel)); }
-        else if (kind == :logging) { phone.logCarbs(grams, method(:onLog)); }
-        settled();
-    }
-
-    // Try again and Check again: the same screen, asking again.
-    function retry() as Void {
-        if (kind == :notSent) { kind = :sending; }
-        else if (kind == :noAnswer) { kind = :checking; }
-        else if (kind == :cancelNoAnswer) { kind = :canceling; }
-        else if (kind == :notLogged) { kind = :logging; }
-        else { return; }
-        ask();
-        WatchUi.requestUpdate();
-    }
-
-    function hasButton() as Boolean {
-        return kind == :notSent || kind == :noAnswer || kind == :cancelNoAnswer || kind == :notLogged;
-    }
-
-    function onBolus(r as Request) as Void {
-        kind = r.outcome.equals("sent") ? :sent : r.outcome.equals("notSent") ? :notSent : :noAnswer;
-        after();
-    }
-
-    function onCancel(r as Request) as Void {
-        kind = r.outcome.equals("canceled") ? :canceled : :cancelNoAnswer;
-        delivered = r.delivered;
-        if (delivered != null) { units = r.units; }
-        after();
-    }
-
-    function onLog(outcome as String) as Void {
-        kind = outcome.equals("logged") ? :logged : :notLogged;
-        after();
-    }
-
-    private function after() as Void {
+    function changed() as Void {
         settled();
         WatchUi.requestUpdate();
     }
 
-    private function waiting() as Boolean {
-        return kind == :sending || kind == :checking || kind == :canceling || kind == :logging;
+    // "4.5 U" or "20 g".
+    function amount() as String {
+        return ask.kind == :logging || ask.kind == :logged || ask.kind == :notLogged
+            ? ask.grams + " g" : Status.tenths(ask.tenths) + " U";
     }
 
-    // Starts the spinner while waiting, and the closing timer once there is a result
-    // that closes by itself.
+    // Starts the spinner while waiting, and the closing timer once a result that closes
+    // by itself is on screen.
     private function settled() as Void {
         stop();
-        if (waiting()) {
+        if (!_shown) { return; }
+        if (ask.waiting()) {
             _spin = new Timer.Timer();
             (_spin as Timer.Timer).start(method(:spin), 80, true);
-        } else if ((kind == :sent || kind == :logged || kind == :canceled) && closeAfterMs > 0) {
+        } else if (ask.closes() && closeAfterMs > 0) {
             _close = new Timer.Timer();
             (_close as Timer.Timer).start(method(:close), closeAfterMs, false);
         }
@@ -108,19 +75,23 @@ class ResultView extends WatchUi.View {
     }
 
     function spin() as Void {
+        ask.tick();
         _turn = (_turn + 336) % 360;
         WatchUi.requestUpdate();
     }
 
+    // Returns to Actions, only while this screen is the one showing.
     function close() as Void {
         stop();
-        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        if (WatchUi.getCurrentView()[0] == self) { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
         Draw.top(dc, Status.IN_RANGE);
+        var kind = ask.kind;
+        var amount = amount();
         var big = Draw.nums(78);
-        if (waiting()) {
+        if (ask.waiting()) {
             var c = kind == :canceling ? Draw.LOW : kind == :logging ? Draw.MEAL : Draw.BLUE;
             dc.setPenWidth(9);
             Draw.pen(dc, 0x2A2F37);
@@ -158,8 +129,8 @@ class ResultView extends WatchUi.View {
         } else if (kind == :canceled) {
             mark(dc, 96, :cross);
             Draw.text(dc, Draw.R, 240, "Bolus canceled", Draw.words(42), Draw.INK);
-            if (delivered != null) {
-                var line = Status.units(delivered as Float) + " U of " + Status.units(units) + " U delivered";
+            if (ask.delivered != null) {
+                var line = Status.tenths(ask.delivered as Number) + " U of " + Status.tenths(ask.tenths) + " U delivered";
                 Draw.text(dc, Draw.R, 298, line, Draw.words(31), Draw.META);
             }
         } else if (kind == :cancelNoAnswer) {
@@ -195,11 +166,16 @@ class ResultDelegate extends WatchUi.BehaviorDelegate {
 
     function onPreviousPage() as Boolean { return true; }
 
+    // Swiping back does nothing while a request waits.
+    function onBack() as Boolean { return _view.ask.waiting(); }
+
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
-        if (_view.hasButton() && p[1] >= 310 && p[1] <= 400 && p[0] >= 64 && p[0] <= 390) {
-            _view.retry();
-        }
+        return tap(p[0], p[1]);
+    }
+
+    function tap(x as Number, y as Number) as Boolean {
+        if (y >= 310 && y <= 400 && x >= 64 && x <= 390) { _view.ask.retry(); }
         return true;
     }
 }

@@ -12,10 +12,11 @@ const PAD_DONE_Y = 376;
 function keyTop(row as Number) as Number { return (102 + row * 68.5 + 0.5).toNumber(); }
 
 // Opens a keypad over Actions, or in place of the units screen when going back to it.
-function openPad(kind as Symbol, entry as Entry, push as Boolean) as Void {
+function openPad(kind as Symbol, entry as Entry, push as Boolean) as PadView {
     var v = new PadView(kind, entry);
     if (push) { WatchUi.pushView(v, new PadDelegate(v), WatchUi.SLIDE_LEFT); }
     else { WatchUi.switchToView(v, new PadDelegate(v), WatchUi.SLIDE_RIGHT); }
+    return v;
 }
 
 // Bolus's first step, and Log carbs: type the carbs.
@@ -71,7 +72,10 @@ class PadView extends WatchUi.View {
 }
 
 class PadDelegate extends WatchUi.BehaviorDelegate {
+    var units as UnitsView or Null = null;   // the units screen Next opened
+
     private var _view as PadView;
+    private var _done as Boolean = false;    // Next or Log was tapped
 
     function initialize(view as PadView) {
         BehaviorDelegate.initialize();
@@ -85,17 +89,23 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
-        var x = p[0];
-        var y = p[1];
+        return tap(p[0], p[1]);
+    }
+
+    function tap(x as Number, y as Number) as Boolean {
+        if (_done) { return true; }
         var entry = _view.entry;
         if (y >= PAD_DONE_Y) {
             var grams = entry.grams();
-            if (grams == 0) { return true; }
             if (_view.kind == :log) {
-                var v = new ResultView(:logging, grams + " g");
-                v.grams = grams;
-                WatchUi.switchToView(v, new ResultDelegate(v), WatchUi.SLIDE_LEFT);
+                if (grams == 0) { return true; }
+                _done = true;
+                var a = new Ask(:logging);
+                a.grams = grams;
+                openResult(a, false);
             } else {
+                // No carbs is a correction alone.
+                _done = true;
                 app().phone.quote(grams, method(:onQuote));
             }
             return true;
@@ -110,8 +120,9 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    function onQuote(units as Float) as Void {
-        var v = new UnitsView(_view.entry, new Dose(units));
+    function onQuote(tenths as Number) as Void {
+        var v = new UnitsView(_view.entry, new Dose(tenths));
+        units = v;
         WatchUi.switchToView(v, new UnitsDelegate(v), WatchUi.SLIDE_LEFT);
     }
 }
@@ -148,6 +159,7 @@ class UnitsView extends WatchUi.View {
 
 class UnitsDelegate extends WatchUi.BehaviorDelegate {
     private var _view as UnitsView;
+    private var _done as Boolean = false;   // Deliver was tapped
 
     function initialize(view as UnitsView) {
         BehaviorDelegate.initialize();
@@ -160,14 +172,17 @@ class UnitsDelegate extends WatchUi.BehaviorDelegate {
 
     // Back goes to the carbs, as typed.
     function onBack() as Boolean {
-        openPad(:bolus, _view.entry, false);
+        if (!_done) { openPad(:bolus, _view.entry, false); }
         return true;
     }
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
-        var x = p[0];
-        var y = p[1];
+        return tap(p[0], p[1]);
+    }
+
+    function tap(x as Number, y as Number) as Boolean {
+        if (_done) { return true; }
         var dose = _view.dose;
         if (y >= 140 && y <= 248 && x <= 126) {
             dose.minus();
@@ -175,10 +190,11 @@ class UnitsDelegate extends WatchUi.BehaviorDelegate {
             dose.plus();
         } else if (y >= 310 && y <= 402 && x >= 77 && x <= 377) {
             if (dose.deliverable()) {
-                var v = new ResultView(:sending, dose.text() + " U");
-                v.units = dose.units();
-                v.grams = _view.entry.grams();
-                WatchUi.switchToView(v, new ResultDelegate(v), WatchUi.SLIDE_LEFT);
+                _done = true;
+                var a = new Ask(:sending);
+                a.tenths = dose.tenths();
+                a.grams = _view.entry.grams();
+                openResult(a, false);
             }
             return true;
         } else {

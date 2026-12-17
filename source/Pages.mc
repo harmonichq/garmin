@@ -1,5 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Timer;
 import Toybox.WatchUi;
 
 // The reading and its arrow, centred together on (cx, y), at draw4's size px.
@@ -21,6 +22,8 @@ function drawReading(dc as Graphics.Dc, cx as Number, y as Number, px as Number,
 
 // Glucose: the reading, its age, the chart and insulin on board.
 class GlucoseView extends WatchUi.View {
+    private var _tick as Tick = new Tick();
+
     function initialize() { View.initialize(); }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -38,14 +41,28 @@ class GlucoseView extends WatchUi.View {
         var late = level == Status.OLD || level == Status.NONE;
         Draw.text(dc, Draw.R, 129, st.ageText(), Draw.words(31), late ? Draw.WARN : Draw.META);
         app().chart.draw(dc, s);
-        Draw.iconLine(dc, 362, :drop, st.iobText(), Draw.INK, Draw.MEAL);
+        var iob = st.iobText();
+        if (iob != null) { Draw.iconLine(dc, 362, :drop, iob, Draw.INK, Draw.MEAL); }
         Draw.pages(dc, 0);
+        _tick.at(st.nextChange());
     }
+
+    function onHide() as Void { _tick.stop(); }
 }
 
 // Actions: the reading again, insulin on board, the last bolus, Bolus and Log carbs.
 class ActionsView extends WatchUi.View {
+    // What a tap here opened: the keypad, or a check's or cancel's request. One tap opens
+    // one screen; Actions takes taps again when it shows again.
+    var opened as Object or Null = null;
+
+    private var _tick as Tick = new Tick();
+
     function initialize() { View.initialize(); }
+
+    function onShow() as Void { opened = null; }
+
+    function onHide() as Void { _tick.stop(); }
 
     function onUpdate(dc as Graphics.Dc) as Void {
         var s = app().phone.snapshot();
@@ -57,10 +74,11 @@ class ActionsView extends WatchUi.View {
         } else {
             drawReading(dc, Draw.R, 66, 78, st);
         }
-        if (s.pump) {
-            Draw.iconLine(dc, 126, :drop, st.iobText(), Draw.INK, Draw.MEAL);
-        } else {
+        var iob = st.iobText();
+        if (!s.pump) {
             Draw.iconLine(dc, 126, :unlink, "Pump not connected", Draw.WARN, Draw.WARN);
+        } else if (iob != null) {
+            Draw.iconLine(dc, 126, :drop, iob, Draw.INK, Draw.MEAL);
         }
         var state = st.bolusState();
         var line = st.bolusLine();
@@ -86,6 +104,7 @@ class ActionsView extends WatchUi.View {
         Draw.carbs(dc, 141, 364, false);
         Draw.textAt(dc, 168, 366, "Log carbs", Draw.words(32), Draw.INK);
         Draw.pages(dc, 1);
+        _tick.at(st.nextChange());
     }
 
     // An icon and its word, centred together on the Bolus button.
@@ -100,13 +119,31 @@ class ActionsView extends WatchUi.View {
     }
 }
 
+// Redraws a screen when its reading's age next changes.
+class Tick {
+    private var _timer as Timer.Timer or Null = null;
+
+    function at(seconds as Number or Null) as Void {
+        stop();
+        if (seconds == null) { return; }
+        _timer = new Timer.Timer();
+        (_timer as Timer.Timer).start(new Lang.Method(WatchUi, :requestUpdate), seconds * 1000, false);
+    }
+
+    function stop() as Void {
+        if (_timer != null) { (_timer as Timer.Timer).stop(); _timer = null; }
+    }
+}
+
 // Glucose and Actions, a page loop swiped up and down.
 class PageDelegate extends WatchUi.BehaviorDelegate {
     private var _page as Number;
+    private var _actions as ActionsView or Null;
 
-    function initialize(page as Number) {
+    function initialize(page as Number, actions as ActionsView or Null) {
         BehaviorDelegate.initialize();
         _page = page;
+        _actions = actions;
     }
 
     function onNextPage() as Boolean { return turn(WatchUi.SLIDE_UP); }
@@ -115,17 +152,20 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
 
     private function turn(slide as WatchUi.SlideType) as Boolean {
         if (_page == 0) {
-            WatchUi.switchToView(new ActionsView(), new PageDelegate(1), slide);
+            var v = new ActionsView();
+            WatchUi.switchToView(v, new PageDelegate(1, v), slide);
         } else {
-            WatchUi.switchToView(new GlucoseView(), new PageDelegate(0), slide);
+            WatchUi.switchToView(new GlucoseView(), new PageDelegate(0, null), slide);
         }
         return true;
     }
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
         var p = event.getCoordinates();
-        var x = p[0];
-        var y = p[1];
+        return tap(p[0], p[1]);
+    }
+
+    function tap(x as Number, y as Number) as Boolean {
         if (_page == 0) {
             if ((y >= 150 && y <= 345) || (y >= 380 && y <= 430)) {
                 app().chart.next();
@@ -134,27 +174,26 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
             }
             return false;
         }
-        var phone = app().phone;
-        var s = phone.snapshot();
+        var view = _actions as ActionsView;
+        if (view.opened != null) { return true; }
+        var s = app().phone.snapshot();
         if (x >= 44 && x <= 410 && y >= 208 && y <= 304) {
             var state = new Status(s).bolusState();
             if (state == :none) {
-                openPad(:bolus, new Entry(), true);
-            } else if (state == :running) {
-                var r = s.bolus as Request;
-                var v = new ResultView(:canceling, Status.units(r.units) + " U");
-                v.units = r.units;
-                WatchUi.pushView(v, new ResultDelegate(v), WatchUi.SLIDE_LEFT);
-            } else if (state == :noAnswer) {
-                var r = s.bolus as Request;
-                var v = new ResultView(:checking, Status.units(r.units) + " U");
-                v.units = r.units;
-                WatchUi.pushView(v, new ResultDelegate(v), WatchUi.SLIDE_LEFT);
+                view.opened = openPad(:bolus, new Entry(), true);
+            } else if (state == :running || state == :noAnswer) {
+                var b = s.bolus as Bolus;
+                var a = new Ask(state == :running ? :canceling : :checking);
+                a.bolusId = b.id;
+                a.tenths = b.tenths;
+                a.grams = b.carbs;
+                view.opened = a;
+                openResult(a, true);
             }
             return true;
         }
         if (x >= 78 && x <= 376 && y >= 320 && y <= 410) {
-            openPad(:log, new Entry(), true);
+            view.opened = openPad(:log, new Entry(), true);
             return true;
         }
         return false;

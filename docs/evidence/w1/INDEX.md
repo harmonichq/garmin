@@ -27,6 +27,7 @@ All readings are made up.
 | actions-bolus-running | ![design](design/actions-bolus-running.png) | ![simulator](actions-bolus-running.png) |
 | actions-no-answer-yet | ![design](design/actions-no-answer-yet.png) | ![simulator](actions-no-answer-yet.png) |
 | actions-pump-not-connected | ![design](design/actions-pump-not-connected.png) | ![simulator](actions-pump-not-connected.png) |
+| actions-pump-not-connected-no-answer | (no picture: built from the pump-not-connected and no-answer pieces) | ![simulator](actions-pump-not-connected-no-answer.png) |
 
 ## Bolus
 
@@ -34,6 +35,7 @@ All readings are made up.
 |---|---|---|
 | bolus-carbs | ![design](design/bolus-carbs.png) | ![simulator](bolus-carbs.png) |
 | bolus-units | ![design](design/bolus-units.png) | ![simulator](bolus-units.png) |
+| bolus-units-no-carbs | (no picture: the units screen with a 0 g quote) | ![simulator](bolus-units-no-carbs.png) |
 | bolus-sending | ![design](design/bolus-sending.png) | ![simulator](bolus-sending.png) |
 | bolus-sent | ![design](design/bolus-sent.png) | ![simulator](bolus-sent.png) |
 | bolus-not-sent | ![design](design/bolus-not-sent.png) | ![simulator](bolus-not-sent.png) |

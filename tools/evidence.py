@@ -22,12 +22,12 @@ TAIL = "    }\n}\n"
 
 
 def reading(r): return f'        phone.reading = "{r}";\n'
-def glucose(r, extra=""): return reading(r) + extra + "        return [new GlucoseView(), new PageDelegate(0)];\n"
-def actions(r, extra=""): return reading(r) + extra + "        return [new ActionsView(), new PageDelegate(1)];\n"
+def glucose(r, extra=""): return reading(r) + extra + "        return [new GlucoseView(), new PageDelegate(0, null)];\n"
+def actions(r, extra=""): return reading(r) + extra + "        var v = new ActionsView();\n        return [v, new PageDelegate(1, v)];\n"
 def typed(n): return "        var e = new Entry();\n" + "".join(f'        e.press("{c}");\n' for c in n)
 def pad(kind, n): return typed(n) + f"        var v = new PadView(:{kind}, e);\n        return [v, new PadDelegate(v)];\n"
-def result(kind, amount, extra=""):
-    return f'        var v = new ResultView(:{kind}, "{amount}");\n        v.units = 4.5;\n        v.grams = 45;\n' + extra + "        return [v, new ResultDelegate(v)];\n"
+def result(kind, grams=45, extra=""):
+    return f'        var a = new Ask(:{kind});\n        a.tenths = 45;\n        a.grams = {grams};\n' + extra + "        var v = new ResultView(a);\n        return [v, new ResultDelegate(v)];\n"
 
 
 STATES = {
@@ -42,23 +42,25 @@ STATES = {
     "actions-high": actions("high"),
     "actions-old-reading": actions("old"),
     "actions-no-reading": actions("none"),
-    "actions-bolus-running": actions("inRange", '        phone.startBolus(5.0, "sent");\n'),
-    "actions-no-answer-yet": actions("inRange", '        phone.startBolus(4.5, "noAnswer");\n'),
+    "actions-bolus-running": actions("inRange", '        phone.startBolus(50, 50, "sent");\n'),
+    "actions-no-answer-yet": actions("inRange", '        phone.startBolus(45, 45, "noAnswer");\n'),
     "actions-pump-not-connected": actions("inRange", "        phone.pumpConnected = false;\n"),
+    "actions-pump-not-connected-no-answer": actions("inRange", '        phone.pumpConnected = false;\n        phone.startBolus(45, 45, "noAnswer");\n'),
     "bolus-carbs": pad("bolus", "45"),
-    "bolus-units": typed("45") + "        var v = new UnitsView(e, new Dose(4.5));\n        return [v, new UnitsDelegate(v)];\n",
-    "bolus-sending": result("sending", "4.5 U"),
-    "bolus-sent": result("sent", "4.5 U"),
-    "bolus-not-sent": result("notSent", "4.5 U"),
-    "bolus-no-answer": result("noAnswer", "4.5 U"),
-    "bolus-checking": result("checking", "4.5 U"),
-    "bolus-canceling": result("canceling", "4.5 U"),
-    "bolus-canceled": result("canceled", "4.5 U", "        v.delivered = 1.2;\n"),
-    "bolus-cancel-no-answer": result("cancelNoAnswer", "4.5 U"),
+    "bolus-units": typed("45") + "        var v = new UnitsView(e, new Dose(45));\n        return [v, new UnitsDelegate(v)];\n",
+    "bolus-units-no-carbs": typed("") + "        var v = new UnitsView(e, new Dose(0));\n        return [v, new UnitsDelegate(v)];\n",
+    "bolus-sending": result("sending"),
+    "bolus-sent": result("sent"),
+    "bolus-not-sent": result("notSent"),
+    "bolus-no-answer": result("noAnswer"),
+    "bolus-checking": result("checking"),
+    "bolus-canceling": result("canceling"),
+    "bolus-canceled": result("canceled", 45, "        a.delivered = 12;\n"),
+    "bolus-cancel-no-answer": result("cancelNoAnswer"),
     "log-carbs": pad("log", "20"),
-    "log-carbs-logging": result("logging", "20 g"),
-    "log-carbs-logged": result("logged", "20 g"),
-    "log-carbs-not-logged": result("notLogged", "20 g"),
+    "log-carbs-logging": result("logging", 20),
+    "log-carbs-logged": result("logged", 20),
+    "log-carbs-not-logged": result("notLogged", 20),
 }
 
 WINDOW = ('import CoreGraphics; let l = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String:Any]]; '

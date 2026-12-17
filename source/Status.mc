@@ -36,16 +36,20 @@ class Status {
         return v < 70 ? LOW : v > 180 ? HIGH : IN_RANGE;
     }
 
-    // The colour band of the reading itself, whatever its age.
-    function zone() as Level {
-        var v = value();
-        return v == null ? NONE : v < 70 ? LOW : v > 180 ? HIGH : IN_RANGE;
-    }
-
     // "3 min ago", or "No reading" after 30 minutes.
     function ageText() as String {
         if (level() == NONE) { return "No reading"; }
         return ((age() as Number) / 60).toString() + " min ago";
+    }
+
+    // Seconds until the age's minute or its level next changes, so a screen left open
+    // redraws then. Null once it is no reading, which nothing but a new reading changes.
+    function nextChange() as Number or Null {
+        var age = age();
+        if (age == null || age > NONE_AFTER) { return null; }
+        var minute = 60 - age % 60;
+        var limit = (age > OLD_AFTER ? NONE_AFTER : OLD_AFTER) + 1 - age;
+        return minute < limit ? minute : limit;
     }
 
     // The arrow's angle in degrees: 90 up, 0 level, -90 down.
@@ -56,8 +60,10 @@ class Status {
         return 0;
     }
 
-    function iobText() as String {
-        return units(_s.iob as Float) + " U on board";
+    // "2.4 U on board", or null when the phone has no number.
+    function iobText() as String or Null {
+        var iob = _s.iob;
+        return iob == null ? null : units(iob) + " U on board";
     }
 
     // "Bolus 3.2 U, 40m ago". Null with no insulin on board, no bolus, or one over
@@ -74,22 +80,33 @@ class Status {
         return "Bolus " + units(last[1]) + " U, " + when + " ago";
     }
 
-    // The bolus the phone is working on, as Actions shows it.
+    // The bolus the phone is working on, as Actions shows it. Bolus is offered only when
+    // no bolus could still be going out: none, not sent, canceled, or sent and finished.
+    // Anything else, including an outcome this watch does not know, asks for a check.
     function bolusState() as Symbol {
         var b = _s.bolus;
-        if (!_s.pump) { return :off; }
-        if (b == null) { return :none; }
-        if (b.outcome.equals("noAnswer")) { return :noAnswer; }
-        if (b.outcome.equals("sent") || b.outcome.equals("cancelNoAnswer")) { return :running; }
-        return :none;
+        if (b != null) {
+            var o = b.outcome;
+            if (o.equals("canceling") || o.equals("cancelNoAnswer") || (o.equals("sent") && b.running)) {
+                if (_s.pump) { return :running; }
+            } else if (!o.equals("sent") && !o.equals("notSent") && !o.equals("canceled")) {
+                return :noAnswer;
+            }
+        }
+        return _s.pump ? :none : :off;
     }
 
     // Actions' second line: the bolus in progress, or the last bolus.
     function bolusLine() as String or Null {
         var state = bolusState();
-        if (state == :running) { return units((_s.bolus as Request).units) + " U bolus sent"; }
-        if (state == :noAnswer) { return units((_s.bolus as Request).units) + " U bolus, no answer"; }
+        if (state == :running) { return tenths((_s.bolus as Bolus).tenths) + " U bolus sent"; }
+        if (state == :noAnswer) { return tenths((_s.bolus as Bolus).tenths) + " U bolus, no answer"; }
         return lastBolusText();
+    }
+
+    // Tenths of a unit as the watch shows them: 45 is "4.5".
+    static function tenths(t as Number) as String {
+        return (t / 10) + "." + (t % 10);
     }
 
     static function units(u as Float) as String {

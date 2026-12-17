@@ -1,5 +1,5 @@
 <strings>
-    <string id="AppName">Pump</string>
+    <string id="AppName">Harmonic</string>
     <!-- Settings for the made-up phone, shown in Garmin Connect, never on the watch. -->
     <string id="Reading">Made-up reading</string>
     <string id="InRange">In range</string>
