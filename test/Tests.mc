@@ -262,6 +262,16 @@ module Tests {
         return ok;
     }
 
+    // The pump reports units delivered in thousandths; the watch shows the nearest tenth.
+    (:test)
+    function deliveredRounded(logger as Logger) as Boolean {
+        var ok = check(logger, "1215", Status.thousandths(1215), "1.2");
+        ok &= check(logger, "1250 rounds up", Status.thousandths(1250), "1.3");
+        ok &= check(logger, "1249 rounds down", Status.thousandths(1249), "1.2");
+        ok &= check(logger, "under a twentieth", Status.thousandths(49), "0.0");
+        return ok;
+    }
+
     (:test)
     function unitsAdjust(logger as Logger) as Boolean {
         var ok = true;
@@ -433,7 +443,7 @@ module Tests {
         c.start();
         p.answerNext();
         var ok = check(logger, "canceled", c.kind, :canceled);
-        ok &= check(logger, "with the units delivered", c.delivered, 12);
+        ok &= check(logger, "with the units delivered, as the pump reports them", c.delivered, 1215);
 
         p = quiet();
         p.startBolus(45, 45, "canceling");

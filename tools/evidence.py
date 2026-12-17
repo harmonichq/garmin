@@ -57,7 +57,7 @@ STATES = {
     "bolus-no-answer": result("noAnswer"),
     "bolus-checking": result("checking"),
     "bolus-canceling": result("canceling"),
-    "bolus-canceled": result("canceled", 45, "        a.delivered = 12;\n"),
+    "bolus-canceled": result("canceled", 45, "        a.delivered = 1200;\n"),
     "bolus-cancel-no-answer": result("cancelNoAnswer"),
     "log-carbs": pad("log", "20"),
     "log-carbs-logging": result("logging", 20),

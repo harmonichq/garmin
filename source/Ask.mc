@@ -15,7 +15,7 @@ class Ask {
     var tenths as Number = 0;           // the bolus, in tenths of a unit
     var grams as Number = 0;            // the carbs: logged, or the bolus's
     var bolusId as String or Null = null;
-    var delivered as Number or Null = null;
+    var delivered as Number or Null = null;   // thousandths, as the pump reports them
     var onChange as Method() as Void or Null = null;
 
     private var _waiting as String or Null = null;

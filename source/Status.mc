@@ -110,6 +110,12 @@ class Status {
         return lastBolusText();
     }
 
+    // Units delivered, which the pump reports in thousandths, shown to the nearest
+    // tenth: 1250 is "1.3".
+    static function thousandths(t as Number) as String {
+        return tenths((t + 50) / 100);
+    }
+
     // Tenths of a unit as the watch shows them: 45 is "4.5".
     static function tenths(t as Number) as String {
         return (t / 10) + "." + (t % 10);

@@ -24,7 +24,7 @@ class Bolus {
 class Answer {
     var id as String;
     var outcome as String;
-    var delivered as Number or Null = null;   // tenths, when the pump reports it
+    var delivered as Number or Null = null;   // thousandths, when the pump reports it
     var carbs as Number = 0;
     var tenths as Number = 0;                 // a quote's units
 
@@ -216,10 +216,10 @@ class Phone {
             a.outcome = cancelOutcome;
             b.outcome = cancelOutcome;
             if (cancelOutcome.equals("canceled")) {
-                a.delivered = (b.tenths * 27 + 50) / 100;   // made up: about a quarter went in
+                a.delivered = b.tenths * 27;   // made up: about a quarter went in
                 _delivered = a.delivered;
                 var n = _given.size();
-                if (n > 0) { _given[n - 1] = [_given[n - 1][0], (a.delivered as Number) / 10.0]; }
+                if (n > 0) { _given[n - 1] = [_given[n - 1][0], (a.delivered as Number) / 1000.0]; }
             }
         } else {
             var outcome = what == :bolus ? deliverOutcome : checkOutcome;

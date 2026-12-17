@@ -145,7 +145,7 @@ class ResultView extends WatchUi.View {
             mark(dc, 96, :cross);
             Draw.text(dc, Draw.R, 240, "Bolus canceled", Draw.words(42), Draw.INK);
             if (ask.delivered != null) {
-                var line = Status.tenths(ask.delivered as Number) + " U of " + Status.tenths(ask.tenths) + " U delivered";
+                var line = Status.thousandths(ask.delivered as Number) + " U of " + Status.tenths(ask.tenths) + " U delivered";
                 Draw.text(dc, Draw.R, 298, line, Draw.words(31), Draw.META);
             }
         } else if (kind == :cancelNoAnswer) {

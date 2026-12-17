@@ -22,10 +22,10 @@ One Android app named Harmonic, built from the ControlX2 fork, replaces the Harm
 - Carbs without a bolus: stored on the phone and fed to the engine as its carb log.
 
 ## Phone and watch messages
-Every message carries `v` (1) and `type`. Times are Unix seconds. Units in `quote`, `bolus`, `state.bolus` and `delivered` are whole tenths of a unit: 45 is 4.5 U. The watch shows and sends them unchanged and steps them by one tenth, so no number is ever rounded on the way.
+Every message carries `v` (1) and `type`. Times are Unix seconds. Units in `quote`, `bolus` and `state.bolus` are whole tenths of a unit: 45 is 4.5 U. The watch shows and sends them unchanged and steps them by one tenth, so no number is ever rounded on the way. `delivered` is in thousandths of a unit, exactly as the pump reports it: 1215 is 1.215 U. The watch shows it rounded to the nearest tenth.
 
 Phone to watch:
-- `state`: `now`, `readings` (list of time and mg/dL), `trend`, `iob`, `boluses` (list of time and units), `pump` (connected or not), `bolus` (the current bolus's `id`, `units`, `carbs`, `outcome`, and `running` while the pump is still delivering it, or absent).
+- `state`: `now`, `readings` (list of time and mg/dL), `trend`, `iob`, `boluses` (list of time and units), `pump` (connected or not), `bolus` (the current bolus's `id`, `units`, `carbs`, `outcome`, `running` while the pump is still delivering it, and `delivered` when the pump reports it, or absent). The phone stops sending `bolus` once the pump reports no bolus running; from then on the last-bolus line comes from `boluses`.
 - `quote`: `id` (the request's), `units`, and the `carbs` asked about.
 - `result`: `id` (the request's), `outcome`, `delivered` when the pump reports it, and the bolus's `carbs` when the request names a bolus.
 
