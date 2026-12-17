@@ -96,6 +96,19 @@ module Tests {
         return ok;
     }
 
+    // No trend, or a name the watch does not know: no arrow, never a level one.
+    (:test)
+    function noTrendNoArrow(logger as Logger) as Boolean {
+        var ok = true;
+        var names = ["none", "notComputable", "rateOutOfRange", "", "sideways"];
+        for (var i = 0; i < names.size(); i++) {
+            var s = snap(142, MIN, 0, []);
+            s.trend = names[i] as String;
+            ok &= check(logger, "trend " + names[i], new Status(s).arrow(), null);
+        }
+        return ok;
+    }
+
     // The last bolus on Actions
 
     (:test)
