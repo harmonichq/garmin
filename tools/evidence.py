@@ -1,0 +1,108 @@
+"""Takes a simulator picture of every screen state in the design, beside the design's own.
+
+For each state it builds the app with a Start module that opens straight onto that
+state (the made-up phone never answers and results never close, so the screen holds
+still), runs it in the Connect IQ simulator, which must already be open, and captures
+the simulator's window. Pictures go to docs/evidence/w1/: the simulator's as <state>.png,
+the design's as design/<state>.png.
+
+Usage: python3 tools/evidence.py DEVELOPER_KEY [state ...]
+"""
+import os, re, subprocess, sys, tempfile, time
+from PIL import Image, ImageDraw
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+SDK = open(os.path.expanduser("~/Library/Application Support/Garmin/ConnectIQ/current-sdk.cfg")).read().strip()
+OUT = os.path.join(ROOT, "docs", "evidence", "w1")
+GEN = os.path.join(ROOT, "bin", "evidence")
+
+HEAD = "import Toybox.Lang;\nimport Toybox.WatchUi;\n\nmodule Start {\n    function views(phone as Phone) as [WatchUi.Views, WatchUi.InputDelegates] {\n        $.closeAfterMs = 0;\n        phone.answerMs = 0;\n"
+TAIL = "    }\n}\n"
+
+
+def reading(r): return f'        phone.reading = "{r}";\n'
+def glucose(r, extra=""): return reading(r) + extra + "        return [new GlucoseView(), new PageDelegate(0)];\n"
+def actions(r, extra=""): return reading(r) + extra + "        return [new ActionsView(), new PageDelegate(1)];\n"
+def typed(n): return "        var e = new Entry();\n" + "".join(f'        e.press("{c}");\n' for c in n)
+def pad(kind, n): return typed(n) + f"        var v = new PadView(:{kind}, e);\n        return [v, new PadDelegate(v)];\n"
+def result(kind, amount, extra=""):
+    return f'        var v = new ResultView(:{kind}, "{amount}");\n        v.units = 4.5;\n        v.grams = 45;\n' + extra + "        return [v, new ResultDelegate(v)];\n"
+
+
+STATES = {
+    "glucose-in-range": glucose("inRange"),
+    "glucose-24-hours": glucose("inRange", "        app().chart.hours = 24;\n"),
+    "glucose-low": glucose("low"),
+    "glucose-high": glucose("high"),
+    "glucose-old-reading": glucose("old"),
+    "glucose-no-reading": glucose("none"),
+    "actions": actions("inRange"),
+    "actions-low": actions("low"),
+    "actions-high": actions("high"),
+    "actions-old-reading": actions("old"),
+    "actions-no-reading": actions("none"),
+    "actions-bolus-running": actions("inRange", '        phone.startBolus(5.0, "sent");\n'),
+    "actions-no-answer-yet": actions("inRange", '        phone.startBolus(4.5, "noAnswer");\n'),
+    "actions-pump-not-connected": actions("inRange", "        phone.pumpConnected = false;\n"),
+    "bolus-carbs": pad("bolus", "45"),
+    "bolus-units": typed("45") + "        var v = new UnitsView(e, new Dose(4.5));\n        return [v, new UnitsDelegate(v)];\n",
+    "bolus-sending": result("sending", "4.5 U"),
+    "bolus-sent": result("sent", "4.5 U"),
+    "bolus-not-sent": result("notSent", "4.5 U"),
+    "bolus-no-answer": result("noAnswer", "4.5 U"),
+    "bolus-checking": result("checking", "4.5 U"),
+    "bolus-canceling": result("canceling", "4.5 U"),
+    "bolus-canceled": result("canceled", "4.5 U", "        v.delivered = 1.2;\n"),
+    "bolus-cancel-no-answer": result("cancelNoAnswer", "4.5 U"),
+    "log-carbs": pad("log", "20"),
+    "log-carbs-logging": result("logging", "20 g"),
+    "log-carbs-logged": result("logged", "20 g"),
+    "log-carbs-not-logged": result("notLogged", "20 g"),
+}
+
+WINDOW = ('import CoreGraphics; let l = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String:Any]]; '
+          'for w in l { if let o = w["kCGWindowOwnerName"] as? String, o.lowercased().contains("simulator"), '
+          '(w["kCGWindowLayer"] as? Int) == 0 { print(w["kCGWindowNumber"]!); break } }')
+
+
+def capture(path):
+    wid = subprocess.run(["swift", "-e", WINDOW], capture_output=True, text=True, check=True).stdout.strip()
+    with tempfile.TemporaryDirectory() as d:
+        raw = os.path.join(d, "w.png")
+        subprocess.run(["screencapture", "-x", "-o", "-l", wid, raw], check=True)
+        img = Image.open(raw).convert("RGB")
+    # The simulator draws the 454 px screen at (98, 223) of its device picture, under a
+    # 28 pt title bar; the capture is at the display's scale.
+    k = img.width / 650
+    x, y = round(98 * k), round((28 + 223) * k)
+    screen = img.crop((x, y, x + round(454 * k), y + round(454 * k))).resize((454, 454), Image.LANCZOS)
+    disc = Image.new("L", (454, 454), 0)
+    ImageDraw.Draw(disc).ellipse((0, 0, 453, 453), fill=255)
+    out = Image.new("RGB", (454, 454), (0, 0, 0))
+    out.paste(screen, (0, 0), disc)
+    out.save(path)
+
+
+def main():
+    key, names = sys.argv[1], sys.argv[2:] or list(STATES)
+    os.makedirs(GEN, exist_ok=True)
+    os.makedirs(os.path.join(OUT, "design"), exist_ok=True)
+    jungle = os.path.join(ROOT, "bin", "evidence.jungle")
+    open(jungle, "w").write(f"project.manifest = {ROOT}/manifest.xml\nbase.sourcePath = {ROOT}/source;{GEN}\nbase.resourcePath = {ROOT}/resources\n")
+    prg = os.path.join(ROOT, "bin", "evidence.prg")
+    for name in names:
+        open(os.path.join(GEN, "Start.mc"), "w").write(HEAD + STATES[name] + TAIL)
+        b = subprocess.run([f"{SDK}/bin/monkeyc", "-f", jungle, "-d", "venu445mm", "-o", prg, "-y", key], capture_output=True, text=True)
+        if "BUILD SUCCESSFUL" not in b.stdout:
+            sys.exit(f"{name}: build failed\n{b.stdout}{b.stderr}")
+        run = subprocess.Popen([f"{SDK}/bin/monkeydo", prg, "venu445mm"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(5)
+        capture(os.path.join(OUT, f"{name}.png"))
+        run.terminate()
+        print(name)
+    subprocess.run([sys.executable, os.path.join(HERE, "design_refs.py"), os.path.join(OUT, "design")], check=True, capture_output=True)
+
+
+if __name__ == "__main__":
+    main()
