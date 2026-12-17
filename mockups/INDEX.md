@@ -1,0 +1,1 @@
+- watch app and glance · locked · no issue yet · docs/design/watch-app.md · mockups/round-4/final.png
