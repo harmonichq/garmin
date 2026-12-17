@@ -85,7 +85,7 @@ class Ask {
     }
 
     // The answer to a bolus or a check. A check can find the bolus canceled, or still
-    // being canceled; then the phone's state says when that ends.
+    // being canceled; then Canceling follows the phone's state.
     function onBolus(a as Answer) as Void {
         if (!settle(a)) { return; }
         var o = a.outcome;
@@ -93,20 +93,29 @@ class Ask {
             kind = :canceled;
             delivered = a.delivered;
         } else if (o.equals("canceling")) {
-            kind = :canceling;
-            _follow = true;
-            _since = System.getTimer();
+            follow();
         } else {
             kind = o.equals("sent") ? :sent : o.equals("notSent") ? :notSent : :noAnswer;
         }
         changed();
     }
 
-    // Canceling after a check ends when the phone's state shows the cancel's outcome.
+    private function follow() as Void {
+        kind = :canceling;
+        _follow = true;
+        _since = System.getTimer();
+    }
+
+    // Canceling ends when the phone's state shows how the cancel ended. A bolus that
+    // leaves the state is no longer running, so the watch checks it to learn which.
     function look() as Void {
         var b = app().phone.snapshot().bolus;
-        if (b == null || !b.id.equals(bolusId)) { return; }
-        if (b.outcome.equals("canceled") || b.outcome.equals("cancelNoAnswer")) {
+        if (b == null || !b.id.equals(bolusId)) {
+            _follow = false;
+            kind = :checking;
+            start();
+            changed();
+        } else if (b.outcome.equals("canceled") || b.outcome.equals("cancelNoAnswer")) {
             _follow = false;
             kind = b.outcome.equals("canceled") ? :canceled : :cancelNoAnswer;
             changed();
@@ -115,8 +124,12 @@ class Ask {
 
     function onCancel(a as Answer) as Void {
         if (!settle(a)) { return; }
-        kind = a.outcome.equals("canceled") ? :canceled : :cancelNoAnswer;
-        delivered = a.delivered;
+        if (a.outcome.equals("canceling")) {
+            follow();
+        } else {
+            kind = a.outcome.equals("canceled") ? :canceled : :cancelNoAnswer;
+            delivered = a.delivered;
+        }
         changed();
     }
 

@@ -48,7 +48,7 @@ Rules:
 6. A bolus from the watch needs no tap on the phone and has no unit limit beyond the pump's own. This is decided.
 7. A reading counts as old after 10 minutes and as no reading after 30, on the watch and the phone alike.
 8. The watch takes only the answer whose `id` it is waiting for, and a quote only for the carbs on screen. It waits at most 70 seconds for any answer, a quote included. Then it shows No answer (Not logged for carbs; for a quote, the keypad again with the carbs still typed). The limit is longer than the phone normally needs, which is a few seconds for the message and the pump. It also passes rule 2's 60 seconds, so once the watch shows No answer the phone can no longer act on that request.
-9. The watch keeps a bolus it sent (`id`, `units`, `carbs`, sent time) in its own storage, so a restart does not forget it. Until the phone's state names that bolus, or 70 seconds after sending, Actions shows Check again for it.
+9. The watch keeps a bolus it sent (`id`, `units`, `carbs`, sent time) in its own storage, so a restart does not forget it. Until the phone's state names that bolus, or 70 seconds after sending, Actions shows Check again for it. A `notSent` answer for it ends this at once, so Try again works straight after Not sent; a `sent` answer does not.
 10. The watch offers Bolus only when there is no bolus, or its outcome is `notSent` or `canceled`, or it is `sent` and no longer `running`. A `sent` bolus still `running`, `canceling` and `cancelNoAnswer` offer Cancel bolus. Every other outcome, including one the watch does not know, offers Check again. Deliver and Try again look again just before sending and go back to Actions if Bolus is no longer offered.
 
 ## Work, in order

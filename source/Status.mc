@@ -44,15 +44,21 @@ class Status {
 
     // Seconds until the age's minute or its level next changes, so a screen left open
     // redraws then. At most a minute, so the chart's end and the last bolus keep moving
-    // with no reading too.
+    // with no reading too, and no later than a saved bolus's end.
     function nextChange() as Number {
+        var next = 60;
         var age = age();
-        if (age == null) { return 60; }
-        var minute = 60 - age % 60;
-        if (age > NONE_AFTER) { return minute; }
-        var limit = (age > OLD_AFTER ? NONE_AFTER : OLD_AFTER) + 1 - age;
-        return minute < limit ? minute : limit;
+        if (age != null) {
+            next = 60 - age % 60;
+            if (age <= NONE_AFTER) { next = min(next, (age > OLD_AFTER ? NONE_AFTER : OLD_AFTER) + 1 - age); }
+        }
+        // A bolus the watch saved stops showing at its end.
+        var b = _s.bolus;
+        if (b != null && b.until != null) { next = min(next, (b.until as Number) - _s.now); }
+        return next < 1 ? 1 : next;
     }
+
+    private function min(a as Number, b as Number) as Number { return a < b ? a : b; }
 
     // The arrow's angle in degrees: 90 up, 0 level, -90 down.
     function arrow() as Number {

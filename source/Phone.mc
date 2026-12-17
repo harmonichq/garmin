@@ -11,6 +11,7 @@ class Bolus {
     var carbs as Number;
     var outcome as String;
     var running as Boolean = false;   // the pump is still delivering it
+    var until as Number or Null = null;   // a bolus the watch saved: when it stops showing it
 
     function initialize(id as String, tenths as Number, carbs as Number, outcome as String) {
         self.id = id;
@@ -68,11 +69,12 @@ class Phone {
 
     private var _start as Number;
     private var _bolus as Bolus or Null = null;
+    private var _last as Bolus or Null = null;   // the bolus last dropped from the state
     private var _endsAt as Number = 0;
     private var _given as Array<[Number, Float]> = [];
     private var _ids as Number = 0;
     private var _timer as Timer.Timer or Null = null;
-    private var _queue as Array<Array> = [];   // [id, what, done], answered oldest first
+    private var _queue as Array<Array> = [];   // [id, what, done, carbs, bolus id], answered oldest first
     private var _cached as Array<[Number, Number]> = [];
     private var _cachedAt as Number = 0;
     private var _delivered as Number or Null = null;
@@ -128,8 +130,13 @@ class Phone {
         s.boluses.addAll(_given);
         s.pump = pumpConnected;
         if (_bolus != null) {
+            // The phone stops naming a bolus once the pump reports none running.
             var b = _bolus as Bolus;
             b.running = b.outcome.equals("sent") && s.now < _endsAt;
+            if (b.outcome.equals("notSent") || b.outcome.equals("canceled") || (b.outcome.equals("sent") && !b.running)) {
+                _last = b;
+                _bolus = null;
+            }
         }
         s.bolus = _bolus;
         keepSent(s);
@@ -145,7 +152,18 @@ class Phone {
             _sent = null;
             Application.Storage.deleteValue("bolus");
         } else if (Status.allows(b)) {
-            s.bolus = new Bolus(p[0] as String, p[1] as Number, p[2] as Number, "sending");
+            var saved = new Bolus(p[0] as String, p[1] as Number, p[2] as Number, "sending");
+            saved.until = (p[3] as Number) + WAIT_MS / 1000;
+            s.bolus = saved;
+        }
+    }
+
+    // A definite Not sent for the saved bolus ends it at once.
+    private function heard(bolusId as String or Null, outcome as String) as Void {
+        var p = _sent;
+        if (p != null && bolusId != null && outcome.equals("notSent") && bolusId.equals(p[0])) {
+            _sent = null;
+            Application.Storage.deleteValue("bolus");
         }
     }
 
@@ -153,7 +171,7 @@ class Phone {
     function quote(carbs as Number, done as Method(answer as Answer) as Void) as String {
         var id = newId();
         asked.add(["quote", id, carbs]);
-        return later(id, :quote, done, carbs);
+        return later(id, :quote, done, carbs, null);
     }
 
     function bolus(tenths as Number, carbs as Number, done as Method(answer as Answer) as Void) as String {
@@ -162,29 +180,29 @@ class Phone {
         _sent = [id, tenths, carbs, Time.now().value()];
         Application.Storage.setValue("bolus", _sent);
         _bolus = new Bolus(id, tenths, carbs, "sending");
-        return later(id, :bolus, done, 0);
+        return later(id, :bolus, done, 0, id);
     }
 
     // Asks what happened to a bolus that had no answer. Never sends it again.
     function check(bolusId as String, done as Method(answer as Answer) as Void) as String {
         asked.add(["check", bolusId]);
-        return later(newId(), :check, done, 0);
+        return later(newId(), :check, done, 0, bolusId);
     }
 
     function cancel(bolusId as String, done as Method(answer as Answer) as Void) as String {
         asked.add(["cancel", bolusId]);
         var b = _bolus;
         if (b != null && b.id.equals(bolusId)) { b.outcome = "canceling"; }
-        return later(newId(), :cancel, done, 0);
+        return later(newId(), :cancel, done, 0, bolusId);
     }
 
     function logCarbs(grams as Number, done as Method(answer as Answer) as Void) as String {
         asked.add(["carbs", grams]);
-        return later(newId(), :carbs, done, 0);
+        return later(newId(), :carbs, done, 0, null);
     }
 
-    private function later(id as String, what as Symbol, done as Method, carbs as Number) as String {
-        _queue.add([id, what, done, carbs]);
+    private function later(id as String, what as Symbol, done as Method, carbs as Number, bolusId as String or Null) as String {
+        _queue.add([id, what, done, carbs, bolusId]);
         if (answerMs > 0 && _queue.size() == 1) { wait(); }
         return id;
     }
@@ -202,6 +220,7 @@ class Phone {
         var what = q[1] as Symbol;
         var a = new Answer(q[0] as String, "");
         var b = _bolus;
+        if (b == null && q[4] != null && _last != null && (_last as Bolus).id.equals(q[4])) { b = _last; }
         if (what == :quote) {
             a.carbs = q[3] as Number;
             a.tenths = a.carbs;
@@ -234,6 +253,7 @@ class Phone {
             if (b.outcome.equals("canceled")) { a.delivered = _delivered; }
         }
         if (b != null) { a.carbs = b.carbs; }
+        heard(q[4] as String or Null, a.outcome);
         (q[2] as Method(answer as Answer) as Void).invoke(a);
         if (onChange != null) { (onChange as Method() as Void).invoke(); }
         if (answerMs > 0 && _queue.size() > 0) { wait(); }

@@ -66,6 +66,10 @@ module Tests {
         var empty = new Snapshot();
         empty.now = NOW;
         ok &= check(logger, "no readings at all, each minute", new Status(empty).nextChange(), 60);
+        var s = snap(142, 3 * MIN + 20, 2.4, []);
+        s.bolus = new Bolus("a", 45, 45, "sending");
+        s.bolus.until = NOW + 20;
+        ok &= check(logger, "the saved bolus's end comes first", new Status(s).nextChange(), 20);
         return ok;
     }
 
@@ -454,9 +458,59 @@ module Tests {
         c.start();
         p.answerNext();
         ok &= check(logger, "canceling", c.kind, :canceling);
+        b.outcome = "cancelNoAnswer";
+        c.look();
+        ok &= check(logger, "then how the cancel ended, from the phone's state", c.kind, :cancelNoAnswer);
+        return ok;
+    }
+
+    // A cancel that succeeds while the watch follows it ends in Bolus canceled, even
+    // though the phone then stops naming the bolus.
+    (:test)
+    function followedCancelEnds(logger as Logger) as Boolean {
+        var p = quiet();
+        p.startBolus(45, 45, "canceling");
+        var b = p.snapshot().bolus as Bolus;
+        var c = new Ask(:checking);
+        c.bolusId = b.id;
+        c.tenths = 45;
+        c.start();
+        p.answerNext();
         b.outcome = "canceled";
         c.look();
-        ok &= check(logger, "then canceled, from the phone's state", c.kind, :canceled);
+        var ok = check(logger, "the bolus left the state: check it", c.kind, :checking);
+        ok &= check(logger, "a check for that bolus", (p.asked[1] as Array)[1], b.id);
+        p.answerNext();
+        ok &= check(logger, "canceled", c.kind, :canceled);
+        return ok;
+    }
+
+    (:test)
+    function cancelAnsweredCanceling(logger as Logger) as Boolean {
+        var p = quiet();
+        p.cancelOutcome = "canceling";
+        p.startBolus(45, 45, "sent");
+        var x = new Ask(:canceling);
+        x.bolusId = (p.snapshot().bolus as Bolus).id;
+        x.tenths = 45;
+        x.start();
+        p.answerNext();
+        return check(logger, "keeps Canceling", x.kind, :canceling);
+    }
+
+    // Not sent for the saved bolus clears it, so Try again works straight away.
+    (:test)
+    function notSentClearsSaved(logger as Logger) as Boolean {
+        var p = quiet();
+        p.deliverOutcome = "notSent";
+        var a = new Ask(:sending);
+        a.tenths = 45;
+        a.grams = 45;
+        a.start();
+        p.answerNext();
+        var ok = check(logger, "not sent", a.kind, :notSent);
+        a.retry();
+        ok &= check(logger, "Try again sends", kinds(p), "bolus bolus ");
         return ok;
     }
 
