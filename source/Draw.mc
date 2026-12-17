@@ -220,6 +220,30 @@ module Draw {
         dc.drawRoundedRectangle(x + 1, y + 1, w - 2, h - 2, r - 1);
     }
 
+    // A flat lit slab, as a keypad key or its Next/Log bar: the gradient, with a light
+    // line inset along its top edge. Drawn once into a picture, like a button.
+    function slab(dc as Graphics.Dc, x as Number, y as Number, w as Number, h as Float, r as Number, lit as Array<Number>, edge as Float, inset as Number, pen as Float) as Void {
+        var gh = Math.ceil(h).toNumber();
+        var key = "s" + lit[0] + "/" + lit[1] + "/" + w + "/" + h + "/" + r + "/" + edge + "/" + inset + "/" + pen;
+        var ref = _buttons[key];
+        var bmp = ref != null ? ref.get() : null;
+        if (bmp == null) {
+            ref = Graphics.createBufferedBitmap({:width => w, :height => gh});
+            var bdc = (ref.get() as Graphics.BufferedBitmap).getDc();
+            bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
+            bdc.clear();
+            bdc.setAntiAlias(true);
+            bdc.setFill(gradient(lit, gh));
+            if (r > 0) { bdc.fillRoundedRectangle(0, 0, w, h, r); } else { bdc.fillRectangle(0, 0, w, gh); }
+            pen(bdc, mix(lit[0], 0xFFFFFF, edge));
+            bdc.setPenWidth(pen);
+            bdc.drawLine(inset, 1, w - inset, 1);
+            _buttons[key] = ref;
+            bmp = ref.get();
+        }
+        dc.drawBitmap(x, y, bmp as Graphics.BufferedBitmap);
+    }
+
     // A line with round ends.
     function line(dc as Graphics.Dc, x1 as Numeric, y1 as Numeric, x2 as Numeric, y2 as Numeric, w as Numeric) as Void {
         dc.setPenWidth(w);

@@ -45,11 +45,7 @@ class PadView extends WatchUi.View {
             var cx = KEY_CX[col] as Number;
             var t = KEYS.substring(i, i + 1) as String;
             var lit = t.equals("+") || t.equals("<") ? Draw.KEY_DARK : Draw.KEY;
-            dc.setFill(Draw.gradient(lit, 67));
-            dc.fillRoundedRectangle(x, y, w, 66.5, 5);
-            Draw.pen(dc, Draw.mix(lit[0], 0xFFFFFF, 0.22));
-            dc.setPenWidth(1.5);
-            dc.drawLine(x + 4, y + 1, x + w - 4, y + 1);
+            Draw.slab(dc, x, y, w, 66.5, 5, lit, 0.22, 4, 1.5);
             if (t.equals("<")) {
                 var by = y + 33;
                 Draw.pen(dc, Draw.INK);
@@ -62,11 +58,7 @@ class PadView extends WatchUi.View {
             }
         }
         var lit = log ? Draw.LIT_TEAL : Draw.LIT_BLUE;
-        dc.setFill(Draw.gradient(lit, 78));
-        dc.fillRectangle(0, PAD_DONE_Y, 454, 78);
-        Draw.pen(dc, Draw.mix(lit[0], 0xFFFFFF, 0.8));
-        dc.setPenWidth(2);
-        dc.drawLine(70, PAD_DONE_Y + 1, 384, PAD_DONE_Y + 1);
+        Draw.slab(dc, 0, PAD_DONE_Y, 454, 78.0, 0, lit, 0.8, 70, 2.0);
         Draw.text(dc, Draw.R, 410, log ? "Log" : "Next", Draw.words(34), log ? Draw.ON_TEAL : Draw.ON_BLUE);
     }
 }
