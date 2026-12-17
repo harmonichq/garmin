@@ -52,7 +52,7 @@ class Chart {
     }
 
     function y(v as Numeric, sc as [Number, Number]) as Float {
-        return Y1 - (v - sc[0]) * (Y1 - Y0) / (sc[1] - sc[0]).toFloat();
+        return Y1 - _oy - (v - sc[0]) * (Y1 - Y0) / (sc[1] - sc[0]).toFloat();
     }
 
     // Where the bolus dots go: one per bolus in the time shown, except any that would
@@ -69,7 +69,44 @@ class Chart {
         return out;
     }
 
+    // Draws the chart from a picture, made again only when what it shows changes: the
+    // readings, the boluses, the hours, the reading's level and, while the reading is
+    // old, the minute (the dotted trail runs to now).
     function draw(dc as Graphics.Dc, s as Snapshot) as Void {
+        var level = new Status(s).level();
+        var minute = level == Status.OLD || level == Status.NONE ? s.now / 60 : 0;
+        var bmp = _picture != null ? (_picture as Graphics.BufferedBitmapReference).get() : null;
+        if (bmp == null || s.readings != _readings || s.boluses != _boluses || hours != _hours || level != _level || minute != _minute) {
+            if (bmp == null) { _picture = Graphics.createBufferedBitmap({:width => 454, :height => PICTURE_H}); }
+            bmp = (_picture as Graphics.BufferedBitmapReference).get();
+            var bdc = (bmp as Graphics.BufferedBitmap).getDc();
+            bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
+            bdc.clear();
+            bdc.setAntiAlias(true);
+            _oy = PICTURE_Y;
+            paint(bdc, s);
+            _oy = 0;
+            _readings = s.readings;
+            _boluses = s.boluses;
+            _hours = hours;
+            _level = level;
+            _minute = minute;
+        }
+        dc.drawBitmap(0, PICTURE_Y, bmp as Graphics.BufferedBitmap);
+    }
+
+    // The picture covers the chart from its glow's top to the hours under it.
+    const PICTURE_Y = 136;
+    const PICTURE_H = 300;
+    private var _picture as Graphics.BufferedBitmapReference or Null = null;
+    private var _oy as Number = 0;   // PICTURE_Y while painting the picture
+    private var _readings as Object or Null = null;
+    private var _boluses as Object or Null = null;
+    private var _hours as Number = 0;
+    private var _level as Number = -1;
+    private var _minute as Number = 0;
+
+    private function paint(dc as Graphics.Dc, s as Snapshot) as Void {
         var sp = span(s);
         var sc = scale(s);
         var status = new Status(s);
@@ -122,9 +159,9 @@ class Chart {
         var d = dots(s);
         for (var i = 0; i < d.size(); i++) {
             Draw.pen(dc, 0);
-            dc.fillCircle(d[i], DOT_Y, 11);
+            dc.fillCircle(d[i], DOT_Y - _oy, 11);
             Draw.pen(dc, Draw.BLUE);
-            dc.fillCircle(d[i], DOT_Y, 7);
+            dc.fillCircle(d[i], DOT_Y - _oy, 7);
         }
         drawHours(dc);
     }
@@ -139,12 +176,12 @@ class Chart {
             var w = (widths[i] as Number) + (h == hours ? 21 : 0);
             if (h == hours) {
                 Draw.pen(dc, 0x3A404A);
-                dc.fillRoundedRectangle(at + 2, 384, w - 4, 42, 11);
+                dc.fillRoundedRectangle(at + 2, 384 - _oy, w - 4, 42, 11);
                 dc.setStroke(Draw.hair([0x3A404A, 0x3A404A], 42));
                 dc.setPenWidth(1.5);
-                dc.drawRoundedRectangle(at + 2, 384, w - 4, 42, 11);
+                dc.drawRoundedRectangle(at + 2, 384 - _oy, w - 4, 42, 11);
             }
-            Draw.text(dc, at + w / 2.0, 406, h == hours ? h + "h" : h.toString(), f, h == hours ? Draw.INK : Draw.META);
+            Draw.text(dc, at + w / 2.0, 406 - _oy, h == hours ? h + "h" : h.toString(), f, h == hours ? Draw.INK : Draw.META);
             at += w;
         }
     }
@@ -202,13 +239,13 @@ class Chart {
 
     // Blue-grey shading under the line, fading out below the chart.
     private function shade(dc as Graphics.Dc, runs as Array<Array<[Float, Float]>>) as Void {
-        var top = Y1;
+        var top = Y1 - _oy;
         for (var i = 0; i < runs.size(); i++) {
             for (var k = 0; k < runs[i].size(); k++) {
                 if (runs[i][k][1] < top) { top = runs[i][k][1].toNumber(); }
             }
         }
-        var foot = Y1 + 18;
+        var foot = Y1 + 18 - _oy;
         if (top >= foot) { return; }
         var h = foot - top;
         if (_shadeTop != top) {

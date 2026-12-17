@@ -1117,4 +1117,27 @@ module Tests {
         ok &= check(logger, "keypad under 150 ms", tp < 150, true);
         return ok;
     }
+
+    // Glucose with a day of readings redraws fast enough to swipe, at 3 and at 24 hours:
+    // after its first draw, each redraw takes under 150 ms in the simulator.
+    (:test)
+    function chartRedrawsFast(logger as Logger) as Boolean {
+        quiet();
+        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
+        var g = new GlucoseView();
+        var ok = check(logger, "a day of readings", app().phone.snapshot().readings.size() >= 288, true);
+        var spans = [3, 24];
+        for (var i = 0; i < spans.size(); i++) {
+            app().chart.hours = spans[i] as Number;
+            g.onUpdate(bdc);
+            var t0 = System.getTimer();
+            g.onUpdate(bdc);
+            var t = System.getTimer() - t0;
+            logger.debug("Glucose at " + spans[i] + " hours: " + t + " ms");
+            ok &= check(logger, spans[i] + " hours under 150 ms", t < 150, true);
+        }
+        g.onHide();
+        app().chart.hours = 3;
+        return ok;
+    }
 }
