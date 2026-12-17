@@ -71,9 +71,9 @@ class MadeUp {
     }
 
     // Puts a bolus in progress, as if the phone had reported one.
-    function startBolus(tenths as Number, carbs as Number, outcome as String) as Void {
-        _bolus = new Bolus(newId(), tenths, carbs, outcome);
-        _endsAt = Time.now().value() + deliverySeconds(tenths);
+    function startBolus(hundredths as Number, carbs as Number, outcome as String) as Void {
+        _bolus = new Bolus(newId(), hundredths, carbs, outcome);
+        _endsAt = Time.now().value() + deliverySeconds(hundredths);
         if (_heard != null) { push(); }
     }
 
@@ -112,11 +112,11 @@ class MadeUp {
                 _bolus = null;
             }
         }
-        var out = {"v" => 1, "type" => "state", "now" => s.now, "readings" => s.readings, "trend" => s.trend,
+        var out = {"v" => 2, "type" => "state", "now" => s.now, "readings" => s.readings, "trend" => s.trend,
                    "iob" => s.iob, "boluses" => s.boluses, "pump" => s.pump};
         if (_bolus != null) {
             var b = _bolus as Bolus;
-            var d = {"id" => b.id, "units" => b.tenths, "carbs" => b.carbs, "outcome" => b.outcome, "running" => b.running};
+            var d = {"id" => b.id, "units" => b.hundredths, "carbs" => b.carbs, "outcome" => b.outcome, "running" => b.running};
             if (b.delivered != null) { d.put("delivered", b.delivered); }
             out.put("bolus", d);
         }
@@ -132,10 +132,10 @@ class MadeUp {
             asked.add(["quote", id, message["carbs"]]);
             later(id, :quote, unsent, message["carbs"] as Number, null);
         } else if (type.equals("bolus")) {
-            var tenths = message["units"] as Number;
+            var hundredths = message["units"] as Number;
             var carbs = message["carbs"] as Number;
-            asked.add(["bolus", id, tenths, carbs]);
-            if (!fails) { _bolus = new Bolus(id, tenths, carbs, "sending"); }
+            asked.add(["bolus", id, hundredths, carbs]);
+            if (!fails) { _bolus = new Bolus(id, hundredths, carbs, "sending"); }
             later(id, :bolus, unsent, 0, id);
         } else if (type.equals("check")) {
             asked.add(["check", message["bolusId"]]);
@@ -178,7 +178,7 @@ class MadeUp {
         if (b == null && q[4] != null && _last != null && (_last as Bolus).id.equals(q[4])) { b = _last; }
         if (what == :quote) {
             var carbs = q[3] as Number;
-            deliver({"v" => 1, "type" => "quote", "id" => a.id, "units" => carbs, "carbs" => carbs});
+            deliver({"v" => 2, "type" => "quote", "id" => a.id, "units" => carbs * 10, "carbs" => carbs});
             if (answerMs > 0 && _queue.size() > 0) { wait(); }
             return;
         } else if (what == :carbs) {
@@ -189,7 +189,7 @@ class MadeUp {
             a.outcome = cancelOutcome;
             b.outcome = cancelOutcome;
             if (cancelOutcome.equals("canceled")) {
-                a.delivered = b.tenths * 27;   // made up: about a quarter went in
+                a.delivered = b.hundredths * 27 / 10;   // made up: about a quarter went in
                 b.delivered = a.delivered;
                 var n = _given.size();
                 if (n > 0) { _given[n - 1] = [_given[n - 1][0], a.delivered as Number]; }
@@ -199,14 +199,14 @@ class MadeUp {
             if (b.outcome.equals("sending") || b.outcome.equals("noAnswer")) {
                 b.outcome = outcome;
                 if (outcome.equals("sent")) {
-                    _given.add([Time.now().value(), b.tenths * 100]);
-                    _endsAt = Time.now().value() + deliverySeconds(b.tenths);
+                    _given.add([Time.now().value(), b.hundredths * 10]);
+                    _endsAt = Time.now().value() + deliverySeconds(b.hundredths);
                 }
             }
             a.outcome = b.outcome;
             a.delivered = b.delivered;
         }
-        var r = {"v" => 1, "type" => "result", "id" => a.id, "outcome" => a.outcome};
+        var r = {"v" => 2, "type" => "result", "id" => a.id, "outcome" => a.outcome};
         if (a.delivered != null) { r.put("delivered", a.delivered); }
         if (b != null) { r.put("carbs", b.carbs); }
         deliver(r);
@@ -215,8 +215,8 @@ class MadeUp {
     }
 
     // Made up: the pump takes 40 seconds a unit.
-    private function deliverySeconds(tenths as Number) as Number {
-        return tenths * 4;
+    private function deliverySeconds(hundredths as Number) as Number {
+        return hundredths * 2 / 5;
     }
 
     private function newId() as String {

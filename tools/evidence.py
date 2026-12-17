@@ -29,7 +29,7 @@ def actions(r, extra=""): return reading(r) + extra + "        phone.push();\n  
 def typed(n): return "        var e = new Entry();\n" + "".join(f'        e.press("{c}");\n' for c in n)
 def pad(kind, n): return typed(n) + f"        var v = new PadView(:{kind}, e);\n        return [v, new PadDelegate(v)];\n"
 def result(kind, grams=45, extra=""):
-    return f'        var a = new Ask(:{kind});\n        a.tenths = 45;\n        a.grams = {grams};\n' + extra + "        var v = new ResultView(a);\n        return [v, new ResultDelegate(v)];\n"
+    return f'        var a = new Ask(:{kind});\n        a.hundredths = 450;\n        a.grams = {grams};\n' + extra + "        var v = new ResultView(a);\n        return [v, new ResultDelegate(v)];\n"
 
 
 STATES = {
@@ -44,14 +44,14 @@ STATES = {
     "actions-high": actions("high"),
     "actions-old-reading": actions("old"),
     "actions-no-reading": actions("none"),
-    "actions-bolus-running": actions("inRange", '        phone.startBolus(50, 50, "sent");\n'),
-    "actions-no-answer-yet": actions("inRange", '        phone.startBolus(45, 45, "noAnswer");\n'),
+    "actions-bolus-running": actions("inRange", '        phone.startBolus(500, 50, "sent");\n'),
+    "actions-no-answer-yet": actions("inRange", '        phone.startBolus(450, 45, "noAnswer");\n'),
     "actions-pump-not-connected": actions("inRange", "        phone.pumpConnected = false;\n"),
-    "actions-pump-not-connected-no-answer": actions("inRange", '        phone.pumpConnected = false;\n        phone.startBolus(45, 45, "noAnswer");\n'),
-    "actions-pump-not-connected-bolus-running": actions("inRange", '        phone.pumpConnected = false;\n        phone.startBolus(45, 45, "sent");\n'),
+    "actions-pump-not-connected-no-answer": actions("inRange", '        phone.pumpConnected = false;\n        phone.startBolus(450, 45, "noAnswer");\n'),
+    "actions-pump-not-connected-bolus-running": actions("inRange", '        phone.pumpConnected = false;\n        phone.startBolus(450, 45, "sent");\n'),
     "bolus-carbs": pad("bolus", "45"),
     "bolus-quote-waiting": result("quoting"),
-    "bolus-units": typed("45") + "        var v = new UnitsView(e, new Dose(45));\n        return [v, new UnitsDelegate(v)];\n",
+    "bolus-units": typed("45") + "        var v = new UnitsView(e, new Dose(450));\n        return [v, new UnitsDelegate(v)];\n",
     "bolus-units-no-carbs": typed("") + "        var v = new UnitsView(e, new Dose(0));\n        return [v, new UnitsDelegate(v)];\n",
     "bolus-sending": result("sending"),
     "bolus-sent": result("sent"),

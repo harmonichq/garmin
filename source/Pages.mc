@@ -332,7 +332,7 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
                 var b = s.bolus as Bolus;
                 var a = new Ask(state == :running ? :canceling : :checking);
                 a.bolusId = b.id;
-                a.tenths = b.tenths;
+                a.hundredths = b.hundredths;
                 a.grams = b.carbs;
                 view.opened = a;
                 openResult(a, true);

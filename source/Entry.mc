@@ -54,30 +54,34 @@ class Entry {
     }
 }
 
-// The units on Bolus's second step, held in whole tenths: the quote as the phone sent
-// it, adjusted a tenth at a time.
+// The units on Bolus's second step, held in whole hundredths: the quote as the phone sent
+// it, adjusted a hundredth at a time.
 class Dose {
     // The t:slim X2's largest single bolus. The pump's limit is the only one (system spec, rule 6).
-    const MAX_TENTHS = 250;
+    const MAX_HUNDREDTHS = 2500;
+    // The pump's smallest bolus, 0.05 U: the phone answers notSent under it, and - stops at it.
+    const MIN_HUNDREDTHS = 5;
 
-    private var _tenths as Number;
+    private var _hundredths as Number;
 
-    function initialize(tenths as Number) {
-        _tenths = clamp(tenths);
+    function initialize(hundredths as Number) {
+        _hundredths = clamp(hundredths);
     }
 
-    function plus() as Void { _tenths = clamp(_tenths + 1); }
+    function plus() as Void { _hundredths = clamp(_hundredths + 1); }
 
-    function minus() as Void { _tenths = clamp(_tenths - 1); }
+    function minus() as Void {
+        if (_hundredths > MIN_HUNDREDTHS) { _hundredths -= 1; }
+    }
 
-    function tenths() as Number { return _tenths; }
+    function hundredths() as Number { return _hundredths; }
 
-    function text() as String { return Status.tenths(_tenths); }
+    function text() as String { return Status.hundredths(_hundredths); }
 
-    // Deliver does nothing at zero.
-    function deliverable() as Boolean { return _tenths > 0; }
+    // Deliver does nothing under the pump's smallest bolus.
+    function deliverable() as Boolean { return _hundredths >= MIN_HUNDREDTHS; }
 
     private function clamp(t as Number) as Number {
-        return t < 0 ? 0 : t > MAX_TENTHS ? MAX_TENTHS : t;
+        return t < 0 ? 0 : t > MAX_HUNDREDTHS ? MAX_HUNDREDTHS : t;
     }
 }

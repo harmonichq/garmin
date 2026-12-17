@@ -54,11 +54,11 @@ class ResultView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    // "4.5 U" or "20 g".
+    // "4.50 U" or "20 g".
     function amount() as String {
         var k = ask.kind;
         return k == :quoting || k == :logging || k == :logged || k == :notLogged
-            ? ask.grams + " g" : Status.tenths(ask.tenths) + " U";
+            ? ask.grams + " g" : Status.hundredths(ask.hundredths) + " U";
     }
 
     // Starts the spinner while waiting, and the closing timer once a result that closes
@@ -68,7 +68,7 @@ class ResultView extends WatchUi.View {
         if (!_shown || next != null) { return; }
         var kind = ask.kind;
         if (kind == :quoted) {
-            var u = new UnitsView(entry as Entry, new Dose(ask.tenths));
+            var u = new UnitsView(entry as Entry, new Dose(ask.hundredths));
             next = u;
             WatchUi.switchToView(u, new UnitsDelegate(u), WatchUi.SLIDE_LEFT);
         } else if (kind == :quoteNoAnswer) {
@@ -149,7 +149,7 @@ class ResultView extends WatchUi.View {
             mark(dc, 96, :cross);
             Draw.text(dc, Draw.R, 240, "Bolus canceled", Draw.words(42), Draw.INK);
             if (ask.delivered != null) {
-                var line = Status.thousandths(ask.delivered as Number) + " U of " + Status.tenths(ask.tenths) + " U delivered";
+                var line = Status.thousandths(ask.delivered as Number) + " U of " + Status.hundredths(ask.hundredths) + " U delivered";
                 Draw.text(dc, Draw.R, 298, line, Draw.words(31), Draw.META);
             }
         } else if (kind == :cancelNoAnswer) {
