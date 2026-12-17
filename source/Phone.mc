@@ -137,9 +137,11 @@ class Phone {
         }
     }
 
+    // Both change what Actions shows, so both count as a change (see changed()).
     private function forget() as Void {
         _sent = null;
         Application.Storage.deleteValue("sent");
+        changed();
     }
 
     // The last state saved, by the app or by Listener while it was closed, shown until
@@ -181,6 +183,7 @@ class Phone {
         var id = newId();
         _sent = [id, hundredths, carbs, Time.now().value()];
         Application.Storage.setValue("sent", _sent);
+        changed();
         return send(id, "bolus", {"units" => hundredths, "carbs" => carbs}, done, id);
     }
 

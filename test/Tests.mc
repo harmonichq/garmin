@@ -945,6 +945,26 @@ module Tests {
         return ok;
     }
 
+    // Sending a bolus, and letting a saved one go, each change what Actions shows, so
+    // each counts as a change: Actions' picture is drawn again, never left as it was.
+    (:test)
+    function sendsRedrawActions(logger as Logger) as Boolean {
+        quiet();
+        var before = phone().version;
+        var a = new Ask(:sending);
+        a.hundredths = 450;
+        a.grams = 30;
+        a.start();
+        var ok = check(logger, "a send is a change", phone().version > before, true);
+        Application.Storage.setValue("sent", ["old", 450, 30, Time.now().value() - 71]);
+        Application.Storage.deleteValue("state");   // so the bolus is let go at the snapshot below
+        var p = new Phone(new MadeUp());
+        before = p.version;
+        p.snapshot();
+        ok &= check(logger, "a saved bolus let go is a change", p.version > before, true);
+        return ok;
+    }
+
     // A held key or Next draws over the keypad's still picture fast enough not to lag a
     // tap, and the keypad lets its pictures go when it closes.
     (:test)

@@ -26,7 +26,7 @@ module Draw {
 
     var _fonts as Dictionary<Number, Graphics.VectorFont> = {};
     var _textures as Dictionary<String, Graphics.BitmapTexture> = {};
-    var _bitmaps as Dictionary<ResourceId, WatchUi.BitmapResource> = {};
+    var _bitmaps as Dictionary<ResourceId, WatchUi.BitmapResource> = {};   // loaded and held
 
     // Roboto for words, Yantramanav for numbers, both regular weight, at a size in pixels.
     // The watch sizes a font by its line height, not its em, so a size in px is scaled up
@@ -120,16 +120,24 @@ module Draw {
     // baked by tools/lit.py: drawn here, they would fill through gradient textures, which
     // cost seconds on the watch. A picture is loaded once and held until its screen lets
     // it go (release), so the watch never loads it in the middle of a draw it could
-    // have loaded ahead (load).
+    // have loaded ahead (load). With the watch's picture memory full it is left out.
     function bitmap(dc as Graphics.Dc, x as Numeric, y as Numeric, id as ResourceId) as Void {
-        dc.drawBitmap(x, y, picture(id));
+        var b = picture(id);
+        if (b != null) { dc.drawBitmap(x, y, b); }
     }
 
-    function picture(id as ResourceId) as WatchUi.BitmapResource {
+    // The picture itself, loaded: loadResource gives only a reference to it, which loads
+    // nothing until get(), and holding what get() returns keeps it loaded. Null with no
+    // room for it.
+    function picture(id as ResourceId) as WatchUi.BitmapResource or Null {
         var b = _bitmaps[id];
         if (b == null) {
-            b = WatchUi.loadResource(id) as WatchUi.BitmapResource;
-            _bitmaps[id] = b;
+            try {
+                b = (WatchUi.loadResource(id) as Graphics.BitmapReference).get() as WatchUi.BitmapResource or Null;
+            } catch (e) {
+                b = null;
+            }
+            if (b != null) { _bitmaps[id] = b; }
         }
         return b;
     }
@@ -157,12 +165,16 @@ module Draw {
                 Rez.Drawables.BarTeal, Rez.Drawables.BarTealHeld, Rez.Drawables.BarBlue, Rez.Drawables.BarBlueHeld];
     }
 
-    // The keypad's fonts, loaded ahead with its pictures.
+    // The keypad's fonts, loaded ahead with its pictures. A font that cannot load now
+    // loads when it is drawn.
     function padFonts() as Void {
-        nums(54);
-        nums(46);
-        words(34);
-        words(31);
+        try {
+            nums(54);
+            nums(46);
+            words(34);
+            words(31);
+        } catch (e) {
+        }
     }
 
     function unitsPictures() as Array<ResourceId> {

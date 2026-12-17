@@ -29,8 +29,6 @@ class GlucoseView extends WatchUi.View {
     var until as Number = 0;          // when what it shows next changes, in Unix seconds
     var charted as Boolean = false;   // the chart has been drawn once
 
-    private var _tick as Tick = new Tick();
-
     function initialize() { View.initialize(); }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -52,18 +50,12 @@ class GlucoseView extends WatchUi.View {
             chart().draw(dc, s, level);
         } else {
             charted = true;
-            next = 0;   // drawn again at once, with the chart (PagesView.ahead)
+            next = 0;   // drawn again at once, with the chart (PagesView.wake)
         }
         var iob = st.iobText();
         if (iob != null) { Draw.iconLine(dc, 362, :drop, iob, Draw.INK, Draw.MEAL); }
         until = s.now + next;
-        arm(until);
     }
-
-    // Redraws when what it shows next changes.
-    function arm(at as Number) as Void { _tick.at(at - Time.now().value()); }
-
-    function onHide() as Void { _tick.stop(); }
 }
 
 // Actions: the reading again, insulin on board, the last bolus, Bolus and Log carbs.
@@ -74,15 +66,9 @@ class ActionsView extends WatchUi.View {
     var held as Symbol or Null = null;   // :bolus or :log, shown held after a tap
     var until as Number = 0;             // when what it shows next changes, in Unix seconds
 
-    private var _tick as Tick = new Tick();
-
     function initialize() { View.initialize(); }
 
     function onShow() as Void { opened = null; }
-
-    function onHide() as Void { _tick.stop(); }
-
-    function arm(at as Number) as Void { _tick.at(at - Time.now().value()); }
 
     function onUpdate(dc as Graphics.Dc) as Void {
         var s = phone().snapshot();
@@ -128,7 +114,6 @@ class ActionsView extends WatchUi.View {
         Draw.carbs(dc, 141, 364 + d, false, h);
         Draw.textAt(dc, 168, 366 + d, "Log carbs", Draw.words(32), Draw.held(Draw.INK, h));
         until = s.now + st.nextChange();
-        arm(until);
     }
 
     // An icon and its word, centred together on the Bolus button, d px lower when held.
@@ -140,22 +125,6 @@ class ActionsView extends WatchUi.View {
         else if (icon == :cross) { Draw.cross(dc, x + 14, 255 + d, 34, 2.4, c); }
         else { Draw.unlink(dc, x + 14, 255 + d, 34, 2.4, c); }
         Draw.textAt(dc, x + 42, 257 + d, words, f, c);
-    }
-}
-
-// Redraws a screen when its reading's age next changes.
-class Tick {
-    private var _timer as Timer.Timer or Null = null;
-
-    function at(seconds as Number) as Void {
-        stop();
-        if (seconds < 1) { seconds = 1; }
-        _timer = new Timer.Timer();
-        (_timer as Timer.Timer).start(new Lang.Method(WatchUi, :requestUpdate), seconds * 1000, false);
-    }
-
-    function stop() as Void {
-        if (_timer != null) { (_timer as Timer.Timer).stop(); _timer = null; }
     }
 }
 
@@ -171,7 +140,8 @@ function pages() as [WatchUi.Views, WatchUi.InputDelegates] {
 // Each page is kept as a held picture, drawn again only when what it shows changes, and
 // put on screen whole. Just after the page on screen settles, the other page is drawn
 // ahead and the next screen's pictures are loaded, so a swipe or a tap starts with
-// nothing to draw (docs/performance.md, rules 6 and 21).
+// nothing to draw (docs/performance.md, rules 6 and 21). One timer does that work and
+// redraws the page when its reading's age next changes: the watch allows few timers.
 class PagesView extends WatchUi.View {
     // How long a slide takes, in seconds, close to the watch's own.
     const SLIDE_S = 0.3;
@@ -183,12 +153,14 @@ class PagesView extends WatchUi.View {
     var actions as ActionsView = new ActionsView();
 
     private var _slide as Slide or Null = null;
-    // Each page's picture, what it was drawn from (shows()) and until when it holds.
-    // The pictures are held, so the watch cannot drop them.
+    // Each page's picture, what it was drawn from (the phone's change count and shows())
+    // and until when it holds. The pictures are held, so the watch cannot drop them.
     private var _pictures as Array<Graphics.BufferedBitmap or Null> = [null, null];
-    private var _shown as Array<String or Null> = [null, null];
+    private var _version as Array<Number> = [-1, -1];
+    private var _shown as Array<Number> = [-1, -1];
     private var _until as Array<Number> = [0, 0];
-    private var _ahead as Timer.Timer or Null = null;
+    private var _timer as Timer.Timer or Null = null;
+    private var _wake as Method() as Void or Null = null;   // ahead(), made once
     private var _loaded as Number = -1;   // the page whose next screen's pictures are loaded
 
     function initialize() { View.initialize(); }
@@ -200,9 +172,7 @@ class PagesView extends WatchUi.View {
     }
 
     function onHide() as Void {
-        glucose.onHide();
-        actions.onHide();
-        if (_ahead != null) { (_ahead as Timer.Timer).stop(); }
+        if (_timer != null) { (_timer as Timer.Timer).stop(); }
     }
 
     function current() as GlucoseView or ActionsView { return page == 0 ? glucose : actions; }
@@ -218,27 +188,38 @@ class PagesView extends WatchUi.View {
         }
         if (fresh(page) || draw(page)) {
             dc.drawBitmap(0, 0, _pictures[page] as Graphics.BufferedBitmap);
-            current().arm(_until[page]);
         } else {
             // With no room for the picture, the page draws straight onto the screen.
             current().onUpdate(dc);
         }
         Draw.pages(dc, page);
-        if (_ahead == null) { _ahead = new Timer.Timer(); }
-        (_ahead as Timer.Timer).start(method(:ahead), AHEAD_MS, false);
+        after(AHEAD_MS);
+    }
+
+    // Runs ahead() once, ms from now, in place of any run still to come.
+    private function after(ms as Number) as Void {
+        if (_timer == null) {
+            _timer = new Timer.Timer();
+            _wake = method(:ahead);
+        }
+        var t = _timer as Timer.Timer;
+        t.stop();
+        t.start(_wake as Method() as Void, ms < AHEAD_MS ? AHEAD_MS : ms, false);
     }
 
     // The work ahead, one piece a tick: the chart Glucose left for later, then the other
-    // page's picture, then the pictures of the screen a tap here would open.
+    // page's picture, then the pictures of the screen a tap here would open. Then it
+    // waits until the page's reading's age next changes, and redraws it.
     function ahead() as Void {
         if (_slide != null) { return; }
-        if (current().until <= Time.now().value()) {
+        var now = Time.now().value();
+        var until = current().until;
+        if (until <= now) {
             WatchUi.requestUpdate();
             return;
         }
-        var other = 1 - page;
-        if (!fresh(other)) {
-            if (draw(other)) { (_ahead as Timer.Timer).start(method(:ahead), AHEAD_MS, false); }
+        if (!fresh(1 - page) && draw(1 - page)) {
+            after(AHEAD_MS);
             return;
         }
         if (_loaded != page) {
@@ -250,18 +231,20 @@ class PagesView extends WatchUi.View {
                 Draw.padFonts();
             }
         }
+        after((until - now) * 1000);
     }
 
-    // What a page's picture shows apart from the time: the phone's state, and on Glucose
+    // What a page's picture shows apart from the time and the phone's state: on Glucose
     // the chart's hours, on Actions the button shown held.
-    private function shows(k as Number) as String {
-        var v = phone().version;
-        return k == 0 ? v + "/" + chart().hours : v + "/" + actions.held;
+    private function shows(k as Number) as Number {
+        if (k == 0) { return chart().hours; }
+        var h = actions.held;
+        return h == :bolus ? 1 : h == :log ? 2 : 0;
     }
 
     private function fresh(k as Number) as Boolean {
-        var shown = _shown[k];
-        return _pictures[k] != null && shown != null && shown.equals(shows(k)) && Time.now().value() < _until[k];
+        return _pictures[k] != null && _version[k] == phone().version && _shown[k] == shows(k)
+            && Time.now().value() < _until[k];
     }
 
     // Draws page k into its picture. False with no room for the picture.
@@ -278,10 +261,9 @@ class PagesView extends WatchUi.View {
         }
         var v = k == 0 ? glucose : actions;
         v.onUpdate(p.getDc());
+        _version[k] = phone().version;
         _shown[k] = shows(k);
         _until[k] = v.until;
-        // Only the page on screen keeps a timer to redraw itself.
-        if (k != page) { v.onHide(); }
         return true;
     }
 
@@ -301,8 +283,6 @@ class PagesView extends WatchUi.View {
         } else {
             WatchUi.requestUpdate();
         }
-        // The page left behind stops its redraws.
-        (from == 0 ? glucose : actions).onHide();
     }
 
     function slid() as Void {
