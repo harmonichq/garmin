@@ -27,7 +27,7 @@ class Chart {
     // and at now once it is old, so the dotted trail can run from one to the other.
     function span(s as Snapshot) as [Number, Number] {
         var n = s.readings.size();
-        var level = new Status(s).level();
+        var level = levelOf(s);
         var end = (n == 0 || level == Status.OLD || level == Status.NONE) ? s.now : s.readings[n - 1][0];
         return [end - hours * 3600, end];
     }
@@ -45,6 +45,14 @@ class Chart {
             if (r[1] + 5 > hi) { hi = r[1] + 5; }
         }
         return [lo, hi];
+    }
+
+    // The reading's level: worked out once per draw, while one runs.
+    private var _drawing as Status.Level or Null = null;
+
+    private function levelOf(s as Snapshot) as Status.Level {
+        var l = _drawing;
+        return l != null ? l : new Status(s).level();
     }
 
     function x(t as Number, sp as [Number, Number]) as Float {
@@ -75,8 +83,8 @@ class Chart {
     // The picture is held, which locks it in the watch's graphics memory: one that is
     // not held can be dropped when that memory fills, and comes back blank. With no room
     // for it, the chart is drawn straight onto the screen instead.
-    function draw(dc as Graphics.Dc, s as Snapshot) as Void {
-        var level = new Status(s).level();
+    function draw(dc as Graphics.Dc, s as Snapshot, level as Status.Level) as Void {
+        _drawing = level;
         var minute = level == Status.OLD || level == Status.NONE ? s.now / 60 : 0;
         var bmp = _picture;
         if (bmp == null || s.readings != _readings || s.boluses != _boluses || hours != _hours || level != _level || minute != _minute) {
@@ -88,6 +96,7 @@ class Chart {
                 }
                 if (bmp == null) {
                     paint(dc, s);
+                    _drawing = null;
                     return;
                 }
                 _picture = bmp;
@@ -106,6 +115,7 @@ class Chart {
             _minute = minute;
         }
         dc.drawBitmap(0, PICTURE_Y, bmp);
+        _drawing = null;
     }
 
     // The picture covers the chart from its glow's top to the hours under it.
@@ -122,8 +132,7 @@ class Chart {
     private function paint(dc as Graphics.Dc, s as Snapshot) as Void {
         var sp = span(s);
         var sc = scale(s);
-        var status = new Status(s);
-        var level = status.level();
+        var level = levelOf(s);
         var runs = lines(s, sp, sc);
         var n = s.readings.size();
         var shown = n > 0 && s.readings[n - 1][0] >= sp[0];
@@ -137,9 +146,8 @@ class Chart {
             dc.fillCircle(x(last[0], sp), y(last[1], sc), 17);
         }
         shade(dc, runs);
-        var dotted = targetLine();
-        dc.drawBitmap(0, y(180, sc) - 2, dotted);
-        dc.drawBitmap(0, y(70, sc) - 2, dotted);
+        targetLine(dc, y(180, sc));
+        targetLine(dc, y(70, sc));
         trace(dc, runs, sc, [[6, 1.0]]);
 
         if (shown) {
@@ -262,17 +270,11 @@ class Chart {
         if (top >= foot) { return; }
         var h = foot - top;
         if (_shadeTop != top) {
-            // Two spare rows of the last colour, so a piece's bottom edge never wraps to the top.
-            var shade = Graphics.createBufferedBitmap({:width => 2, :height => h + 2}).get() as Graphics.BufferedBitmap;
-            var bdc = shade.getDc();
-            for (var i = 0; i < h + 2; i++) {
-                var f = i < h ? i / (h - 1.0) : 1.0;
-                bdc.setColor(Draw.dim(Draw.mix(0x7F9BBF, 0x2D3944, f), 0.62 * (1 - f)), Graphics.COLOR_TRANSPARENT);
-                bdc.drawLine(0, i, 2, i);
-            }
-            _shade = shade;
+            _shade = shading(h);
             _shadeTop = top;
         }
+        // With no room for the shading's picture, it is one colour, its strongest.
+        var flat = Draw.argb(255, Draw.dim(0x7F9BBF, 0.62));
         // One four-sided piece per step: the watch fills only convex shapes.
         dc.setAntiAlias(false);
         var quad = [[0, 0], [0, 0], [0, foot], [0, foot]] as Array<Graphics.Point2D>;
@@ -283,7 +285,8 @@ class Chart {
                 var b = run[k + 1];
                 // The texture starts at this piece's top; shift it to the chart's.
                 var high = (a[1] < b[1] ? a[1] : b[1]).toNumber();
-                dc.setFill(new Graphics.BitmapTexture({:bitmap => _shade as Graphics.BufferedBitmap, :offsetX => 0, :offsetY => high - top}));
+                var t = _shade;
+                dc.setFill(t != null ? new Graphics.BitmapTexture({:bitmap => t, :offsetX => 0, :offsetY => high - top}) : flat);
                 quad[0] = [a[0], a[1]];
                 quad[1] = [b[0] + 1, b[1]];
                 quad[2] = [b[0] + 1, foot];
@@ -297,19 +300,53 @@ class Chart {
     private var _shade as Graphics.BufferedBitmap or Null = null;   // held, as the chart's picture
     private var _shadeTop as Number = -1;
 
-    // A dotted target line, drawn once: green dots on nothing.
-    private function targetLine() as Graphics.BufferedBitmap {
-        if (_dotted == null) {
-            var ref = Graphics.createBufferedBitmap({:width => 454, :height => 5, :alphaBlending => Graphics.ALPHA_BLENDING_FULL});
-            var b = ref.get() as Graphics.BufferedBitmap;
-            var bdc = b.getDc();
-            bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
-            bdc.clear();
-            bdc.setColor(Draw.dim(Draw.GREEN, 0.8), Graphics.COLOR_TRANSPARENT);
-            for (var tx = 1; tx < 454; tx += 9) { bdc.fillRectangle(tx, 1, 3, 3); }
-            _dotted = b;
+    // The shading's colours, h rows deep, as a picture; null with no room for one.
+    private function shading(h as Number) as Graphics.BufferedBitmap or Null {
+        var shade = null;
+        try {
+            // Two spare rows of the last colour, so a piece's bottom edge never wraps to the top.
+            shade = Graphics.createBufferedBitmap({:width => 2, :height => h + 2}).get() as Graphics.BufferedBitmap or Null;
+        } catch (e) {
+            return null;
         }
-        return _dotted as Graphics.BufferedBitmap;
+        if (shade == null) { return null; }
+        var bdc = shade.getDc();
+        for (var i = 0; i < h + 2; i++) {
+            var f = i < h ? i / (h - 1.0) : 1.0;
+            bdc.setColor(Draw.dim(Draw.mix(0x7F9BBF, 0x2D3944, f), 0.62 * (1 - f)), Graphics.COLOR_TRANSPARENT);
+            bdc.drawLine(0, i, 2, i);
+        }
+        return shade;
+    }
+
+    // A dotted target line centred on y: green dots, drawn once into a picture. With no
+    // room for the picture, the dots are drawn one by one.
+    private function targetLine(dc as Graphics.Dc, y as Float) as Void {
+        var b = _dotted;
+        if (b == null) {
+            try {
+                b = Graphics.createBufferedBitmap({:width => 454, :height => 5, :alphaBlending => Graphics.ALPHA_BLENDING_FULL}).get() as Graphics.BufferedBitmap or Null;
+            } catch (e) {
+                b = null;
+            }
+            if (b != null) {
+                var bdc = b.getDc();
+                bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
+                bdc.clear();
+                greenDots(bdc, 0);
+                _dotted = b;
+            }
+        }
+        if (b != null) {
+            dc.drawBitmap(0, y - 2, b);
+        } else {
+            greenDots(dc, y - 2);
+        }
+    }
+
+    private function greenDots(dc as Graphics.Dc, y as Numeric) as Void {
+        dc.setColor(Draw.dim(Draw.GREEN, 0.8), Graphics.COLOR_TRANSPARENT);
+        for (var tx = 1; tx < 454; tx += 9) { dc.fillRectangle(tx, y + 1, 3, 3); }
     }
 
     private var _dotted as Graphics.BufferedBitmap or Null = null;

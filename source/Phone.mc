@@ -67,6 +67,8 @@ const PROTOCOL = 2;
 // under "sent", in hundredths; a version 1 watch stored it under "bolus", in tenths.
 class Phone {
     var onChange as Method() as Void or Null = null;
+    // Counts the changes: a picture of a screen drawn at one count is out of date at the next.
+    var version as Number = 0;
 
     private var _link as Link;
     private var _state as Snapshot;
@@ -341,6 +343,7 @@ class Phone {
     }
 
     private function changed() as Void {
+        version += 1;
         if (onChange != null) { (onChange as Method() as Void).invoke(); }
     }
 }
