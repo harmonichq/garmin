@@ -36,7 +36,10 @@ The SDK ships the same pages offline under `doc/` in the SDK folder.
    - **theory:** Smooth gradients such as the glow can band or speckle under that palette. A 256-colour picture takes less pool memory and blits faster. Check the look before turning `automaticPalette` off.
 6. **fact:** Loading a resource is expensive, so do not load resources while handling a screen update. Source: [Core Topics: Resources](https://developer.garmin.com/connect-iq/core-topics/resources/).
    - Rule: load the pictures and fonts a screen will need before it is first drawn. A timer tick right after the previous screen settles works, and so does `onShow`. Include the held look's pictures.
-7. **fact:** In 9.3.1, `Graphics.getCachedBitmap` does not exist. Use `Graphics.createBufferedBitmap` to get a reference, or `WatchUi.loadResource` for a resource. Source: [Toybox.Graphics](https://developer.garmin.com/connect-iq/api-docs/Toybox/Graphics.html) (no such method in the API list).
+7. **fact:** In 9.3.1, `Graphics.getCachedBitmap` does not exist. Source: [Toybox.Graphics](https://developer.garmin.com/connect-iq/api-docs/Toybox/Graphics.html) (no such method in the API list).
+   - **fact:** From CIQ 4.0.0, `WatchUi.loadResource` returns a `BitmapReference`, not the bitmap. Source: [WatchUi.loadResource](https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi.html#loadResource-instance_function).
+   - **fact:** A reference allocates nothing until `get()` is called. A held reference does not lock its picture, and `get()` throws `OutOfGraphicsMemoryException` when the pool has no room. Source: [ResourceReference](https://developer.garmin.com/connect-iq/api-docs/Toybox/Graphics/ResourceReference.html).
+   - Rule: to load a picture ahead, call `get()` inside `try` and keep the object it returns. Keeping only the reference loads nothing.
 8. **theory:** A loaded bitmap stays decoded in the pool until it is purged, so drawing it again costs a blit, not a decode. Garmin's docs talk of loading and reloading, never of decoding per draw.
 9. **fact:** `drawBitmap2` can draw part of a picture (`:bitmapX`, `:bitmapY`, `:bitmapWidth`, `:bitmapHeight`) or tint it (`:tintColor`), and the Venu 4 supports it. Source: [Dc.drawBitmap2](https://developer.garmin.com/connect-iq/api-docs/Toybox/Graphics/Dc.html#drawBitmap2-instance_function).
    - **theory:** Drawing a sub-rectangle of the glow can restore the background under one key or button without redrawing the whole screen.
@@ -76,4 +79,5 @@ The SDK ships the same pages offline under `doc/` in the SDK folder.
 
 22. **fact:** Building with `-k` turns on profiling on the watch. A `<appname>.PRF` then lands in `GARMIN/APPS/LOGS`, and the simulator's profiler opens it. Source: [Core Topics: Profiling](https://developer.garmin.com/connect-iq/core-topics/profiling/).
     - Rule: confirm every speed theory here with a profile from the watch. The simulator's times do not carry over to it.
+    - Rule: agents never start the simulator, `monkeydo` or `connectiq`, because they put error dialogs on Connor's screen. An agent builds with `-k` and hands the build over. Connor installs it on the watch and opens the `.PRF` in the profiler himself.
 23. **fact (this repo):** Simulator, fresh start: Glucose 537 ms. Actions first swipe 1,314 ms, second 189 ms. Keypad first open 639 ms, second 160 ms. Source: hand-over notes for PR 16, harness `bin/perf/Start.mc`.
