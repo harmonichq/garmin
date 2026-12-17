@@ -19,11 +19,13 @@ class Listener extends System.ServiceDelegate {
     }
 }
 
-// Saves a message from the phone if it is a state. With the watch's storage full it is
-// not saved, and the app opens on the last one that was.
+// Saves a message from the phone if it is a state, and publishes its reading for watch
+// faces (Face). With the watch's storage full it is not saved, and the app opens on the
+// last one that was.
 (:background)
 function keepState(m as Object or Null) as Void {
     if (!(m instanceof Dictionary) || !"state".equals(m["type"])) { return; }
+    Face.publish(m);
     try {
         Application.Storage.setValue("state", m as Application.PropertyValueType);
         System.println("Harmonic: state saved while closed");

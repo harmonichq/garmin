@@ -2,4 +2,5 @@
     <bitmap id="LauncherIcon" filename="icon.png" packingFormat="png"/>
     <bitmap id="Carbs36" filename="carbs36.png" packingFormat="default"/>
     <bitmap id="Carbs44" filename="carbs44.png" packingFormat="default"/>
+    <bitmap id="Complication" filename="complication.svg"/>
 </drawables>

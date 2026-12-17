@@ -1319,6 +1319,73 @@ module Tests {
         return ok;
     }
 
+    // The watch face's reading
+
+    // A published reading as text, [value, unit, ranges], to compare: Monkey C compares
+    // dictionaries and arrays by identity. Null for none.
+    function shown(d as Object or Null) as String or Null {
+        if (d == null) { return null; }
+        var x = d as Dictionary;
+        return [x[:value], x[:unit], x[:ranges]].toString();
+    }
+
+    // Each state is published for faces in CGM+ GB's shape: the last reading, its trend,
+    // the limits, and when it turns old and then no reading. The open app and the closed
+    // app's listener both publish it; only a face can read it back.
+    (:test)
+    function faceGetsTheReading(logger as Logger) as Boolean {
+        var q = quiet();
+        var now = Time.now().value();
+        q.deliver(state(now, null));
+        var at = now - 180;
+        var ok = check(logger, "data", shown(Face.data(state(now, null))),
+                       [142, "mg/dL", [0, 4, 70, 180, 54, 250, at, at + 601, at + 1801]].toString());
+        var s = state(now, null);
+        s.put("readings", [[now - 60, 64]]);
+        s.put("trend", "singleDown");
+        var msg = new Communications.PhoneAppMessage();
+        msg.data = s;
+        new Listener().onPhoneAppMessage(msg);
+        ok &= check(logger, "closed: low, down",
+                    shown(Face.data(s)), [64, "mg/dL", [0, 6, 70, 180, 54, 250, now - 60, now + 541, now + 1741]].toString());
+        return ok;
+    }
+
+    // Every Dexcom trend has CGM+ GB's number; none, or a name the watch does not know, is 0.
+    (:test)
+    function faceTrends(logger as Logger) as Boolean {
+        var ok = true;
+        var names = ["doubleUp", "singleUp", "fortyFiveUp", "flat", "fortyFiveDown", "singleDown", "doubleDown",
+                     "none", "notComputable", "sideways"];
+        var codes = [1, 2, 3, 4, 5, 6, 7, 0, 0, 0];
+        for (var i = 0; i < names.size(); i++) {
+            var s = state(NOW, null);
+            s.put("trend", names[i]);
+            var d = Face.data(s) as Dictionary;
+            ok &= check(logger, names[i] as String, (d[:ranges] as Array)[1], codes[i]);
+        }
+        return ok;
+    }
+
+    // No readings: no value, so a face shows none. Not a state, or a broken one: nothing.
+    (:test)
+    function faceWithoutAReading(logger as Logger) as Boolean {
+        var s = state(NOW, null);
+        s.put("readings", []);
+        var ok = check(logger, "no readings", shown(Face.data(s)), [null, "mg/dL", null].toString());
+        ok &= check(logger, "a result", Face.data(result("r1", "sent")), null);
+        var v1 = state(NOW, null);
+        v1.put("v", 1);
+        ok &= check(logger, "version 1", Face.data(v1), null);
+        var broken = state(NOW, null);
+        broken.put("readings", [[NOW, "high"]]);
+        ok &= check(logger, "broken reading", Face.data(broken), null);
+        broken.put("readings", "none");
+        ok &= check(logger, "broken readings", Face.data(broken), null);
+        ok &= check(logger, "not a dictionary", Face.data("state"), null);
+        return ok;
+    }
+
     // States arriving out of order or twice: an older one is ignored.
     (:test)
     function olderStateIgnored(logger as Logger) as Boolean {
