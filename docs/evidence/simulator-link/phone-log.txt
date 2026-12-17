@@ -1,0 +1,52 @@
+--------- beginning of main
+12-17 10:25:38.430  6185  6185 I WatchSimulator: started: tethered Connect IQ on port 7381, simulated pump, made-up readings
+12-17 10:25:38.489  6185  6218 D ConnectIQ-AdbConnection: Waiting for simulator connection.
+12-17 10:25:38.489  6185  6185 I ConnectIqWatch: ConnectIqWatch: Garmin Connect ready
+12-17 10:25:45.179  6185  6218 D ConnectIQ-AdbConnection: Simulator connected
+12-17 10:25:51.034  6185  6218 D ConnectIQ-AdbConnection: Received 116 from simulator
+12-17 10:25:51.061  6185  6207 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:25:54.776  6185  6211 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:25:58.066  6185  6207 D ConnectIQ-AdbConnection: Wrote 4514 bytes to output stream
+12-17 10:26:01.780  6185  6211 D ConnectIQ-AdbConnection: Wrote 4514 bytes to output stream
+12-17 10:26:02.788  6185  6211 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:26:09.791  6185  6211 D ConnectIQ-AdbConnection: Wrote 4514 bytes to output stream
+12-17 10:26:10.601  6185  6218 D ConnectIQ-AdbConnection: Received 132 from simulator
+12-17 10:26:10.799  6185  6211 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:26:11.078  6185  6207 D ConnectIQ-AdbConnection: Wrote 131 bytes to output stream
+12-17 10:26:17.800  6185  6211 D ConnectIQ-AdbConnection: Wrote 4514 bytes to output stream
+12-17 10:26:18.802  6185  6211 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:26:25.803  6185  6211 D ConnectIQ-AdbConnection: Wrote 4514 bytes to output stream
+12-17 10:26:26.807  6185  6211 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:26:33.808  6185  6211 D ConnectIQ-AdbConnection: Wrote 4514 bytes to output stream
+12-17 10:26:34.813  6185  6211 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:26:39.432  6185  6218 D ConnectIQ-AdbConnection: Received 150 from simulator
+12-17 10:26:40.093  6185  6210 I BolusRequests: BolusRequests: on the pump: current CurrentBolusStatusResponse[bolusId=0,bolusSourceId=0,bolusTypeBitmask=0,requestedVolume=0,statusId=0,timestamp=0,cargo={0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}], last LastBolusStatusV2Response[bolusId=0,bolusSourceId=0,bolusStatusId=0,bolusTypeBitmask=0,deliveredVolume=0,extendedBolusDuration=0,requestedVolume=0,status=0,timestamp=0,cargo={0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}]
+12-17 10:26:40.997  6185  6319 I WatchSimulator: carbs 30 g for #200
+12-17 10:26:41.306  6185  6319 I WatchSimulator: bolus #200 started: 1300 thousandths
+12-17 10:26:41.308  6185  6210 I WatchLink: WatchLink: 6b241b4f-3-4b64e1 sent
+12-17 10:26:41.313  6185  6210 D ConnectIQ-AdbConnection: Wrote 141 bytes to output stream
+12-17 10:26:41.327  6185  6210 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:26:41.814  6185  6211 D ConnectIQ-AdbConnection: Wrote 4514 bytes to output stream
+12-17 10:26:42.819  6185  6211 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:26:48.335  6185  6210 D ConnectIQ-AdbConnection: Wrote 4647 bytes to output stream
+12-17 10:26:48.460  6185  6210 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:26:49.820  6185  6211 D ConnectIQ-AdbConnection: Wrote 4647 bytes to output stream
+12-17 10:26:50.392  6185  6211 I BolusRequests: BolusRequests: on the pump: current CurrentBolusStatusResponse[bolusId=200,bolusSourceId=0,bolusTypeBitmask=0,requestedVolume=1300,statusId=1,timestamp=0,cargo={1,-56,0,0,0,0,0,0,0,20,5,0,0,0,0}], last LastBolusStatusV2Response[bolusId=0,bolusSourceId=0,bolusStatusId=0,bolusTypeBitmask=0,deliveredVolume=0,extendedBolusDuration=0,requestedVolume=0,status=0,timestamp=0,cargo={0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}]
+12-17 10:26:50.823  6185  6211 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:26:55.137  6185  6218 D ConnectIQ-AdbConnection: Received 155 from simulator
+12-17 10:26:55.446  6185  6319 I WatchSimulator: bolus #200 canceled at 707 of 1300 thousandths
+12-17 10:26:55.462  6185  6210 D ConnectIQ-AdbConnection: Wrote 4647 bytes to output stream
+12-17 10:26:56.050  6185  6210 I BolusRequests: BolusRequests: on the pump: current CurrentBolusStatusResponse[bolusId=0,bolusSourceId=0,bolusTypeBitmask=0,requestedVolume=0,statusId=0,timestamp=0,cargo={0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}], last LastBolusStatusV2Response[bolusId=200,bolusSourceId=0,bolusStatusId=3,bolusTypeBitmask=0,deliveredVolume=707,extendedBolusDuration=0,requestedVolume=1300,status=0,timestamp=0,cargo={0,-56,0,0,0,0,0,0,0,-61,2,0,0,3,0,0,0,0,0,0,20,5,0,0}]
+12-17 10:26:56.050  6185  6210 I BolusRequests: BolusRequests: cancel 6b241b5f-4-701560 of 6b241b4f-3-4b64e1: CANCELED, delivered 707, pump said CancelBolusResponse[bolusId=200,reasonId=0,statusId=0,cargo={0,-56,0,0,0}]
+12-17 10:26:56.052  6185  6210 I WatchLink: WatchLink: 6b241b5f-4-701560 canceled
+12-17 10:26:56.053  6185  6210 D ConnectIQ-AdbConnection: Wrote 167 bytes to output stream
+12-17 10:26:56.057  6185  6210 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:26:57.823  6185  6211 D ConnectIQ-AdbConnection: Wrote 4647 bytes to output stream
+12-17 10:26:58.827  6185  6211 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:27:00.996  6185  6378 I BolusRequests: BolusRequests: on the pump: current CurrentBolusStatusResponse[bolusId=0,bolusSourceId=0,bolusTypeBitmask=0,requestedVolume=0,statusId=0,timestamp=0,cargo={0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}], last LastBolusStatusV2Response[bolusId=200,bolusSourceId=0,bolusStatusId=3,bolusTypeBitmask=0,deliveredVolume=707,extendedBolusDuration=0,requestedVolume=1300,status=0,timestamp=0,cargo={0,-56,0,0,0,0,0,0,0,-61,2,0,0,3,0,0,0,0,0,0,20,5,0,0}]
+12-17 10:27:03.059  6185  6210 D ConnectIQ-AdbConnection: Wrote 4529 bytes to output stream
+12-17 10:27:05.466  6185  6210 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:27:05.827  6185  6211 D ConnectIQ-AdbConnection: Wrote 4529 bytes to output stream
+12-17 10:27:06.830  6185  6211 D ConnectIQ-AdbConnection: Simulating BLE, sleeping 7000 milliseconds
+12-17 10:27:12.467  6185  6210 D ConnectIQ-AdbConnection: Wrote 4529 bytes to output stream
+12-17 10:27:13.831  6185  6211 D ConnectIQ-AdbConnection: Wrote 4529 bytes to output stream

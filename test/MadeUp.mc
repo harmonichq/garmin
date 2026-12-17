@@ -46,6 +46,8 @@ class MadeUp {
         _heard = heard;
     }
 
+    function close() as Void {}
+
     // A message to the watch, as it arrives there.
     function deliver(message as Object or Null) as Void {
         (_heard as Method(message as Object or Null) as Void).invoke(message);

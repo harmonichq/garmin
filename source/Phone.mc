@@ -92,6 +92,11 @@ class Phone {
         link.listen(method(:heard));
     }
 
+    // The app is closing (see Link.close).
+    function close() as Void {
+        _link.close();
+    }
+
     // Asks the phone for its state; the app does this when it starts.
     function refresh() as Void {
         send(newId(), "refresh", {}, null, null);

@@ -1,5 +1,4 @@
 import Toybox.Application;
-import Toybox.Background;
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Time;
@@ -9,9 +8,8 @@ import Toybox.WatchUi;
 // The app runs in two ways: opened, with its screens, and in the background, where the
 // watch wakes it for each message from the phone while it is closed (see Listener). The
 // background has only the code marked for it, so the phone and the chart are made on
-// first use, by the opened app. The listener is registered only while the app is closed:
-// registered, the watch hands it every phone message, open or not, and the open app
-// hears none.
+// first use, by the opened app. The listener runs only while the app is closed (see
+// GarminLink).
 (:background)
 class HarmonicApp extends Application.AppBase {
     var phone as Phone or Null = null;
@@ -23,7 +21,6 @@ class HarmonicApp extends Application.AppBase {
     }
 
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
-        listenOpen();
         var p = $.phone();
         p.onChange = new Lang.Method(WatchUi, :requestUpdate) as Method() as Void;
         p.refresh();
@@ -32,15 +29,10 @@ class HarmonicApp extends Application.AppBase {
         return Start.views();
     }
 
-    // While open the app hears the phone itself (see GarminLink).
-    function listenOpen() as Void {
-        Background.deletePhoneAppMessageEvent();
-    }
-
     // Closed, the listener keeps each state. The background stops here too; only the
     // opened app has a phone.
     function onStop(state as Dictionary or Null) as Void {
-        if (phone != null) { Background.registerForPhoneAppMessageEvent(); }
+        if (phone != null) { (phone as Phone).close(); }
     }
 
     function stillOpen() as Void {
