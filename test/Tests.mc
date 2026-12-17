@@ -646,6 +646,40 @@ module Tests {
         return ok;
     }
 
+    // A cancel whose answer is lost, with the states that would drop the bolus lost too,
+    // asks for itself: a check once its answer is 20 seconds late, then one every 10
+    // seconds, and the first that says how it ended ends it.
+    (:test)
+    function cancelAnswerLate(logger as Logger) as Boolean {
+        var p = quiet();
+        var now = Time.now().value();
+        p.deliver(state(now, {"id" => "b1", "units" => 45, "carbs" => 0, "outcome" => "sent", "running" => true}));
+        var x = new Ask(:canceling);
+        x.bolusId = "b1";
+        x.tenths = 45;
+        x.start();
+        var t0 = System.getTimer();
+        p.deliver(state(now + 1, {"id" => "b1", "units" => 45, "carbs" => 0, "outcome" => "canceling", "running" => true}));
+        x.tick(t0 + 1000);
+        x.tick(t0 + 19000);
+        var ok = check(logger, "no check while the answer may still come", kinds(p), "cancel ");
+        x.tick(t0 + 20000);
+        ok &= check(logger, "its answer 20 s late: a check", kinds(p), "cancel check ");
+        ok &= check(logger, "for that bolus", sent(p, 1)["bolusId"], "b1");
+        p.deliver(result(sent(p, 1)["id"] as String, "canceling"));
+        ok &= check(logger, "the phone still canceling", x.kind, :canceling);
+        x.tick(t0 + 25000);
+        ok &= check(logger, "no second check within 10 s", kinds(p), "cancel check ");
+        x.tick(t0 + 30000);
+        ok &= check(logger, "another after 10 s", kinds(p), "cancel check check ");
+        var r = result(sent(p, 2)["id"] as String, "canceled");
+        r.put("delivered", 1215);
+        p.deliver(r);
+        ok &= check(logger, "canceled", x.kind, :canceled);
+        ok &= check(logger, "with the units delivered", x.delivered, 1215);
+        return ok;
+    }
+
     // Cancel no answer in the state from an earlier cancel does not end a new one before
     // the phone has shown it canceling.
     (:test)
