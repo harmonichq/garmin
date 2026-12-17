@@ -29,7 +29,7 @@ class GlucoseView extends WatchUi.View {
     function initialize() { View.initialize(); }
 
     function onUpdate(dc as Graphics.Dc) as Void {
-        var s = app().phone.snapshot();
+        var s = phone().snapshot();
         var st = new Status(s);
         var level = st.level();
         Draw.top(dc, level);
@@ -42,7 +42,7 @@ class GlucoseView extends WatchUi.View {
         }
         var late = level == Status.OLD || level == Status.NONE;
         Draw.text(dc, Draw.R, 129, st.ageText(), Draw.words(31), late ? Draw.WARN : Draw.META);
-        app().chart.draw(dc, s);
+        chart().draw(dc, s);
         var iob = st.iobText();
         if (iob != null) { Draw.iconLine(dc, 362, :drop, iob, Draw.INK, Draw.MEAL); }
         _tick.at(st.nextChange());
@@ -67,7 +67,7 @@ class ActionsView extends WatchUi.View {
     function onHide() as Void { _tick.stop(); }
 
     function onUpdate(dc as Graphics.Dc) as Void {
-        var s = app().phone.snapshot();
+        var s = phone().snapshot();
         var st = new Status(s);
         var level = st.level();
         Draw.top(dc, level);
@@ -306,7 +306,7 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
         var view = _actions as ActionsView;
         if (view.opened != null) { return null; }
         if (x >= 44 && x <= 410 && y >= 208 && y <= 304) {
-            return new Status(app().phone.snapshot()).bolusState() == :off ? null : :bolus;
+            return new Status(phone().snapshot()).bolusState() == :off ? null : :bolus;
         }
         if (x >= 78 && x <= 376 && y >= 320 && y <= 410) { return :log; }
         return null;
@@ -315,7 +315,7 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
     function tap(x as Number, y as Number) as Boolean {
         if (_page == 0) {
             if ((y >= 150 && y <= 345) || (y >= 380 && y <= 430)) {
-                app().chart.next();
+                chart().next();
                 WatchUi.requestUpdate();
                 return true;
             }
@@ -323,7 +323,7 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
         }
         var view = _actions as ActionsView;
         if (view.opened != null) { return true; }
-        var s = app().phone.snapshot();
+        var s = phone().snapshot();
         if (x >= 44 && x <= 410 && y >= 208 && y <= 304) {
             var state = new Status(s).bolusState();
             if (state == :none) {

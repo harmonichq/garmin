@@ -59,7 +59,7 @@ class MadeUp {
     // Sends the state, then gives what the watch now shows.
     function snapshot() as Snapshot {
         push();
-        return app().phone.snapshot();
+        return phone().snapshot();
     }
 
     function current() as Bolus or Null {

@@ -1,4 +1,5 @@
 import Toybox.Application;
+import Toybox.Communications;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
@@ -333,6 +334,7 @@ module Tests {
     function quiet() as MadeUp {
         Application.Storage.deleteValue("bolus");
         Application.Storage.deleteValue("sent");
+        Application.Storage.deleteValue("state");
         var p = new MadeUp();
         p.answerMs = 0;
         app().phone = new Phone(p);
@@ -968,7 +970,7 @@ module Tests {
     function swipesKeepTheChart(logger as Logger) as Boolean {
         quiet();
         var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
-        app().chart.hours = 24;
+        chart().hours = 24;
         var v = new PagesView();
         var d = new PagesDelegate(v);
         v.onUpdate(bdc);
@@ -984,7 +986,7 @@ module Tests {
         logger.debug("Glucose at 24 hours after 30 swipes: " + t + " ms");
         ok &= check(logger, "chart from its picture, under 150 ms", t < 150, true);
         v.onHide();
-        app().chart.hours = 3;
+        chart().hours = 3;
         return ok;
     }
 
@@ -1045,7 +1047,7 @@ module Tests {
     (:test)
     function refreshAtStart(logger as Logger) as Boolean {
         var p = quiet();
-        app().phone.refresh();
+        phone().refresh();
         var ok = check(logger, "refresh", sent(p, 0)["type"], "refresh");
         ok &= check(logger, "with an id", sent(p, 0)["id"] instanceof String, true);
         return ok;
@@ -1057,10 +1059,10 @@ module Tests {
     function askAgainWhileOpen(logger as Logger) as Boolean {
         var p = quiet();
         var now = Time.now().value();
-        app().phone.refresh();
-        app().phone.stillOpen(now + ASK_AGAIN_S - 1);
+        phone().refresh();
+        phone().stillOpen(now + ASK_AGAIN_S - 1);
         var ok = check(logger, "not before 5 minutes", p.sent.size(), 1);
-        app().phone.stillOpen(now + ASK_AGAIN_S);
+        phone().stillOpen(now + ASK_AGAIN_S);
         ok &= check(logger, "asks again", p.sent.size(), 2);
         ok &= check(logger, "for the state", sent(p, 1)["type"], "refresh");
         return ok;
@@ -1070,7 +1072,7 @@ module Tests {
     (:test)
     function everyStateRedraws(logger as Logger) as Boolean {
         quiet();
-        var phone = app().phone;
+        var phone = $.phone();
         var count = new Counter();
         phone.onChange = count.method(:add);
         var now = Time.now().value();
@@ -1102,7 +1104,7 @@ module Tests {
         var p = quiet();
         var now = Time.now().value();
         p.deliver(state(now, {"id" => "b1", "units" => 450, "carbs" => 30, "outcome" => "sent", "running" => true, "delivered" => 1215}));
-        var s = app().phone.snapshot();
+        var s = phone().snapshot();
         var ok = check(logger, "reading", s.readings[1][1], 142);
         ok &= check(logger, "its time", s.readings[1][0], now - 180);
         ok &= check(logger, "trend", s.trend, "flat");
@@ -1118,7 +1120,7 @@ module Tests {
         ok &= check(logger, "delivered", b.delivered, 1215);
         ok &= check(logger, "Cancel bolus", new Status(s).bolusState(), :running);
         p.deliver(state(now + 5, null));
-        ok &= check(logger, "the phone stops naming it", app().phone.snapshot().bolus, null);
+        ok &= check(logger, "the phone stops naming it", phone().snapshot().bolus, null);
         return ok;
     }
 
@@ -1126,12 +1128,89 @@ module Tests {
     (:test)
     function noStateNoBolus(logger as Logger) as Boolean {
         quiet();
+        Application.Storage.deleteValue("state");
         var p = new MadeUp();
         app().phone = new Phone(p);
         var ok = check(logger, "no state: Bolus is dark", bolusOffered(), false);
-        ok &= check(logger, "and no reading", app().phone.snapshot().readings.size(), 0);
+        ok &= check(logger, "and no reading", phone().snapshot().readings.size(), 0);
         p.deliver(state(Time.now().value(), null));
         ok &= check(logger, "a state: Bolus", bolusOffered(), true);
+        return ok;
+    }
+
+    // The app opens on the last state the phone sent, with its real age, before the
+    // phone answers. Bolus stays dark until it does.
+    (:test)
+    function opensOnLastState(logger as Logger) as Boolean {
+        var p = quiet();
+        var now = Time.now().value();
+        p.deliver(state(now, {"id" => "b1", "units" => 450, "carbs" => 30, "outcome" => "sent", "running" => true}));
+        var q = new MadeUp();
+        app().phone = new Phone(q);
+        var s = phone().snapshot();
+        var st = new Status(s);
+        var ok = check(logger, "the last reading", st.value(), 142);
+        ok &= check(logger, "with its age", st.ageText(), "3 min ago");
+        ok &= check(logger, "and its history", s.readings.size(), 2);
+        ok &= check(logger, "insulin on board", st.iobText(), "2.40 U on board");
+        ok &= check(logger, "the last bolus", s.boluses.size(), 1);
+        ok &= check(logger, "no bolus in progress taken from it", s.bolus, null);
+        ok &= check(logger, "Bolus dark until the phone answers", bolusOffered(), false);
+        q.deliver(state(now + 1, null));
+        ok &= check(logger, "the phone's answer replaces it", bolusOffered(), true);
+        return ok;
+    }
+
+    // A saved state whose reading is old shows that reading with its age, and no
+    // insulin on board; past 30 minutes, No reading, as with any reading.
+    (:test)
+    function oldSavedState(logger as Logger) as Boolean {
+        quiet();
+        var now = Time.now().value();
+        Application.Storage.setValue("state", state(now - 20 * 60, null));
+        var st = new Status(new Phone(new MadeUp()).snapshot());
+        var ok = check(logger, "the old reading's age", st.ageText(), "23 min ago");
+        ok &= check(logger, "shown as old", st.level(), Status.OLD);
+        ok &= check(logger, "no insulin on board", st.iobText(), null);
+        Application.Storage.setValue("state", state(now - 40 * 60, null));
+        ok &= check(logger, "No reading after 30 minutes", new Status(new Phone(new MadeUp()).snapshot()).ageText(), "No reading");
+        return ok;
+    }
+
+    // Nothing saved, a version 1 state or a broken one: No reading, as before.
+    (:test)
+    function noSavedState(logger as Logger) as Boolean {
+        quiet();
+        var now = Time.now().value();
+        Application.Storage.deleteValue("state");
+        var ok = check(logger, "nothing saved", new Status(new Phone(new MadeUp()).snapshot()).ageText(), "No reading");
+        var v1 = state(now, null);
+        v1.put("v", 1);
+        Application.Storage.setValue("state", v1);
+        ok &= check(logger, "version 1", new Phone(new MadeUp()).snapshot().readings.size(), 0);
+        var broken = state(now, null);
+        broken.put("readings", [[now, "high"]]);
+        Application.Storage.setValue("state", broken);
+        ok &= check(logger, "broken", new Phone(new MadeUp()).snapshot().readings.size(), 0);
+        return ok;
+    }
+
+    // While the app is closed, a state from the phone is saved, and the app opens on it.
+    // Other messages are not saved.
+    (:test)
+    function closedAppKeepsState(logger as Logger) as Boolean {
+        quiet();
+        Application.Storage.deleteValue("state");
+        var now = Time.now().value();
+        var msg = new Communications.PhoneAppMessage();
+        msg.data = result("r1", "sent");
+        new Listener().onPhoneAppMessage(msg);
+        var ok = check(logger, "a result is not saved", Application.Storage.getValue("state"), null);
+        msg.data = state(now, null);
+        new Listener().onPhoneAppMessage(msg);
+        var st = new Status(new Phone(new MadeUp()).snapshot());
+        ok &= check(logger, "opens on the state", st.ageText(), "3 min ago");
+        ok &= check(logger, "with its reading", st.value(), 142);
         return ok;
     }
 
@@ -1144,7 +1223,7 @@ module Tests {
         p.deliver(state(now, null));
         var older = state(now - 60, {"id" => "b1", "units" => 450, "carbs" => 30, "outcome" => "sent", "running" => true});
         p.deliver(older);
-        var s = app().phone.snapshot();
+        var s = phone().snapshot();
         var ok = check(logger, "older state ignored", s.bolus, null);
         return ok;
     }
@@ -1179,7 +1258,7 @@ module Tests {
             bad.add(s);
         }
         for (var i = 0; i < bad.size(); i++) { p.deliver(bad[i]); }
-        var s = app().phone.snapshot();
+        var s = phone().snapshot();
         var ok = check(logger, "the good state stays", s.readings[1][1], 142);
         ok &= check(logger, "no bolus from a broken state", s.bolus != null && (s.bolus as Bolus).id.equals("b2"), false);
         ok &= check(logger, "no answer taken", a.kind, :sending);
@@ -1256,7 +1335,7 @@ module Tests {
             ok &= check(logger, "unsent " + kinds[i], a.kind, want[i]);
             asks.add(a);
         }
-        ok &= check(logger, "an unsent bolus still shows Check again", new Status(app().phone.snapshot()).bolusState(), :noAnswer);
+        ok &= check(logger, "an unsent bolus still shows Check again", new Status(phone().snapshot()).bolusState(), :noAnswer);
         var log = asks[4] as Ask;
         log.tick(System.getTimer() + 71000);
         ok &= check(logger, "unsent carbs: Not logged after the 70 s", log.kind, :notLogged);
@@ -1276,9 +1355,9 @@ module Tests {
         app().phone = new Phone(q);
         var now = Time.now().value();
         q.deliver(state(now, null));
-        var ok = check(logger, "restarted: Check again", new Status(app().phone.snapshot()).bolusState(), :noAnswer);
+        var ok = check(logger, "restarted: Check again", new Status(phone().snapshot()).bolusState(), :noAnswer);
         q.deliver(state(now + 1, {"id" => id, "units" => 450, "carbs" => 30, "outcome" => "sent", "running" => true}));
-        ok &= check(logger, "named by the phone: Cancel bolus", new Status(app().phone.snapshot()).bolusState(), :running);
+        ok &= check(logger, "named by the phone: Cancel bolus", new Status(phone().snapshot()).bolusState(), :running);
         return ok;
     }
 
@@ -1384,6 +1463,7 @@ module Tests {
     (:test)
     function screensDrawFast(logger as Logger) as Boolean {
         quiet();
+        Application.Storage.deleteValue("state");
         app().phone = new Phone(new MadeUp());
         var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
         var g = new GlucoseView();
@@ -1419,10 +1499,10 @@ module Tests {
         quiet();
         var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
         var g = new GlucoseView();
-        var ok = check(logger, "a day of readings", app().phone.snapshot().readings.size() >= 288, true);
+        var ok = check(logger, "a day of readings", phone().snapshot().readings.size() >= 288, true);
         var spans = [3, 24];
         for (var i = 0; i < spans.size(); i++) {
-            app().chart.hours = spans[i] as Number;
+            chart().hours = spans[i] as Number;
             g.onUpdate(bdc);
             var t0 = System.getTimer();
             g.onUpdate(bdc);
@@ -1431,7 +1511,7 @@ module Tests {
             ok &= check(logger, spans[i] + " hours under 150 ms", t < 150, true);
         }
         g.onHide();
-        app().chart.hours = 3;
+        chart().hours = 3;
         return ok;
     }
 }

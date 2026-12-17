@@ -1,33 +1,57 @@
 import Toybox.Application;
+import Toybox.Background;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
+// The app runs in two ways: opened, with its screens, and in the background, where the
+// watch wakes it for each message from the phone while it is closed (see Listener). The
+// background has only the code marked for it, so the phone and the chart are made on
+// first use, by the opened app.
+(:background)
 class HarmonicApp extends Application.AppBase {
-    var phone as Phone;
-    var chart as Chart;
+    var phone as Phone or Null = null;
+    var chart as Chart or Null = null;
     private var _asking as Timer.Timer or Null = null;
 
     function initialize() {
         AppBase.initialize();
-        phone = new Phone(Start.link());
-        chart = new Chart();
     }
 
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
-        phone.onChange = new Lang.Method(WatchUi, :requestUpdate) as Method() as Void;
-        phone.refresh();
+        Background.registerForPhoneAppMessageEvent();
+        var p = $.phone();
+        p.onChange = new Lang.Method(WatchUi, :requestUpdate) as Method() as Void;
+        p.refresh();
         _asking = new Timer.Timer();
         (_asking as Timer.Timer).start(method(:stillOpen), 60000, true);
         return Start.views();
     }
 
     function stillOpen() as Void {
-        phone.stillOpen(Time.now().value());
+        $.phone().stillOpen(Time.now().value());
+    }
+
+    function getServiceDelegate() as [System.ServiceDelegate] {
+        return [new Listener()];
     }
 }
 
+(:background)
 function app() as HarmonicApp {
     return Application.getApp() as HarmonicApp;
+}
+
+function phone() as Phone {
+    var a = app();
+    if (a.phone == null) { a.phone = new Phone(Start.link()); }
+    return a.phone as Phone;
+}
+
+function chart() as Chart {
+    var a = app();
+    if (a.chart == null) { a.chart = new Chart(); }
+    return a.chart as Chart;
 }

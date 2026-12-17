@@ -40,7 +40,7 @@ class Ask {
     // Sends this request, once: a second call while it waits does nothing.
     function start() as Void {
         if (_waiting != null) { return; }
-        var phone = app().phone;
+        var phone = $.phone();
         if (kind == :quoting) {
             _waiting = phone.quote(grams, method(:onQuote));
         } else if (kind == :sending) {
@@ -155,7 +155,7 @@ class Ask {
     // sent again. Sending ends when the state shows it sent or not. Both read the
     // phone's own state, not the bolus the watch saved.
     private function look(now as Number) as Void {
-        var b = app().phone.reported();
+        var b = phone().reported();
         if (kind == :sending) {
             if (b != null && b.id.equals(bolusId) && (b.outcome.equals("sent") || b.outcome.equals("notSent"))) {
                 kind = b.outcome.equals("sent") ? :sent : :notSent;

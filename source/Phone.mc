@@ -60,6 +60,8 @@ const PROTOCOL = 2;
 // the messages in the system spec over a Link. Each request returns its id, and its
 // answer comes back to `done` carrying that id, once, and only while it is waited for.
 // Malformed messages, and states older than the one shown, are ignored.
+// The last state is kept in the watch's storage too, so the app opens on it at once
+// (see restore()).
 // A bolus the watch sent is kept in the watch's storage until the phone's state names
 // it or WAIT_MS has passed, so a restart still shows Check again for it. It is stored
 // under "sent", in hundredths; a version 1 watch stored it under "bolus", in tenths.
@@ -80,6 +82,7 @@ class Phone {
         _state.pump = false;   // until the phone says, the watch cannot tell whether a bolus is running
         _sent = Application.Storage.getValue("sent") as Array or Null;
         upgradeSent();
+        restore();
         if (!$.seeded) {
             Math.srand(System.getTimer() + Time.now().value());
             $.seeded = true;
@@ -135,6 +138,24 @@ class Phone {
     private function forget() as Void {
         _sent = null;
         Application.Storage.deleteValue("sent");
+    }
+
+    // The last state saved, by the app or by Listener while it was closed, shown until
+    // the phone answers: its readings with their real age, the trend, the last bolus and,
+    // while its last reading is not yet old, insulin on board. Whether
+    // the pump is connected and the bolus it was working on are not taken from it, so
+    // Bolus stays dark until the phone answers, as before any state.
+    private function restore() as Void {
+        var m = Application.Storage.getValue("state");
+        if (!(m instanceof Dictionary) || number(m["v"]) != PROTOCOL) { return; }
+        var s = readState(m);
+        if (s == null) { return; }
+        s.pump = false;
+        s.bolus = null;
+        _state = s;
+        _stateAt = s.now;
+        var level = new Status(snapshot()).level();
+        if (level == Status.OLD || level == Status.NONE) { s.iob = null; }
     }
 
     // A bolus a version 1 watch saved, in tenths, is kept as ten times as many
@@ -214,6 +235,7 @@ class Phone {
             if (s == null || (_stateAt != null && s.now < (_stateAt as Number))) { return; }
             _stateAt = s.now;
             _state = s;
+            keepState(m);
             changed();
         } else if (type.equals("quote") || type.equals("result")) {
             answer(m, type.equals("quote"));
