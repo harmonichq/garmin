@@ -17,7 +17,7 @@ One Android app named Harmonic, built from the ControlX2 fork, replaces the Harm
 - Harmonic's engine: stays Python, in Harmonic's own repo, and runs on the phone when the app is opened. Screens show the last results with their age while new ones are worked out.
 
 ## Where data comes from
-- Glucose: Dexcom on the phone, never the pump. Planned source is the Dexcom app's notification, with Dexcom's cloud as the fallback. Untested.
+- Glucose: Dexcom Share, read by the phone app over the internet, never the pump. Share is the only source (Connor, 2026-12-16: "Share only"). Dexcom's own app stays on the phone, because it reads the sensor and uploads to Share. With no internet, readings stop and show as old, then fill in when it returns.
 - Insulin on board, boluses, basal, profile, alerts: the pump, through PumpX2. Printed as the pump reports them.
 - Carbs without a bolus: stored on the phone and fed to the engine as its carb log.
 
@@ -58,7 +58,7 @@ Watch tickets (W) live in this repo and phone tickets (A) in `harmonichq/android
 | W4 | Glucose for the watch face, and touch and hold | W3 | On the watch, replacing CGM+ GB's value |
 | W5 | Activity data field (needs a design step with Connor) | W3 | On the ice |
 | A1 | Harmonic name, look, five tabs, picture tests | nothing | None |
-| A2 | Read Dexcom on the phone: test first, then build | nothing | Leave it running for a day with the phone in normal use |
+| A2 | Read Dexcom Share on the phone | nothing | Leave it running for a day with the phone in normal use |
 | A3 | Now, every state | A1, A2 | Look |
 | A4 | Bolus and Log carbs panels, every state | A1 | Look |
 | A5 | Request ids, late requests, check and cancel | A1 | One small real bolus, one cancel, one with the pump out of range |
@@ -80,4 +80,4 @@ Watch tickets (W) live in this repo and phone tickets (A) in `harmonichq/android
 
 ## Not decided
 - What the data field looks like.
-- If Dexcom's notification or the on-phone engine fails its test: Dexcom's cloud, and the home server, are the fallbacks.
+- If the on-phone engine fails its test, the home server is the fallback.
