@@ -134,5 +134,5 @@ class Status {
 
 // Whether Actions offers Bolus right now, from the phone's latest state.
 function bolusOffered() as Boolean {
-    return new Status(app().phone.snapshot()).bolusState() == :none;
+    return new Status(phone().snapshot()).bolusState() == :none;
 }
