@@ -588,11 +588,11 @@ module Tests {
     (:test)
     function cancelAnswerLost(logger as Logger) as Boolean {
         var p = quiet();
-        p.startBolus(45, 45, "sent");
+        p.startBolus(450, 45, "sent");
         var id = (p.snapshot().bolus as Bolus).id;
         var x = new Ask(:canceling);
         x.bolusId = id;
-        x.tenths = 45;
+        x.hundredths = 450;
         x.start();
         var t0 = System.getTimer();
         p.push();   // the phone is canceling it
@@ -629,7 +629,7 @@ module Tests {
         var p = quiet();
         var x = new Ask(:canceling);
         x.bolusId = "b1";
-        x.tenths = 45;
+        x.hundredths = 450;
         x.start();
         var t0 = System.getTimer();
         p.deliver(state(Time.now().value() + 1, null));
@@ -653,13 +653,13 @@ module Tests {
     function cancelAnswerLate(logger as Logger) as Boolean {
         var p = quiet();
         var now = Time.now().value();
-        p.deliver(state(now, {"id" => "b1", "units" => 45, "carbs" => 0, "outcome" => "sent", "running" => true}));
+        p.deliver(state(now, {"id" => "b1", "units" => 450, "carbs" => 0, "outcome" => "sent", "running" => true}));
         var x = new Ask(:canceling);
         x.bolusId = "b1";
-        x.tenths = 45;
+        x.hundredths = 450;
         x.start();
         var t0 = System.getTimer();
-        p.deliver(state(now + 1, {"id" => "b1", "units" => 45, "carbs" => 0, "outcome" => "canceling", "running" => true}));
+        p.deliver(state(now + 1, {"id" => "b1", "units" => 450, "carbs" => 0, "outcome" => "canceling", "running" => true}));
         x.tick(t0 + 1000);
         x.tick(t0 + 19000);
         var ok = check(logger, "no check while the answer may still come", kinds(p), "cancel ");
@@ -686,16 +686,16 @@ module Tests {
     function cancelNotEndedByEarlierState(logger as Logger) as Boolean {
         var p = quiet();
         var now = Time.now().value();
-        var b = {"id" => "b1", "units" => 45, "carbs" => 0, "outcome" => "cancelNoAnswer", "running" => false};
+        var b = {"id" => "b1", "units" => 450, "carbs" => 0, "outcome" => "cancelNoAnswer", "running" => false};
         p.deliver(state(now, b));
         var x = new Ask(:canceling);
         x.bolusId = "b1";
-        x.tenths = 45;
+        x.hundredths = 450;
         x.start();
         var t0 = System.getTimer();
         x.tick(t0 + 1000);
         var ok = check(logger, "still Canceling", x.kind, :canceling);
-        p.deliver(state(now + 1, {"id" => "b1", "units" => 45, "carbs" => 0, "outcome" => "canceling", "running" => false}));
+        p.deliver(state(now + 1, {"id" => "b1", "units" => 450, "carbs" => 0, "outcome" => "canceling", "running" => false}));
         x.tick(t0 + 2000);
         ok &= check(logger, "canceling", x.kind, :canceling);
         p.deliver(state(now + 2, b));
