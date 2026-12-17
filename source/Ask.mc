@@ -6,7 +6,7 @@ import Toybox.System;
 // sent (system spec, rule 2), so after 70 seconds a lost request can no longer start.
 const WAIT_MS = 70000;
 
-// One request from a result screen and what came of it: Sending, Checking, Canceling or
+// One request and what came of it: a quote after Next, or Sending, Checking, Canceling or
 // Logging, then the result. It waits for one answer at a time, takes only the answer
 // whose id it is waiting for, and gives up after WAIT_MS: its screen's spinner calls
 // tick() while it waits.
@@ -20,6 +20,8 @@ class Ask {
 
     private var _waiting as String or Null = null;
     private var _since as Number = 0;   // System.getTimer() when it was sent
+    private var _follow as Boolean = false;   // Canceling after a check: watch the phone's state
+    private var _looked as Number = 0;
 
     function initialize(kind as Symbol) {
         self.kind = kind;
@@ -29,7 +31,9 @@ class Ask {
     function start() as Void {
         if (_waiting != null) { return; }
         var phone = app().phone;
-        if (kind == :sending) {
+        if (kind == :quoting) {
+            _waiting = phone.quote(grams, method(:onQuote));
+        } else if (kind == :sending) {
             _waiting = phone.bolus(tenths, grams, method(:onBolus));
             bolusId = _waiting;
         } else if (kind == :checking) {
@@ -44,9 +48,15 @@ class Ask {
         _since = System.getTimer();
     }
 
-    // Try again and Check again. Not sent sends a new bolus; the others repeat.
+    // Try again and Check again. Not sent sends a new bolus, if Actions would still offer
+    // one; otherwise the screen goes back to Actions. The others repeat.
     function retry() as Void {
         if (_waiting != null || !hasButton()) { return; }
+        if (kind == :notSent && !bolusOffered()) {
+            kind = :gone;
+            changed();
+            return;
+        }
         kind = kind == :notSent ? :sending : kind == :noAnswer ? :checking
              : kind == :cancelNoAnswer ? :canceling : :logging;
         start();
@@ -54,7 +64,7 @@ class Ask {
     }
 
     function waiting() as Boolean {
-        return kind == :sending || kind == :checking || kind == :canceling || kind == :logging;
+        return kind == :quoting || kind == :sending || kind == :checking || kind == :canceling || kind == :logging;
     }
 
     function hasButton() as Boolean {
@@ -66,10 +76,41 @@ class Ask {
         return kind == :sent || kind == :logged || kind == :canceled;
     }
 
+    // A quote counts only for the carbs it was asked for.
+    function onQuote(a as Answer) as Void {
+        if (a.carbs != grams || !settle(a)) { return; }
+        tenths = a.tenths;
+        kind = :quoted;
+        changed();
+    }
+
+    // The answer to a bolus or a check. A check can find the bolus canceled, or still
+    // being canceled; then the phone's state says when that ends.
     function onBolus(a as Answer) as Void {
         if (!settle(a)) { return; }
-        kind = a.outcome.equals("sent") ? :sent : a.outcome.equals("notSent") ? :notSent : :noAnswer;
+        var o = a.outcome;
+        if (o.equals("canceled")) {
+            kind = :canceled;
+            delivered = a.delivered;
+        } else if (o.equals("canceling")) {
+            kind = :canceling;
+            _follow = true;
+            _since = System.getTimer();
+        } else {
+            kind = o.equals("sent") ? :sent : o.equals("notSent") ? :notSent : :noAnswer;
+        }
         changed();
+    }
+
+    // Canceling after a check ends when the phone's state shows the cancel's outcome.
+    function look() as Void {
+        var b = app().phone.snapshot().bolus;
+        if (b == null || !b.id.equals(bolusId)) { return; }
+        if (b.outcome.equals("canceled") || b.outcome.equals("cancelNoAnswer")) {
+            _follow = false;
+            kind = b.outcome.equals("canceled") ? :canceled : :cancelNoAnswer;
+            changed();
+        }
     }
 
     function onCancel(a as Answer) as Void {
@@ -86,14 +127,21 @@ class Ask {
     }
 
     function tick() as Void {
-        if (_waiting != null && System.getTimer() - _since >= WAIT_MS) { timeout(); }
+        var now = System.getTimer();
+        if (_follow && now - _looked >= 1000) {
+            _looked = now;
+            look();
+        }
+        if ((_waiting != null || _follow) && now - _since >= WAIT_MS) { timeout(); }
     }
 
     // No answer in time.
     function timeout() as Void {
-        if (_waiting == null) { return; }
+        if (_waiting == null && !_follow) { return; }
         _waiting = null;
-        kind = kind == :logging ? :notLogged : kind == :canceling ? :cancelNoAnswer : :noAnswer;
+        _follow = false;
+        kind = kind == :quoting ? :quoteNoAnswer : kind == :logging ? :notLogged
+             : kind == :canceling ? :cancelNoAnswer : :noAnswer;
         changed();
     }
 

@@ -123,9 +123,8 @@ class ActionsView extends WatchUi.View {
 class Tick {
     private var _timer as Timer.Timer or Null = null;
 
-    function at(seconds as Number or Null) as Void {
+    function at(seconds as Number) as Void {
         stop();
-        if (seconds == null) { return; }
         _timer = new Timer.Timer();
         (_timer as Timer.Timer).start(new Lang.Method(WatchUi, :requestUpdate), seconds * 1000, false);
     }

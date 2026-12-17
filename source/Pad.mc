@@ -72,7 +72,7 @@ class PadView extends WatchUi.View {
 }
 
 class PadDelegate extends WatchUi.BehaviorDelegate {
-    var units as UnitsView or Null = null;   // the units screen Next opened
+    var opened as ResultView or Null = null;   // the wait Next or Log opened
 
     private var _view as PadView;
     private var _done as Boolean = false;    // Next or Log was tapped
@@ -102,11 +102,15 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
                 _done = true;
                 var a = new Ask(:logging);
                 a.grams = grams;
-                openResult(a, false);
+                opened = openResult(a, false);
             } else {
                 // No carbs is a correction alone.
                 _done = true;
-                app().phone.quote(grams, method(:onQuote));
+                var q = new Ask(:quoting);
+                q.grams = grams;
+                var v = openResult(q, false);
+                v.entry = entry;
+                opened = v;
             }
             return true;
         }
@@ -118,12 +122,6 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
         entry.press(KEYS.substring(i, i + 1) as String);
         WatchUi.requestUpdate();
         return true;
-    }
-
-    function onQuote(tenths as Number) as Void {
-        var v = new UnitsView(_view.entry, new Dose(tenths));
-        units = v;
-        WatchUi.switchToView(v, new UnitsDelegate(v), WatchUi.SLIDE_LEFT);
     }
 }
 
@@ -189,7 +187,11 @@ class UnitsDelegate extends WatchUi.BehaviorDelegate {
         } else if (y >= 140 && y <= 248 && x >= 328) {
             dose.plus();
         } else if (y >= 310 && y <= 402 && x >= 77 && x <= 377) {
-            if (dose.deliverable()) {
+            if (!bolusOffered()) {
+                // A bolus showed up since Bolus was tapped: Actions shows what to do now.
+                _done = true;
+                WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            } else if (dose.deliverable()) {
                 _done = true;
                 var a = new Ask(:sending);
                 a.tenths = dose.tenths();

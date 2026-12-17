@@ -26,6 +26,7 @@ class Answer {
     var outcome as String;
     var delivered as Number or Null = null;   // tenths, when the pump reports it
     var carbs as Number = 0;
+    var tenths as Number = 0;                 // a quote's units
 
     function initialize(id as String, outcome as String) {
         self.id = id;
@@ -46,6 +47,8 @@ class Snapshot {
 
 // Everything the watch shows comes from here, and every request goes through here.
 // Each request returns its id, and its answer comes back to `done` carrying that id.
+// A bolus the watch sent is kept in the watch's storage until the phone's state names
+// it or WAIT_MS has passed, so a restart still shows Check again for it.
 // This one is made up: it invents readings and answers requests itself, after a short
 // wait, with the outcomes its settings name. W3 replaces the inside with phone messages.
 class Phone {
@@ -72,9 +75,12 @@ class Phone {
     private var _queue as Array<Array> = [];   // [id, what, done], answered oldest first
     private var _cached as Array<[Number, Number]> = [];
     private var _cachedAt as Number = 0;
+    private var _delivered as Number or Null = null;
+    private var _sent as Array or Null;   // [id, tenths, carbs, sent at] of the bolus sent
 
     function initialize() {
         _start = Time.now().value();
+        _sent = Application.Storage.getValue("bolus") as Array or Null;
     }
 
     // Reads the made-up phone's settings from the app's settings.
@@ -126,43 +132,59 @@ class Phone {
             b.running = b.outcome.equals("sent") && s.now < _endsAt;
         }
         s.bolus = _bolus;
+        keepSent(s);
         return s;
     }
 
-    // The units, in tenths, the phone works out for these carbs. Made-up ratio: 1 U per
-    // 10 g. A quote is answered at once here.
-    function quote(carbs as Number, done as Method(tenths as Number) as Void) as Void {
-        asked.add(["quote", carbs]);
-        done.invoke(carbs);
+    // Shows the bolus the watch sent until the phone's state names it.
+    private function keepSent(s as Snapshot) as Void {
+        var p = _sent;
+        if (p == null) { return; }
+        var b = s.bolus;
+        if ((b != null && b.id.equals(p[0])) || s.now - (p[3] as Number) >= WAIT_MS / 1000) {
+            _sent = null;
+            Application.Storage.deleteValue("bolus");
+        } else if (Status.allows(b)) {
+            s.bolus = new Bolus(p[0] as String, p[1] as Number, p[2] as Number, "sending");
+        }
+    }
+
+    // The units, in tenths, the phone works out for these carbs. Made-up ratio: 1 U per 10 g.
+    function quote(carbs as Number, done as Method(answer as Answer) as Void) as String {
+        var id = newId();
+        asked.add(["quote", id, carbs]);
+        return later(id, :quote, done, carbs);
     }
 
     function bolus(tenths as Number, carbs as Number, done as Method(answer as Answer) as Void) as String {
         var id = newId();
         asked.add(["bolus", id, tenths, carbs]);
+        _sent = [id, tenths, carbs, Time.now().value()];
+        Application.Storage.setValue("bolus", _sent);
         _bolus = new Bolus(id, tenths, carbs, "sending");
-        return later(id, :bolus, done);
+        return later(id, :bolus, done, 0);
     }
 
     // Asks what happened to a bolus that had no answer. Never sends it again.
     function check(bolusId as String, done as Method(answer as Answer) as Void) as String {
         asked.add(["check", bolusId]);
-        return later(newId(), :check, done);
+        return later(newId(), :check, done, 0);
     }
 
     function cancel(bolusId as String, done as Method(answer as Answer) as Void) as String {
         asked.add(["cancel", bolusId]);
         var b = _bolus;
         if (b != null && b.id.equals(bolusId)) { b.outcome = "canceling"; }
-        return later(newId(), :cancel, done);
+        return later(newId(), :cancel, done, 0);
     }
 
     function logCarbs(grams as Number, done as Method(answer as Answer) as Void) as String {
         asked.add(["carbs", grams]);
-        return later(newId(), :carbs, done);
+        return later(newId(), :carbs, done, 0);
     }
 
-    private function later(id as String, what as Symbol, done as Method) as String {
-        _queue.add([id, what, done]);
+    private function later(id as String, what as Symbol, done as Method, carbs as Number) as String {
+        _queue.add([id, what, done, carbs]);
         if (answerMs > 0 && _queue.size() == 1) { wait(); }
         return id;
     }
@@ -180,7 +202,13 @@ class Phone {
         var what = q[1] as Symbol;
         var a = new Answer(q[0] as String, "");
         var b = _bolus;
-        if (what == :carbs) {
+        if (what == :quote) {
+            a.carbs = q[3] as Number;
+            a.tenths = a.carbs;
+            (q[2] as Method(answer as Answer) as Void).invoke(a);
+            if (answerMs > 0 && _queue.size() > 0) { wait(); }
+            return;
+        } else if (what == :carbs) {
             a.outcome = logOutcome;
         } else if (b == null) {
             a.outcome = "noAnswer";
@@ -189,12 +217,13 @@ class Phone {
             b.outcome = cancelOutcome;
             if (cancelOutcome.equals("canceled")) {
                 a.delivered = (b.tenths * 27 + 50) / 100;   // made up: about a quarter went in
+                _delivered = a.delivered;
                 var n = _given.size();
                 if (n > 0) { _given[n - 1] = [_given[n - 1][0], (a.delivered as Number) / 10.0]; }
             }
         } else {
             var outcome = what == :bolus ? deliverOutcome : checkOutcome;
-            if (!b.outcome.equals("sent")) {
+            if (b.outcome.equals("sending") || b.outcome.equals("noAnswer")) {
                 b.outcome = outcome;
                 if (outcome.equals("sent")) {
                     _given.add([Time.now().value(), b.tenths / 10.0]);
@@ -202,6 +231,7 @@ class Phone {
                 }
             }
             a.outcome = b.outcome;
+            if (b.outcome.equals("canceled")) { a.delivered = _delivered; }
         }
         if (b != null) { a.carbs = b.carbs; }
         (q[2] as Method(answer as Answer) as Void).invoke(a);

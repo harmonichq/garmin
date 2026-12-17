@@ -43,11 +43,13 @@ class Status {
     }
 
     // Seconds until the age's minute or its level next changes, so a screen left open
-    // redraws then. Null once it is no reading, which nothing but a new reading changes.
-    function nextChange() as Number or Null {
+    // redraws then. At most a minute, so the chart's end and the last bolus keep moving
+    // with no reading too.
+    function nextChange() as Number {
         var age = age();
-        if (age == null || age > NONE_AFTER) { return null; }
+        if (age == null) { return 60; }
         var minute = 60 - age % 60;
+        if (age > NONE_AFTER) { return minute; }
         var limit = (age > OLD_AFTER ? NONE_AFTER : OLD_AFTER) + 1 - age;
         return minute < limit ? minute : limit;
     }
@@ -82,18 +84,22 @@ class Status {
 
     // The bolus the phone is working on, as Actions shows it. Bolus is offered only when
     // no bolus could still be going out: none, not sent, canceled, or sent and finished.
-    // Anything else, including an outcome this watch does not know, asks for a check.
+    // A bolus still going out shows the same with the pump connected or not.
     function bolusState() as Symbol {
         var b = _s.bolus;
-        if (b != null) {
-            var o = b.outcome;
-            if (o.equals("canceling") || o.equals("cancelNoAnswer") || (o.equals("sent") && b.running)) {
-                if (_s.pump) { return :running; }
-            } else if (!o.equals("sent") && !o.equals("notSent") && !o.equals("canceled")) {
-                return :noAnswer;
-            }
+        if (!allows(b)) {
+            var o = (b as Bolus).outcome;
+            return o.equals("canceling") || o.equals("cancelNoAnswer") || o.equals("sent") ? :running : :noAnswer;
         }
         return _s.pump ? :none : :off;
+    }
+
+    // Whether this bolus, or none, leaves room for a new one. Any outcome this watch does
+    // not know does not.
+    static function allows(b as Bolus or Null) as Boolean {
+        if (b == null) { return true; }
+        var o = b.outcome;
+        return o.equals("notSent") || o.equals("canceled") || (o.equals("sent") && !b.running);
     }
 
     // Actions' second line: the bolus in progress, or the last bolus.
@@ -112,4 +118,9 @@ class Status {
     static function units(u as Float) as String {
         return u.format("%.1f");
     }
+}
+
+// Whether Actions offers Bolus right now, from the phone's latest state.
+function bolusOffered() as Boolean {
+    return new Status(app().phone.snapshot()).bolusState() == :none;
 }

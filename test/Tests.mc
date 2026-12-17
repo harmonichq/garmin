@@ -1,3 +1,4 @@
+import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Test;
 
@@ -61,7 +62,10 @@ module Tests {
         ok &= check(logger, "turns old just after 10 min", new Status(snap(142, 10 * MIN, 2.4, [])).nextChange(), 1);
         ok &= check(logger, "old, next minute", new Status(snap(64, 25 * MIN, 2.4, [])).nextChange(), 60);
         ok &= check(logger, "turns to no reading just after 30 min", new Status(snap(64, 30 * MIN, 2.4, [])).nextChange(), 1);
-        ok &= check(logger, "no reading never changes by itself", new Status(snap(64, 40 * MIN, 2.4, [])).nextChange(), null);
+        ok &= check(logger, "no reading still redraws each minute", new Status(snap(64, 40 * MIN + 20, 2.4, [])).nextChange(), 40);
+        var empty = new Snapshot();
+        empty.now = NOW;
+        ok &= check(logger, "no readings at all, each minute", new Status(empty).nextChange(), 60);
         return ok;
     }
 
@@ -133,6 +137,22 @@ module Tests {
         s.pump = false;
         ok &= check(logger, "pump not connected", new Status(s).bolusState(), :off);
         ok &= check(logger, "pump not connected keeps the last bolus", new Status(s).bolusLine(), "Bolus 3.2 U, 40m ago");
+        return ok;
+    }
+
+    // With the pump not connected, a bolus still going out keeps its line and Cancel bolus.
+    (:test)
+    function pumpOffKeepsCancel(logger as Logger) as Boolean {
+        var ok = true;
+        var names = ["canceling", "cancelNoAnswer", "sent"];
+        for (var i = 0; i < names.size(); i++) {
+            var s = snap(142, 3 * MIN, 2.4, []);
+            s.pump = false;
+            s.bolus = new Bolus("a", 50, 0, names[i] as String);
+            s.bolus.running = true;
+            ok &= check(logger, names[i] as String, new Status(s).bolusState(), :running);
+            ok &= check(logger, names[i] + " line", new Status(s).bolusLine(), "5.0 U bolus sent");
+        }
         return ok;
     }
 
@@ -271,6 +291,7 @@ module Tests {
     // itself here; answerNext() plays the phone's next answer.
 
     function quiet() as Phone {
+        Application.Storage.deleteValue("bolus");
         var p = new Phone();
         p.answerMs = 0;
         app().phone = p;
@@ -286,10 +307,12 @@ module Tests {
     (:test)
     function quoteInTenths(logger as Logger) as Boolean {
         var p = quiet();
-        var v = new PadView(:bolus, typed("45"));
-        var d = new PadDelegate(v);
+        var d = new PadDelegate(new PadView(:bolus, typed("45")));
         d.tap(227, 410);
-        var u = d.units as UnitsView;
+        var v = d.opened as ResultView;
+        v.onShow();
+        p.answerNext();
+        var u = v.next as UnitsView;
         var ok = check(logger, "quote shown as sent", u.dose.text(), "4.5");
         var ud = new UnitsDelegate(u);
         ud.tap(382, 194);
@@ -306,11 +329,124 @@ module Tests {
         var p = quiet();
         var d = new PadDelegate(new PadView(:bolus, typed("")));
         d.tap(227, 410);
-        var ok = check(logger, "Next asks for 0 g", (p.asked[0] as Array)[1], 0);
-        ok &= check(logger, "units screen opens", d.units != null, true);
+        var ok = check(logger, "Next asks for 0 g", (p.asked[0] as Array)[2], 0);
         var l = new PadDelegate(new PadView(:log, typed("")));
         l.tap(227, 410);
         ok &= check(logger, "Log still needs carbs", p.asked.size(), 1);
+        return ok;
+    }
+
+    // A quote is a request like the others: matched by id, for the carbs on screen, to a
+    // screen still showing, and given up after the same wait.
+    (:test)
+    function quoteMatched(logger as Logger) as Boolean {
+        var p = quiet();
+        var ok = true;
+        var a = new Ask(:quoting);
+        a.grams = 45;
+        a.start();
+        var id = (p.asked[0] as Array)[1] as String;
+        var wrong = new Answer(id, "");
+        wrong.carbs = 20;
+        wrong.tenths = 20;
+        a.onQuote(wrong);
+        ok &= check(logger, "a quote for other carbs is ignored", a.kind, :quoting);
+        a.timeout();
+        ok &= check(logger, "no quote in time", a.kind, :quoteNoAnswer);
+        p.answerNext();
+        ok &= check(logger, "a late quote is ignored", a.kind, :quoteNoAnswer);
+
+        var d = new PadDelegate(new PadView(:bolus, typed("45")));
+        d.tap(227, 410);
+        var v = d.opened as ResultView;
+        v.onShow();
+        v.onHide();
+        p.answerNext();
+        ok &= check(logger, "a quote for a screen no longer showing opens nothing", v.next, null);
+        return ok;
+    }
+
+    (:test)
+    function quoteWaitEnds(logger as Logger) as Boolean {
+        quiet();
+        var d = new PadDelegate(new PadView(:bolus, typed("45")));
+        d.tap(227, 410);
+        var v = d.opened as ResultView;
+        var ok = check(logger, "Next shows a wait", v.ask.waiting(), true);
+        ok &= check(logger, "which back cannot leave", new ResultDelegate(v).onBack(), true);
+        v.onShow();
+        v.ask.timeout();
+        var pad = v.next as PadView;
+        ok &= check(logger, "back to the keypad", pad.kind, :bolus);
+        ok &= check(logger, "carbs still typed", pad.entry.text(), "45 g");
+        return ok;
+    }
+
+    // Deliver and Try again look again at the phone's state before sending.
+    (:test)
+    function bolusRechecked(logger as Logger) as Boolean {
+        var p = quiet();
+        p.startBolus(50, 50, "sent");
+        var u = new UnitsDelegate(new UnitsView(typed("45"), new Dose(45)));
+        u.tap(227, 356);
+        var ok = check(logger, "Deliver sends nothing", kinds(p), "");
+        var a = new Ask(:notSent);
+        a.tenths = 45;
+        a.retry();
+        ok &= check(logger, "Try again sends nothing", kinds(p), "");
+        ok &= check(logger, "and goes back to Actions", a.kind, :gone);
+        return ok;
+    }
+
+    // A restart keeps a bolus the watch was still waiting on.
+    (:test)
+    function restartKeepsBolus(logger as Logger) as Boolean {
+        quiet();
+        var a = new Ask(:sending);
+        a.tenths = 45;
+        a.grams = 30;
+        a.start();
+        var restarted = new Phone();
+        var s = restarted.snapshot();
+        var ok = check(logger, "the bolus is still there", s.bolus != null && (s.bolus as Bolus).id.equals(a.bolusId), true);
+        ok &= check(logger, "with its carbs", (s.bolus as Bolus).carbs, 30);
+        ok &= check(logger, "Actions shows Check again", new Status(s).bolusState(), :noAnswer);
+        Application.Storage.setValue("bolus", ["old", 45, 30, s.now - 71]);
+        ok &= check(logger, "forgotten 70 s after sending", new Phone().snapshot().bolus, null);
+        return ok;
+    }
+
+    // A check that finds the bolus canceled, or being canceled, shows that.
+    (:test)
+    function checkFindsCancel(logger as Logger) as Boolean {
+        var p = quiet();
+        p.startBolus(45, 45, "sent");
+        var id = (p.snapshot().bolus as Bolus).id;
+        var x = new Ask(:canceling);
+        x.bolusId = id;
+        x.tenths = 45;
+        x.start();
+        p.answerNext();
+        var c = new Ask(:checking);
+        c.bolusId = id;
+        c.tenths = 45;
+        c.start();
+        p.answerNext();
+        var ok = check(logger, "canceled", c.kind, :canceled);
+        ok &= check(logger, "with the units delivered", c.delivered, 12);
+
+        p = quiet();
+        p.startBolus(45, 45, "canceling");
+        var b = p.snapshot().bolus as Bolus;
+        c = new Ask(:checking);
+        c.bolusId = b.id;
+        c.tenths = 45;
+        c.start();
+        p.answerNext();
+        ok &= check(logger, "canceling", c.kind, :canceling);
+        b.outcome = "canceled";
+        c.look();
+        ok &= check(logger, "then canceled, from the phone's state", c.kind, :canceled);
         return ok;
     }
 
@@ -421,6 +557,7 @@ module Tests {
         log.tap(227, 410);
         log.tap(227, 410);
         ok &= check(logger, "Log twice", kinds(p), "quote bolus carbs ");
+        p = quiet();
 
         p = quiet();
         p.startBolus(45, 45, "sent");

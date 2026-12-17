@@ -19,9 +19,12 @@ function openResult(ask as Ask, push as Boolean) as ResultView {
 }
 
 // A request on its way and what came of it: Sending, Checking, Canceling, Logging,
-// then the result. A result that closes by itself has no button.
+// then the result. A result that closes by itself has no button. After Next it waits for
+// the quote, then moves on to the units screen, or back to the keypad with no quote.
 class ResultView extends WatchUi.View {
     var ask as Ask;
+    var entry as Entry or Null = null;          // the carbs typed, while quoting
+    var next as WatchUi.View or Null = null;    // where a quote moved this screen on to
 
     private var _turn as Number = 90;
     private var _spin as Timer.Timer or Null = null;
@@ -51,16 +54,26 @@ class ResultView extends WatchUi.View {
 
     // "4.5 U" or "20 g".
     function amount() as String {
-        return ask.kind == :logging || ask.kind == :logged || ask.kind == :notLogged
+        var k = ask.kind;
+        return k == :quoting || k == :logging || k == :logged || k == :notLogged
             ? ask.grams + " g" : Status.tenths(ask.tenths) + " U";
     }
 
     // Starts the spinner while waiting, and the closing timer once a result that closes
-    // by itself is on screen.
+    // by itself is on screen. Moves on once the quote is in, or back to the keypad.
     private function settled() as Void {
         stop();
-        if (!_shown) { return; }
-        if (ask.waiting()) {
+        if (!_shown || next != null) { return; }
+        var kind = ask.kind;
+        if (kind == :quoted) {
+            var u = new UnitsView(entry as Entry, new Dose(ask.tenths));
+            next = u;
+            WatchUi.switchToView(u, new UnitsDelegate(u), WatchUi.SLIDE_LEFT);
+        } else if (kind == :quoteNoAnswer) {
+            next = openPad(:bolus, entry as Entry, false);
+        } else if (kind == :gone) {
+            close();
+        } else if (ask.waiting()) {
             _spin = new Timer.Timer();
             (_spin as Timer.Timer).start(method(:spin), 80, true);
         } else if (ask.closes() && closeAfterMs > 0) {
@@ -105,8 +118,10 @@ class ResultView extends WatchUi.View {
             if (kind == :logging) { Draw.carbs(dc, Draw.R, 154, true); }
             else { Draw.drop(dc, Draw.R, 154, 44, c); }
             Draw.text(dc, Draw.R, 256, amount, big, Draw.INK);
-            var word = kind == :sending ? "Sending" : kind == :checking ? "Checking" : kind == :canceling ? "Canceling" : "Logging";
-            Draw.text(dc, Draw.R, 314, word, Draw.words(32), Draw.META);
+            // Waiting for a quote has no word of its own.
+            var word = kind == :sending ? "Sending" : kind == :checking ? "Checking" : kind == :canceling ? "Canceling"
+                     : kind == :logging ? "Logging" : null;
+            if (word != null) { Draw.text(dc, Draw.R, 314, word, Draw.words(32), Draw.META); }
         } else if (kind == :sent || kind == :logged) {
             var teal = kind == :logged;
             Draw.button(dc, Draw.R - 46, 108, 92, 92, 46, teal ? Draw.LIT_TEAL : Draw.LIT_BLUE);
