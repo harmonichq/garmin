@@ -6,6 +6,11 @@ import Toybox.System;
 // sent (system spec, rule 2), so after 70 seconds a lost request can no longer start.
 const WAIT_MS = 70000;
 
+// When a cancel's answer counts as late. The phone answers a cancel once the pump has
+// stopped the bolus and reported it, normally well within this; then the watch asks for
+// itself with checks rather than wait for an answer that may have been lost.
+const CANCEL_LATE_MS = 20000;
+
 // One request and what came of it: a quote after Next, or Sending, Checking, Canceling or
 // Logging, then the result. It waits for one answer at a time, takes only the answer
 // whose id it is waiting for, and gives up after WAIT_MS: its screen's spinner calls
@@ -22,6 +27,8 @@ class Ask {
     private var _waiting as String or Null = null;
     private var _since as Number = 0;   // System.getTimer() when it was sent
     private var _follow as Boolean = false;   // Canceling: watch the phone's state
+    private var _canceling as Boolean = false;   // the phone has shown this cancel under way
+    private var _cancelId as String or Null = null;   // the cancel's own request, answered until it ends
     private var _looked as Number = 0;
     private var _cancelFrom as Number or Null = null;   // when this cancel's clock started
     private var _checked as Number or Null = null;      // when following last sent a check
@@ -43,13 +50,20 @@ class Ask {
             _waiting = phone.check(bolusId as String, method(:onBolus));
         } else if (kind == :canceling) {
             _waiting = phone.cancel(bolusId as String, method(:onCancel));
+            _cancelId = _waiting;
         } else if (kind == :logging) {
             _waiting = phone.logCarbs(grams, method(:onLog));
         } else {
             return;
         }
         _since = System.getTimer();
-        if (kind == :canceling) { _cancelFrom = _since; }
+        if (kind == :canceling && _cancelFrom == null) {
+            // A cancel follows the phone's state from the start, so its own answer is not
+            // the only way to learn how it ended.
+            _cancelFrom = _since;
+            _follow = true;
+            _canceling = false;
+        }
         if (_cancelFrom != null) { _since = _cancelFrom as Number; }
     }
 
@@ -119,19 +133,27 @@ class Ask {
         if (_cancelFrom == null) { _cancelFrom = _since; }
         kind = :canceling;
         _follow = true;
+        _canceling = true;
         _since = _cancelFrom as Number;
     }
 
     private function endCancel() as Void {
         _follow = false;
+        _canceling = false;
+        _cancelId = null;
         _cancelFrom = null;
         _checked = null;
     }
 
-    // Canceling ends when the phone's state shows how the cancel ended. A bolus that
-    // leaves the state is no longer running, so the watch checks it to learn which, at
-    // most once every 10 seconds. Sending ends when the state shows it sent or not.
-    // Both read the phone's own state, not the bolus the watch saved.
+    // Canceling ends when the phone's state shows how the cancel ended: Canceled at any
+    // time, Cancel no answer only once the state or an answer has shown this cancel
+    // canceling, since an earlier cancel's may still be there. A bolus that leaves the
+    // state is no longer running, so the watch checks it to learn which. It also checks
+    // once the cancel has gone CANCEL_LATE_MS without an answer, even with the bolus
+    // still in the state, since the answer and the states after it may all have been
+    // lost. Checks go at most once every 10 seconds, so one whose answer was lost is
+    // sent again. Sending ends when the state shows it sent or not. Both read the
+    // phone's own state, not the bolus the watch saved.
     private function look(now as Number) as Void {
         var b = app().phone.reported();
         if (kind == :sending) {
@@ -142,23 +164,32 @@ class Ask {
             }
             return;
         }
-        if (b == null || !b.id.equals(bolusId)) {
-            if (_checked != null && now - (_checked as Number) < 10000) { return; }
-            _checked = now;
-            _follow = false;
-            kind = :checking;
-            start();
-            changed();
-        } else if (b.outcome.equals("canceled") || b.outcome.equals("cancelNoAnswer")) {
-            kind = b.outcome.equals("canceled") ? :canceled : :cancelNoAnswer;
-            delivered = b.delivered;
-            endCancel();
-            changed();
+        var named = b != null && b.id.equals(bolusId);
+        if (named) {
+            var o = (b as Bolus).outcome;
+            if (o.equals("canceling")) {
+                _canceling = true;
+            } else if (o.equals("canceled") || (o.equals("cancelNoAnswer") && _canceling)) {
+                kind = o.equals("canceled") ? :canceled : :cancelNoAnswer;
+                delivered = (b as Bolus).delivered;
+                endCancel();
+                changed();
+                return;
+            }
+            if (now - (_cancelFrom as Number) < CANCEL_LATE_MS) { return; }
         }
+        if (_checked != null && now - (_checked as Number) < 10000) { return; }
+        _checked = now;
+        _waiting = null;   // the cancel's or an earlier check's answer: the check answers instead
+        kind = :checking;
+        start();
+        changed();
     }
 
+    // Taken while the cancel lasts, even after a check took over the wait.
     function onCancel(a as Answer) as Void {
-        if (!settle(a)) { return; }
+        if (_cancelId == null || !a.id.equals(_cancelId)) { return; }
+        _waiting = null;
         if (a.outcome.equals("canceling")) {
             follow();
         } else {
