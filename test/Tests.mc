@@ -1,4 +1,5 @@
 import Toybox.Application;
+import Toybox.Background;
 import Toybox.Communications;
 import Toybox.Graphics;
 import Toybox.Lang;
@@ -1300,6 +1301,20 @@ module Tests {
         var st = new Status(new Phone(new MadeUp()).snapshot());
         ok &= check(logger, "opens on the state", st.ageText(), "3 min ago");
         ok &= check(logger, "with its reading", st.value(), 142);
+        return ok;
+    }
+
+    // While the app is open it hears the phone itself: with the background listener
+    // registered, the watch hands it every phone message, open or not, and the open app
+    // heard none. The listener is registered again when the app closes.
+    (:test)
+    function openAppHearsThePhoneItself(logger as Logger) as Boolean {
+        quiet();
+        Background.registerForPhoneAppMessageEvent();
+        app().listenOpen();
+        var ok = check(logger, "no listener while open", Background.getPhoneAppMessageEventRegistered(), false);
+        app().onStop(null);
+        ok &= check(logger, "the listener once closed", Background.getPhoneAppMessageEventRegistered(), true);
         return ok;
     }
 
