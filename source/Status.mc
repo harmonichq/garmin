@@ -60,12 +60,16 @@ class Status {
 
     private function min(a as Number, b as Number) as Number { return a < b ? a : b; }
 
-    // The arrow's angle in degrees: 90 up, 0 level, -90 down.
-    function arrow() as Number {
+    // The arrow's angle in degrees: 90 up, 0 level, -90 down. Null for no trend
+    // ("none") or a name the watch does not know: then no arrow is drawn.
+    function arrow() as Number or Null {
         var t = _s.trend;
-        if (t.find("Up") != null) { return t.find("fortyFive") != null ? 45 : 90; }
-        if (t.find("Down") != null) { return t.find("fortyFive") != null ? -45 : -90; }
-        return 0;
+        var names = ["doubleUp", "singleUp", "fortyFiveUp", "flat", "fortyFiveDown", "singleDown", "doubleDown"];
+        var angles = [90, 90, 45, 0, -45, -90, -90];
+        for (var i = 0; i < names.size(); i++) {
+            if (t.equals(names[i])) { return angles[i]; }
+        }
+        return null;
     }
 
     // "2.4 U on board", or null when the phone has no number.

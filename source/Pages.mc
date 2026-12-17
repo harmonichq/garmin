@@ -3,7 +3,8 @@ import Toybox.Lang;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// The reading and its arrow, centred together on (cx, y), at draw4's size px.
+// The reading and its arrow, centred together on (cx, y), at draw4's size px. With no
+// trend, the reading is centred alone.
 function drawReading(dc as Graphics.Dc, cx as Number, y as Number, px as Number, st as Status) as Void {
     var level = st.level();
     var v = st.value() as Number;
@@ -11,13 +12,14 @@ function drawReading(dc as Graphics.Dc, cx as Number, y as Number, px as Number,
     var f = Draw.nums(size);
     var s = v.toString();
     var wide = dc.getTextWidthInPixels(s, f);
+    var deg = st.arrow();
     var a = size * 0.40;
     var g = size * 0.16;
-    var x = cx - (wide + g + a) / 2;
+    var x = deg == null ? cx - wide / 2 : cx - (wide + g + a) / 2;
     var old = level == Status.OLD;
     var c = old ? Draw.OLD : level == Status.LOW ? Draw.LOW : level == Status.HIGH ? Draw.HIGH : Draw.INK;
     Draw.textAt(dc, x, y, s, f, c);
-    Draw.arrow(dc, x + wide + g + a / 2, y, a, st.arrow(), old ? Draw.OLD : Chart.zoneColour(v));
+    if (deg != null) { Draw.arrow(dc, x + wide + g + a / 2, y, a, deg as Number, old ? Draw.OLD : Chart.zoneColour(v)); }
 }
 
 // Glucose: the reading, its age, the chart and insulin on board.

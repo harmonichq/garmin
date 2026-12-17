@@ -33,6 +33,7 @@ Every message carries `v` (1) and `type`. Times are Unix seconds. Units in `quot
 
 Phone to watch:
 - `state`: `now`, `readings` (list of time and mg/dL), `trend`, `iob`, `boluses` (list of time and units), `pump` (connected or not), `bolus` (the current bolus's `id`, `units`, `carbs`, `outcome`, `running` while the pump is still delivering it, and `delivered` when the pump reports it, or absent). The phone stops sending `bolus` once the pump reports no bolus running; from then on the last-bolus line comes from `boluses`.
+  `trend` is Dexcom's trend name; `"none"` means no trend, and the watch then draws no arrow, as for any name it does not know.
 - `quote`: `id` (the request's), `units`, and the `carbs` asked about.
 - `result`: `id` (the request's), `outcome`, `delivered` when the pump reports it, and the bolus's `carbs` when the request names a bolus.
 
