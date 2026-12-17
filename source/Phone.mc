@@ -11,6 +11,7 @@ class Bolus {
     var carbs as Number;
     var outcome as String;
     var running as Boolean = false;   // the pump is still delivering it
+    var delivered as Number or Null = null;   // thousandths, when the pump reports them
     var until as Number or Null = null;   // a bolus the watch saved: when it stops showing it
 
     function initialize(id as String, tenths as Number, carbs as Number, outcome as String) {
@@ -61,6 +62,7 @@ class Phone {
     var cancelOutcome as String = "canceled";  // canceled, cancelNoAnswer
     var logOutcome as String = "logged";     // logged, notLogged
     var answerMs as Number = 1500;           // how long the made-up phone takes; 0 never answers
+    var namesBolus as Boolean = true;        // false: the state leaves the bolus out, checks still answer
 
     // Every request the made-up phone was sent, oldest first: [kind, id or bolus id, ...].
     var asked as Array<Array> = [];
@@ -77,7 +79,6 @@ class Phone {
     private var _queue as Array<Array> = [];   // [id, what, done, carbs, bolus id], answered oldest first
     private var _cached as Array<[Number, Number]> = [];
     private var _cachedAt as Number = 0;
-    private var _delivered as Number or Null = null;
     private var _sent as Array or Null;   // [id, tenths, carbs, sent at] of the bolus sent
 
     function initialize() {
@@ -133,7 +134,7 @@ class Phone {
             // The phone stops naming a bolus once the pump reports none running.
             var b = _bolus as Bolus;
             b.running = b.outcome.equals("sent") && s.now < _endsAt;
-            if (b.outcome.equals("notSent") || b.outcome.equals("canceled") || (b.outcome.equals("sent") && !b.running)) {
+            if (!namesBolus || b.outcome.equals("notSent") || b.outcome.equals("canceled") || (b.outcome.equals("sent") && !b.running)) {
                 _last = b;
                 _bolus = null;
             }
@@ -236,7 +237,7 @@ class Phone {
             b.outcome = cancelOutcome;
             if (cancelOutcome.equals("canceled")) {
                 a.delivered = b.tenths * 27;   // made up: about a quarter went in
-                _delivered = a.delivered;
+                b.delivered = a.delivered;
                 var n = _given.size();
                 if (n > 0) { _given[n - 1] = [_given[n - 1][0], (a.delivered as Number) / 1000.0]; }
             }
@@ -250,7 +251,7 @@ class Phone {
                 }
             }
             a.outcome = b.outcome;
-            if (b.outcome.equals("canceled")) { a.delivered = _delivered; }
+            a.delivered = b.delivered;
         }
         if (b != null) { a.carbs = b.carbs; }
         heard(q[4] as String or Null, a.outcome);

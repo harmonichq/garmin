@@ -1,5 +1,6 @@
 import Toybox.Application;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Test;
 
 // Unit tests, run in the simulator: see the README. Every reading here is made up.
@@ -301,6 +302,13 @@ module Tests {
         return ok;
     }
 
+    // A made-up phone whose state a test sets outright, once `state` is given.
+    class StatePhone extends Phone {
+        var state as Snapshot or Null = null;
+        function initialize() { Phone.initialize(); }
+        function snapshot() as Snapshot { return state != null ? state as Snapshot : Phone.snapshot(); }
+    }
+
     // Requests, through the screens that send them. The made-up phone never answers by
     // itself here; answerNext() plays the phone's next answer.
 
@@ -459,8 +467,66 @@ module Tests {
         p.answerNext();
         ok &= check(logger, "canceling", c.kind, :canceling);
         b.outcome = "cancelNoAnswer";
-        c.look();
+        c.tick(System.getTimer() + 1000);
         ok &= check(logger, "then how the cancel ended, from the phone's state", c.kind, :cancelNoAnswer);
+        return ok;
+    }
+
+    // A cancel the phone keeps answering "canceling" for, with the bolus gone from its
+    // state: one check every 10 seconds at most, and the whole cancel ends within 70
+    // seconds of its start.
+    (:test)
+    function cancelEndsInTime(logger as Logger) as Boolean {
+        var p = quiet();
+        p.startBolus(45, 45, "canceling");
+        var b = p.snapshot().bolus as Bolus;
+        var c = new Ask(:checking);
+        c.bolusId = b.id;
+        c.tenths = 45;
+        c.start();
+        var t0 = System.getTimer();
+        p.answerNext();
+        p.namesBolus = false;
+        c.tick(t0 + 1000);
+        var ok = check(logger, "gone from the state: a check", kinds(p), "check check ");
+        p.answerNext();
+        ok &= check(logger, "answered canceling", c.kind, :canceling);
+        c.tick(t0 + 3000);
+        c.tick(t0 + 5000);
+        ok &= check(logger, "no second check within 10 s", kinds(p), "check check ");
+        c.tick(t0 + 12000);
+        ok &= check(logger, "another after 10 s", kinds(p), "check check check ");
+        p.answerNext();
+        c.tick(t0 + 69000);
+        ok &= check(logger, "still waiting before 70 s", c.waiting(), true);
+        c.tick(t0 + 71000);
+        ok &= check(logger, "ends within 70 s of the start", c.kind, :cancelNoAnswer);
+        return ok;
+    }
+
+    // Canceled seen in the phone's state shows the units delivered.
+    (:test)
+    function canceledFromState(logger as Logger) as Boolean {
+        var p = new StatePhone();
+        p.answerMs = 0;
+        Application.Storage.deleteValue("bolus");
+        app().phone = p;
+        p.startBolus(45, 45, "sent");
+        p.cancelOutcome = "canceling";
+        var id = (p.snapshot().bolus as Bolus).id;
+        var x = new Ask(:canceling);
+        x.bolusId = id;
+        x.tenths = 45;
+        x.start();
+        p.answerNext();
+        var s = new Snapshot();
+        var b = new Bolus(id, 45, 45, "canceled");
+        b.delivered = 1215;
+        s.bolus = b;
+        p.state = s;
+        x.tick(System.getTimer() + 1000);
+        var ok = check(logger, "canceled", x.kind, :canceled);
+        ok &= check(logger, "with the units delivered", x.delivered, 1215);
         return ok;
     }
 
@@ -477,7 +543,7 @@ module Tests {
         c.start();
         p.answerNext();
         b.outcome = "canceled";
-        c.look();
+        c.tick(System.getTimer() + 1000);
         var ok = check(logger, "the bolus left the state: check it", c.kind, :checking);
         ok &= check(logger, "a check for that bolus", (p.asked[1] as Array)[1], b.id);
         p.answerNext();

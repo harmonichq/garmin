@@ -1,6 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.System;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
@@ -88,7 +89,7 @@ class ResultView extends WatchUi.View {
     }
 
     function spin() as Void {
-        ask.tick();
+        ask.tick(System.getTimer());
         _turn = (_turn + 336) % 360;
         WatchUi.requestUpdate();
     }

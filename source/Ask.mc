@@ -9,7 +9,8 @@ const WAIT_MS = 70000;
 // One request and what came of it: a quote after Next, or Sending, Checking, Canceling or
 // Logging, then the result. It waits for one answer at a time, takes only the answer
 // whose id it is waiting for, and gives up after WAIT_MS: its screen's spinner calls
-// tick() while it waits.
+// tick() while it waits. A cancel, with the checks and follows after it, ends within
+// WAIT_MS of its start.
 class Ask {
     var kind as Symbol;
     var tenths as Number = 0;           // the bolus, in tenths of a unit
@@ -20,8 +21,10 @@ class Ask {
 
     private var _waiting as String or Null = null;
     private var _since as Number = 0;   // System.getTimer() when it was sent
-    private var _follow as Boolean = false;   // Canceling after a check: watch the phone's state
+    private var _follow as Boolean = false;   // Canceling: watch the phone's state
     private var _looked as Number = 0;
+    private var _cancelFrom as Number or Null = null;   // when this cancel's clock started
+    private var _checked as Number or Null = null;      // when following last sent a check
 
     function initialize(kind as Symbol) {
         self.kind = kind;
@@ -46,6 +49,8 @@ class Ask {
             return;
         }
         _since = System.getTimer();
+        if (kind == :canceling) { _cancelFrom = _since; }
+        if (_cancelFrom != null) { _since = _cancelFrom as Number; }
     }
 
     // Try again and Check again. Not sent sends a new bolus, if Actions would still offer
@@ -97,27 +102,40 @@ class Ask {
         } else {
             kind = o.equals("sent") ? :sent : o.equals("notSent") ? :notSent : :noAnswer;
         }
+        if (kind != :canceling) { endCancel(); }
         changed();
     }
 
+    // Keeps Canceling and watches the phone's state, on the clock the cancel started.
     private function follow() as Void {
+        if (_cancelFrom == null) { _cancelFrom = _since; }
         kind = :canceling;
         _follow = true;
-        _since = System.getTimer();
+        _since = _cancelFrom as Number;
+    }
+
+    private function endCancel() as Void {
+        _follow = false;
+        _cancelFrom = null;
+        _checked = null;
     }
 
     // Canceling ends when the phone's state shows how the cancel ended. A bolus that
-    // leaves the state is no longer running, so the watch checks it to learn which.
-    function look() as Void {
+    // leaves the state is no longer running, so the watch checks it to learn which, at
+    // most once every 10 seconds.
+    private function look(now as Number) as Void {
         var b = app().phone.snapshot().bolus;
         if (b == null || !b.id.equals(bolusId)) {
+            if (_checked != null && now - (_checked as Number) < 10000) { return; }
+            _checked = now;
             _follow = false;
             kind = :checking;
             start();
             changed();
         } else if (b.outcome.equals("canceled") || b.outcome.equals("cancelNoAnswer")) {
-            _follow = false;
             kind = b.outcome.equals("canceled") ? :canceled : :cancelNoAnswer;
+            delivered = b.delivered;
+            endCancel();
             changed();
         }
     }
@@ -129,6 +147,7 @@ class Ask {
         } else {
             kind = a.outcome.equals("canceled") ? :canceled : :cancelNoAnswer;
             delivered = a.delivered;
+            endCancel();
         }
         changed();
     }
@@ -139,11 +158,11 @@ class Ask {
         changed();
     }
 
-    function tick() as Void {
-        var now = System.getTimer();
+    // now: System.getTimer().
+    function tick(now as Number) as Void {
         if (_follow && now - _looked >= 1000) {
             _looked = now;
-            look();
+            look(now);
         }
         if ((_waiting != null || _follow) && now - _since >= WAIT_MS) { timeout(); }
     }
@@ -152,9 +171,9 @@ class Ask {
     function timeout() as Void {
         if (_waiting == null && !_follow) { return; }
         _waiting = null;
-        _follow = false;
         kind = kind == :quoting ? :quoteNoAnswer : kind == :logging ? :notLogged
-             : kind == :canceling ? :cancelNoAnswer : :noAnswer;
+             : kind == :canceling || _cancelFrom != null ? :cancelNoAnswer : :noAnswer;
+        endCancel();
         changed();
     }
 
