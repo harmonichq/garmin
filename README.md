@@ -23,16 +23,16 @@ Or open this folder in VS Code (Monkey C extension) and run *Monkey C: Build for
 
 ## Run in the simulator
 
-Do not run `bin/harmonic.prg` in the simulator. The app asks the phone for its state as it starts. Garmin's
-phone messaging in the simulator then looks for an Android phone over ADB, and shows an error when it
-finds none. To see the screens, use the tests or the screen pictures below: both run on the made-up
-phone, which never reaches for a phone.
+Run `bin/harmonic.prg` in the simulator only when it is linked to Harmonic's phone app in an Android
+emulator. On its own, the app asks for a phone over ADB as it starts, and the simulator shows an error.
+`docs/simulator.md` is the runbook, and `tools/simulator-link.sh up` sets up the link.
 
 ## Test
 
+A test build talks only to the made-up phone, so it runs in the simulator with no phone and no error.
+
 ```bash
-"$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -t -o bin/harmonic-test.prg -y <developer_key.der>
-"$SDK/bin/monkeydo" bin/harmonic-test.prg venu445mm -t
+HARMONIC_KEY=<developer_key.der> tools/simulator-link.sh test
 ```
 
 ## Sideload on the Venu 4 45mm

@@ -1,3 +1,4 @@
+import Toybox.Background;
 import Toybox.Communications;
 import Toybox.Lang;
 
@@ -7,6 +8,8 @@ typedef Link as interface {
     function listen(heard as Method(message as Object or Null) as Void) as Void;
     // Sends one message. If it cannot be delivered, `unsent` gets its id.
     function send(message as Dictionary, unsent as Method(id as String) as Void) as Void;
+    // The app is closing: what the phone sends from now on waits for it, if it can.
+    function close() as Void;
 };
 
 // Garmin's phone messaging: Garmin Connect, on the phone, passes messages to and from
@@ -18,9 +21,17 @@ class GarminLink {
     function initialize() {}
 
     // Registers with Garmin Connect on the first send, which is the refresh at start, so
-    // nothing reaches for the phone until the app runs.
+    // nothing reaches for the phone until the app runs. While the app is open it hears the
+    // phone itself: with the background listener registered, the watch hands that every
+    // phone message, open or not, and the open app hears none.
     function listen(heard as Method(message as Object or Null) as Void) as Void {
         _heard = heard;
+        Background.deletePhoneAppMessageEvent();
+    }
+
+    // Closed, the background listener keeps each state the phone sends (Listener).
+    function close() as Void {
+        Background.registerForPhoneAppMessageEvent();
     }
 
     function received(m as Communications.PhoneAppMessage) as Void {

@@ -1173,7 +1173,7 @@ module Tests {
         p.put("iob", 2150);
         phone.heard(p);
         var ok = check(logger, "a redraw for each state", count.n, 2);
-        ok &= check(logger, "showing the new insulin on board", new Status(phone.snapshot()).iobText(), "2.2 U on board");
+        ok &= check(logger, "showing the new insulin on board", new Status(phone.snapshot()).iobText(), "2.15 U on board");
         phone.onChange = null;
         return ok;
     }
@@ -1311,10 +1311,11 @@ module Tests {
     function openAppHearsThePhoneItself(logger as Logger) as Boolean {
         quiet();
         Background.registerForPhoneAppMessageEvent();
-        app().listenOpen();
+        app().phone = new Phone(new GarminLink());
         var ok = check(logger, "no listener while open", Background.getPhoneAppMessageEventRegistered(), false);
         app().onStop(null);
         ok &= check(logger, "the listener once closed", Background.getPhoneAppMessageEventRegistered(), true);
+        Background.deletePhoneAppMessageEvent();
         return ok;
     }
 

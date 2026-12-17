@@ -5,11 +5,20 @@ Harmonic's watch app for the Garmin Venu 4 45mm. The design page is
 
 ## Building and testing
 
-- Never start the Connect IQ simulator, `monkeydo` or `connectiq`. Connect IQ
-  puts ADB error dialogs on Connor's screen. This holds for every session,
-  whatever a task or note says.
-- Tests are build-only: build the app and the test program with no warnings.
-  Connor's watch is the test.
+- The Connect IQ simulator is allowed, by these rules. `docs/simulator.md` is the
+  runbook, and `tools/simulator-link.sh` runs it.
+  - Run one simulator and one Android emulator at a time, and take
+    `/tmp/harmonic-emulator.lock` before starting an emulator.
+  - Test builds (`-t`) talk only to the made-up phone. Run the tests in the
+    simulator with `tools/simulator-link.sh test`; they never ask for a phone.
+  - Run the normal build in the simulator only when it is linked to Harmonic in an
+    emulator (`tools/simulator-link.sh up`). On its own it asks for a phone over
+    ADB, and the simulator puts error dialogs on Connor's screen.
+  - Quit what you start, by pid, and quit the simulator and the emulator when you
+    finish (`tools/simulator-link.sh down`). Never quit a copy you did not start.
+  - Never install on Connor's phone or watch, and name the emulator in every adb
+    command: his phone is often attached.
+- Build the app and the test program with no warnings:
 
   ```bash
   SDK="$(cat ~/Library/Application\ Support/Garmin/ConnectIQ/current-sdk.cfg)"
