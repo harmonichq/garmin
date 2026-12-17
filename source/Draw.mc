@@ -106,29 +106,37 @@ module Draw {
         dc.clear();
         dc.fillRectangle(0, 0, 454, 454);
         var key = level == OLD_LEVEL ? Status.NONE : level;
-        var bands = _glow[key];
-        if (bands == null) {
+        var glow = _glowRef != null && _glowKey == key ? (_glowRef as Graphics.BufferedBitmapReference).get() : null;
+        if (glow == null) {
+            // Drawn once a level, as ~100 large circles; each frame copies the picture.
             var c = 0x4F86D6;
             var o = 0.50;
             if (level == Status.LOW) { c = 0xE0483A; o = 0.62; }
             else if (level == Status.HIGH) { c = 0xB98A1E; }
             else if (level == Status.OLD || level == Status.NONE) { c = 0x5C6470; o = 0.40; }
+            var ref = Graphics.createBufferedBitmap({:width => 454, :height => GLOW_H});
+            var bdc = (ref.get() as Graphics.BufferedBitmap).getDc();
+            bdc.setAntiAlias(false);
+            pen(bdc, 0);
+            bdc.clear();
+            bdc.fillRectangle(0, 0, 454, GLOW_H);
             // Centre (227, -70), radius 265; full strength inside 53 px, fading to none at 265.
-            bands = [] as Array<Number>;
-            for (var r = 265; r > 70; r -= 2) { bands.add(argb(255, dim(c, o * (265 - r) / 212.0))); }
-            _glow[key] = bands;
+            for (var r = 265; r > 70; r -= 2) {
+                bdc.setFill(argb(255, dim(c, o * (265 - r) / 212.0)));
+                bdc.fillCircle(227, -70, r);
+            }
+            _glowRef = ref;
+            _glowKey = key;
+            glow = ref.get();
         }
-        var r = 265;
-        for (var i = 0; i < bands.size(); i++) {
-            dc.setFill(bands[i]);
-            dc.fillCircle(227, -70, r);
-            r -= 2;
-        }
+        dc.drawBitmap(0, 0, glow as Graphics.BufferedBitmap);
         dc.setAntiAlias(true);
     }
 
+    const GLOW_H = 196;   // the glow's circles end at y 195
+    var _glowRef as Graphics.BufferedBitmapReference or Null = null;
+    var _glowKey as Number = -1;
     const OLD_LEVEL = Status.OLD;
-    var _glow as Dictionary<Number, Array<Number> > = {};
 
     // The page dots on the left: Glucose, then Actions.
     function pages(dc as Graphics.Dc, page as Number) as Void {
@@ -176,8 +184,29 @@ module Draw {
         return t;
     }
 
-    // A raised button: soft shadow below, lit gradient, bright top edge.
+    // A raised button: soft shadow below, lit gradient, bright top edge. Each kind of
+    // button is drawn once into a picture, which each frame copies: filling with the
+    // gradient textures costs hundreds of milliseconds a frame.
     function button(dc as Graphics.Dc, x as Number, y as Number, w as Number, h as Number, r as Number, lit as Array<Number>) as Void {
+        var key = lit[0] + "/" + lit[1] + "/" + w + "/" + h + "/" + r;
+        var ref = _buttons[key];
+        var bmp = ref != null ? ref.get() : null;
+        if (bmp == null) {
+            ref = Graphics.createBufferedBitmap({:width => w + 20, :height => h + 20});
+            var bdc = (ref.get() as Graphics.BufferedBitmap).getDc();
+            bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
+            bdc.clear();
+            bdc.setAntiAlias(true);
+            drawButton(bdc, 10, 5, w, h, r, lit);
+            _buttons[key] = ref;
+            bmp = ref.get();
+        }
+        dc.drawBitmap(x - 10, y - 5, bmp as Graphics.BufferedBitmap);
+    }
+
+    var _buttons as Dictionary<String, Graphics.BufferedBitmapReference> = {};
+
+    function drawButton(dc as Graphics.Dc, x as Number, y as Number, w as Number, h as Number, r as Number, lit as Array<Number>) as Void {
         var shade = [[10, 0.10], [7, 0.14], [4, 0.20], [2, 0.28]];
         for (var i = 0; i < shade.size(); i++) {
             var e = shade[i][0] as Number;

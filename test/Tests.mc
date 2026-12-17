@@ -1,4 +1,5 @@
 import Toybox.Application;
+import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Test;
@@ -1080,6 +1081,31 @@ module Tests {
         p.deliver(state(Time.now().value() + 5, {"id" => "b3", "units" => 45, "carbs" => 0, "outcome" => "sent", "running" => true}));
         c.tick(System.getTimer() + 1000);
         ok &= check(logger, "the state shows it sent", c.kind, :sent);
+        return ok;
+    }
+
+    // A page draws fast enough to swipe: after its first draw, each redraw of Glucose
+    // and of Actions, on the no-state screen, takes under 150 ms in the simulator.
+    (:test)
+    function pagesDrawFast(logger as Logger) as Boolean {
+        quiet();
+        app().phone = new Phone(new MadeUp());
+        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
+        var g = new GlucoseView();
+        var a = new ActionsView();
+        g.onUpdate(bdc);
+        a.onUpdate(bdc);
+        var t0 = System.getTimer();
+        g.onUpdate(bdc);
+        var tg = System.getTimer() - t0;
+        t0 = System.getTimer();
+        a.onUpdate(bdc);
+        var ta = System.getTimer() - t0;
+        g.onHide();
+        a.onHide();
+        logger.debug("Glucose " + tg + " ms, Actions " + ta + " ms");
+        var ok = check(logger, "Glucose under 150 ms", tg < 150, true);
+        ok &= check(logger, "Actions under 150 ms", ta < 150, true);
         return ok;
     }
 }
