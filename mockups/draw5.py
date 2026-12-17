@@ -190,3 +190,7 @@ shoot("compare", int(220+3*CW), int(70+4*(N*Z+30)), s)
 
 # Round 2: A at half screen, larger
 shoot("field-a-half", int(60+5*(N*.8+30)), int(110+N*.8), "".join(T(30+j*(N*.8+30)+N*.4, 40, cap, 28, CAPC) + f'<g transform="translate({30+j*(N*.8+30)} 70) scale(.8)">{watch("2 Fields", 0, lambda c: field_a(c, st))}</g>' for j, (st, cap) in enumerate(STATES)))
+
+# Round 3, Connor's pick: B on the full screen, A's half screen with its chart, A everywhere smaller
+def field_pick(c, st): return field_b(c, st) if c["height"] == N else field_a(c, st)
+sheet("chosen", "Full screen B, half screen with chart, smaller A", field_pick)
