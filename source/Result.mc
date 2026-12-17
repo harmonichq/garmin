@@ -54,12 +54,6 @@ class ResultView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    // Try again or Check again shows, for a result that stays open until he acts.
-    function hasButton() as Boolean {
-        var k = ask.kind;
-        return k == :notSent || k == :notLogged || k == :noAnswer || k == :cancelNoAnswer;
-    }
-
     // "4.5 U" or "20 g".
     function amount() as String {
         var k = ask.kind;
@@ -207,7 +201,7 @@ class ResultDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function press(x as Number, y as Number, down as Boolean) as Void {
-        var h = down && _view.hasButton() && onButton(x, y);
+        var h = down && _view.ask.hasButton() && onButton(x, y);
         if (h != _view.held) {
             _view.held = h;
             WatchUi.requestUpdate();
