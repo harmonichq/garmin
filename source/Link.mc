@@ -13,12 +13,14 @@ typedef Link as interface {
 // Harmonic's phone app.
 class GarminLink {
     private var _heard as Method(message as Object or Null) as Void or Null = null;
+    private var _listening as Boolean = false;
 
     function initialize() {}
 
+    // Registers with Garmin Connect on the first send, which is the refresh at start, so
+    // nothing reaches for the phone until the app runs.
     function listen(heard as Method(message as Object or Null) as Void) as Void {
         _heard = heard;
-        Communications.registerForPhoneAppMessages(method(:received));
     }
 
     function received(m as Communications.PhoneAppMessage) as Void {
@@ -26,6 +28,10 @@ class GarminLink {
     }
 
     function send(message as Dictionary, unsent as Method(id as String) as Void) as Void {
+        if (!_listening) {
+            Communications.registerForPhoneAppMessages(method(:received));
+            _listening = true;
+        }
         Communications.transmit(message, null, new Delivery(message["id"] as String, unsent));
     }
 }

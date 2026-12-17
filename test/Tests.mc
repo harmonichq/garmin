@@ -312,6 +312,7 @@ module Tests {
         var p = new MadeUp();
         p.answerMs = 0;
         app().phone = new Phone(p);
+        p.push();
         return p;
     }
 
@@ -816,7 +817,9 @@ module Tests {
     // Before any state, the watch does not know whether a bolus is running.
     (:test)
     function noStateNoBolus(logger as Logger) as Boolean {
-        var p = quiet();
+        quiet();
+        var p = new MadeUp();
+        app().phone = new Phone(p);
         var ok = check(logger, "no state: Bolus is dark", bolusOffered(), false);
         ok &= check(logger, "and no reading", app().phone.snapshot().readings.size(), 0);
         p.deliver(state(Time.now().value(), null));

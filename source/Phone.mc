@@ -47,6 +47,8 @@ class Snapshot {
     var bolus as Bolus or Null = null;              // the current bolus, or none
 }
 
+var seeded as Boolean = false;   // random ids are seeded once a run
+
 // Everything the watch shows comes from here, and every request goes through here, as
 // the messages in the system spec over a Link. Each request returns its id, and its
 // answer comes back to `done` carrying that id, once, and only while it is waited for.
@@ -68,7 +70,10 @@ class Phone {
         _state = new Snapshot();
         _state.pump = false;   // until the phone says, the watch cannot tell whether a bolus is running
         _sent = Application.Storage.getValue("bolus") as Array or Null;
-        Math.srand(System.getTimer() + Time.now().value());
+        if (!$.seeded) {
+            Math.srand(System.getTimer() + Time.now().value());
+            $.seeded = true;
+        }
         link.listen(method(:heard));
     }
 
@@ -191,7 +196,8 @@ class Phone {
         if (isQuote) {
             var units = number(m["units"]);
             var carbs = number(m["carbs"]);
-            if (units == null || carbs == null) { return; }
+            // Only a quote for the carbs asked about ends the wait.
+            if (units == null || carbs == null || carbs != r[2]) { return; }
             a.tenths = units;
             a.carbs = carbs;
         } else {
