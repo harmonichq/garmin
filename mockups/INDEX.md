@@ -1,1 +1,2 @@
 - watch app and glance · locked · no issue yet · docs/design/watch-app.md · mockups/round-4/final.png
+- data field · locked · #6 · docs/design/data-field.md · mockups/field/field-chosen.png
