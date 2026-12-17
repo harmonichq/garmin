@@ -1,0 +1,22 @@
+in-range
+  Harmonic: state saved while closed
+  published [[1797550514, 130], [1797550814, 142]]
+  Glucose window lit share 10.9%; differs from forced in 1.2% of pixels: match
+new-reading
+  Harmonic: state saved while closed
+  published [[1797550880, 142], [1797551000, 64]]
+  Glucose window lit share 8.8%; differs from forced in 0.0% of pixels: match
+old
+  Harmonic: state saved while closed
+  published [[1797549628, 130], [1797549928, 118]]
+  Glucose window lit share 9.6%; differs from forced in 0.1% of pixels: match
+too-old
+  Harmonic: state saved while closed
+  published [[1797548511, 130], [1797548811, 118]]
+  Glucose window lit share 2.3%; differs from forced in 0.0% of pixels: match
+  publisher run 1 printed nothing; again
+no-reading
+  Harmonic: state saved while closed
+  published []
+  Glucose window lit share 3.5%; differs from forced in 1.5% of pixels: match
+ALL MATCH
