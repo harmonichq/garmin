@@ -26,6 +26,8 @@ function keepState(m as Object or Null) as Void {
     if (!(m instanceof Dictionary) || !"state".equals(m["type"])) { return; }
     try {
         Application.Storage.setValue("state", m as Application.PropertyValueType);
+        System.println("Harmonic: state saved while closed");
     } catch (e) {
+        System.println("Harmonic: state not saved: " + e.getErrorMessage());
     }
 }

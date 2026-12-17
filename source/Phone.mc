@@ -237,7 +237,17 @@ class Phone {
         if (!(type instanceof String)) { return; }
         if (type.equals("state")) {
             var s = readState(m);
-            if (s == null || (_stateAt != null && s.now < (_stateAt as Number))) { return; }
+            if (s == null) {
+                System.println("Harmonic: state ignored: malformed");
+                return;
+            }
+            if (_stateAt != null && s.now < (_stateAt as Number)) {
+                System.println("Harmonic: state ignored: older than the one shown");
+                return;
+            }
+            // Never a glucose value: how many readings, and how old the newest is.
+            var n = s.readings.size();
+            System.println("Harmonic: state shown: " + n + " readings" + (n == 0 ? "" : ", newest " + ((Time.now().value() - s.readings[n - 1][0]) / 60) + " min old"));
             _stateAt = s.now;
             _state = s;
             keepState(m);
