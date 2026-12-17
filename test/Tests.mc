@@ -824,7 +824,7 @@ module Tests {
         units.touch(382, 194);
         ok &= check(logger, "plus held", uv.held, :plus);
         units.flash.done();
-        ok &= check(logger, "minus then plus", uv.dose.text(), "4.5");
+        ok &= check(logger, "minus then plus", uv.dose.text(), "4.50");
         units.touch(227, 356);
         ok &= check(logger, "Deliver held", uv.held, :deliver);
 
