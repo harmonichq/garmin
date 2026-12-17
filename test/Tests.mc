@@ -11,7 +11,7 @@ module Tests {
     const MIN = 60;
 
     // A snapshot with one reading `ago` seconds old and the given boluses.
-    function snap(value as Number, ago as Number, iob as Float or Null, boluses as Array<[Number, Float]>) as Snapshot {
+    function snap(value as Number, ago as Number, iob as Number or Null, boluses as Array<[Number, Number]>) as Snapshot {
         var s = new Snapshot();
         s.now = NOW;
         s.readings = [[NOW - ago - 10 * MIN, 120], [NOW - ago - 5 * MIN, 130], [NOW - ago, value]] as Array<[Number, Number]>;
@@ -31,14 +31,14 @@ module Tests {
     (:test)
     function readingAgeAndLevel(logger as Logger) as Boolean {
         var ok = true;
-        ok &= check(logger, "3 min", new Status(snap(142, 3 * MIN, 2.4, [])).ageText(), "3 min ago");
-        ok &= check(logger, "level at 3 min", new Status(snap(142, 3 * MIN, 2.4, [])).level(), Status.IN_RANGE);
-        ok &= check(logger, "10 min is still current", new Status(snap(142, 10 * MIN, 2.4, [])).level(), Status.IN_RANGE);
-        ok &= check(logger, "just over 10 min is old", new Status(snap(142, 10 * MIN + 1, 2.4, [])).level(), Status.OLD);
-        ok &= check(logger, "old shows its age", new Status(snap(64, 25 * MIN, 2.4, [])).ageText(), "25 min ago");
-        ok &= check(logger, "30 min is still old", new Status(snap(64, 30 * MIN, 2.4, [])).level(), Status.OLD);
-        ok &= check(logger, "over 30 min is no reading", new Status(snap(64, 30 * MIN + 1, 2.4, [])).level(), Status.NONE);
-        ok &= check(logger, "no reading words", new Status(snap(64, 40 * MIN, 2.4, [])).ageText(), "No reading");
+        ok &= check(logger, "3 min", new Status(snap(142, 3 * MIN, 2400, [])).ageText(), "3 min ago");
+        ok &= check(logger, "level at 3 min", new Status(snap(142, 3 * MIN, 2400, [])).level(), Status.IN_RANGE);
+        ok &= check(logger, "10 min is still current", new Status(snap(142, 10 * MIN, 2400, [])).level(), Status.IN_RANGE);
+        ok &= check(logger, "just over 10 min is old", new Status(snap(142, 10 * MIN + 1, 2400, [])).level(), Status.OLD);
+        ok &= check(logger, "old shows its age", new Status(snap(64, 25 * MIN, 2400, [])).ageText(), "25 min ago");
+        ok &= check(logger, "30 min is still old", new Status(snap(64, 30 * MIN, 2400, [])).level(), Status.OLD);
+        ok &= check(logger, "over 30 min is no reading", new Status(snap(64, 30 * MIN + 1, 2400, [])).level(), Status.NONE);
+        ok &= check(logger, "no reading words", new Status(snap(64, 40 * MIN, 2400, [])).ageText(), "No reading");
         var empty = new Snapshot();
         empty.now = NOW;
         ok &= check(logger, "no readings at all", new Status(empty).level(), Status.NONE);
@@ -48,10 +48,10 @@ module Tests {
     (:test)
     function readingBands(logger as Logger) as Boolean {
         var ok = true;
-        ok &= check(logger, "69 is low", new Status(snap(69, MIN, 0.0, [])).level(), Status.LOW);
-        ok &= check(logger, "70 is in range", new Status(snap(70, MIN, 0.0, [])).level(), Status.IN_RANGE);
-        ok &= check(logger, "180 is in range", new Status(snap(180, MIN, 0.0, [])).level(), Status.IN_RANGE);
-        ok &= check(logger, "181 is high", new Status(snap(181, MIN, 0.0, [])).level(), Status.HIGH);
+        ok &= check(logger, "69 is low", new Status(snap(69, MIN, 0, [])).level(), Status.LOW);
+        ok &= check(logger, "70 is in range", new Status(snap(70, MIN, 0, [])).level(), Status.IN_RANGE);
+        ok &= check(logger, "180 is in range", new Status(snap(180, MIN, 0, [])).level(), Status.IN_RANGE);
+        ok &= check(logger, "181 is high", new Status(snap(181, MIN, 0, [])).level(), Status.HIGH);
         return ok;
     }
 
@@ -59,16 +59,16 @@ module Tests {
     (:test)
     function ageRedraw(logger as Logger) as Boolean {
         var ok = true;
-        ok &= check(logger, "next minute", new Status(snap(142, 3 * MIN + 20, 2.4, [])).nextChange(), 40);
-        ok &= check(logger, "on the minute", new Status(snap(142, 4 * MIN, 2.4, [])).nextChange(), 60);
-        ok &= check(logger, "turns old just after 10 min", new Status(snap(142, 10 * MIN, 2.4, [])).nextChange(), 1);
-        ok &= check(logger, "old, next minute", new Status(snap(64, 25 * MIN, 2.4, [])).nextChange(), 60);
-        ok &= check(logger, "turns to no reading just after 30 min", new Status(snap(64, 30 * MIN, 2.4, [])).nextChange(), 1);
-        ok &= check(logger, "no reading still redraws each minute", new Status(snap(64, 40 * MIN + 20, 2.4, [])).nextChange(), 40);
+        ok &= check(logger, "next minute", new Status(snap(142, 3 * MIN + 20, 2400, [])).nextChange(), 40);
+        ok &= check(logger, "on the minute", new Status(snap(142, 4 * MIN, 2400, [])).nextChange(), 60);
+        ok &= check(logger, "turns old just after 10 min", new Status(snap(142, 10 * MIN, 2400, [])).nextChange(), 1);
+        ok &= check(logger, "old, next minute", new Status(snap(64, 25 * MIN, 2400, [])).nextChange(), 60);
+        ok &= check(logger, "turns to no reading just after 30 min", new Status(snap(64, 30 * MIN, 2400, [])).nextChange(), 1);
+        ok &= check(logger, "no reading still redraws each minute", new Status(snap(64, 40 * MIN + 20, 2400, [])).nextChange(), 40);
         var empty = new Snapshot();
         empty.now = NOW;
         ok &= check(logger, "no readings at all, each minute", new Status(empty).nextChange(), 60);
-        var s = snap(142, 3 * MIN + 20, 2.4, []);
+        var s = snap(142, 3 * MIN + 20, 2400, []);
         s.bolus = new Bolus("a", 45, 45, "sending");
         s.bolus.until = NOW + 20;
         ok &= check(logger, "the saved bolus's end comes first", new Status(s).nextChange(), 20);
@@ -77,7 +77,7 @@ module Tests {
 
     (:test)
     function noInsulinOnBoard(logger as Logger) as Boolean {
-        var s = snap(142, 3 * MIN, null, [[NOW - 40 * MIN, 3.2]] as Array<[Number, Float]>);
+        var s = snap(142, 3 * MIN, null, [[NOW - 40 * MIN, 3200]] as Array<[Number, Number]>);
         var ok = check(logger, "no line", new Status(s).iobText(), null);
         ok &= check(logger, "no last bolus either", new Status(s).lastBolusText(), null);
         return ok;
@@ -89,7 +89,7 @@ module Tests {
         var names = ["doubleUp", "singleUp", "fortyFiveUp", "flat", "fortyFiveDown", "singleDown", "doubleDown"];
         var angles = [90, 90, 45, 0, -45, -90, -90];
         for (var i = 0; i < names.size(); i++) {
-            var s = snap(142, MIN, 0.0, []);
+            var s = snap(142, MIN, 0, []);
             s.trend = names[i] as String;
             ok &= check(logger, names[i] as String, new Status(s).arrow(), angles[i]);
         }
@@ -101,11 +101,11 @@ module Tests {
     (:test)
     function lastBolusShown(logger as Logger) as Boolean {
         var ok = true;
-        var s = snap(142, 3 * MIN, 2.4, [[NOW - 135 * MIN, 2.0], [NOW - 40 * MIN, 3.2]] as Array<[Number, Float]>);
+        var s = snap(142, 3 * MIN, 2400, [[NOW - 135 * MIN, 2000], [NOW - 40 * MIN, 3200]] as Array<[Number, Number]>);
         ok &= check(logger, "under an hour", new Status(s).lastBolusText(), "Bolus 3.2 U, 40m ago");
-        s = snap(288, 3 * MIN, 12.4, [[NOW - (4 * 60 + 48) * MIN, 12.6]] as Array<[Number, Float]>);
+        s = snap(288, 3 * MIN, 12400, [[NOW - (4 * 60 + 48) * MIN, 12600]] as Array<[Number, Number]>);
         ok &= check(logger, "longest", new Status(s).lastBolusText(), "Bolus 12.6 U, 4h 48m ago");
-        s = snap(142, 3 * MIN, 0.4, [[NOW - 5 * 60 * MIN, 5.0]] as Array<[Number, Float]>);
+        s = snap(142, 3 * MIN, 400, [[NOW - 5 * 60 * MIN, 5000]] as Array<[Number, Number]>);
         ok &= check(logger, "exactly five hours", new Status(s).lastBolusText(), "Bolus 5.0 U, 5h 0m ago");
         return ok;
     }
@@ -113,11 +113,11 @@ module Tests {
     (:test)
     function lastBolusHidden(logger as Logger) as Boolean {
         var ok = true;
-        var s = snap(142, 3 * MIN, 0.0, [[NOW - 40 * MIN, 3.2]] as Array<[Number, Float]>);
+        var s = snap(142, 3 * MIN, 0, [[NOW - 40 * MIN, 3200]] as Array<[Number, Number]>);
         ok &= check(logger, "no insulin on board", new Status(s).lastBolusText(), null);
-        s = snap(142, 3 * MIN, 0.3, [[NOW - 5 * 60 * MIN - 1, 5.0]] as Array<[Number, Float]>);
+        s = snap(142, 3 * MIN, 300, [[NOW - 5 * 60 * MIN - 1, 5000]] as Array<[Number, Number]>);
         ok &= check(logger, "over five hours ago", new Status(s).lastBolusText(), null);
-        s = snap(142, 3 * MIN, 2.4, []);
+        s = snap(142, 3 * MIN, 2400, []);
         ok &= check(logger, "no bolus", new Status(s).lastBolusText(), null);
         return ok;
     }
@@ -125,7 +125,7 @@ module Tests {
     (:test)
     function bolusInProgress(logger as Logger) as Boolean {
         var ok = true;
-        var s = snap(142, 3 * MIN, 2.4, [[NOW - 40 * MIN, 3.2]] as Array<[Number, Float]>);
+        var s = snap(142, 3 * MIN, 2400, [[NOW - 40 * MIN, 3200]] as Array<[Number, Number]>);
         s.bolus = new Bolus("a", 50, 0, "sent");
         s.bolus.running = true;
         ok &= check(logger, "running state", new Status(s).bolusState(), :running);
@@ -152,7 +152,7 @@ module Tests {
         var ok = true;
         var names = ["canceling", "cancelNoAnswer", "sent"];
         for (var i = 0; i < names.size(); i++) {
-            var s = snap(142, 3 * MIN, 2.4, []);
+            var s = snap(142, 3 * MIN, 2400, []);
             s.pump = false;
             s.bolus = new Bolus("a", 50, 0, names[i] as String);
             s.bolus.running = true;
@@ -171,7 +171,7 @@ module Tests {
                     "notSent" => :none, "canceled" => :none};
         var names = want.keys();
         for (var i = 0; i < names.size(); i++) {
-            var s = snap(142, 3 * MIN, 2.4, []);
+            var s = snap(142, 3 * MIN, 2400, []);
             s.bolus = new Bolus("a", 45, 45, names[i] as String);
             ok &= check(logger, names[i] as String, new Status(s).bolusState(), want[names[i]]);
         }
@@ -195,9 +195,9 @@ module Tests {
     function chartSpan(logger as Logger) as Boolean {
         var ok = true;
         var c = new Chart();
-        var s = snap(142, 3 * MIN, 2.4, []);
+        var s = snap(142, 3 * MIN, 2400, []);
         ok &= check(logger, "current: ends at the reading", c.span(s).toString(), [NOW - 3 * MIN - 3 * 3600, NOW - 3 * MIN].toString());
-        s = snap(64, 25 * MIN, 2.4, []);
+        s = snap(64, 25 * MIN, 2400, []);
         ok &= check(logger, "old: ends at now", c.span(s).toString(), [NOW - 3 * 3600, NOW].toString());
         c.hours = 24;
         ok &= check(logger, "24 hours", c.span(s).toString(), [NOW - 24 * 3600, NOW].toString());
@@ -210,9 +210,9 @@ module Tests {
     function chartScale(logger as Logger) as Boolean {
         var ok = true;
         var c = new Chart();
-        ok &= check(logger, "usual", c.scale(snap(142, MIN, 0.0, [])).toString(), [45, 215].toString());
-        ok &= check(logger, "high reading widens the top", c.scale(snap(300, MIN, 0.0, [])).toString(), [45, 305].toString());
-        ok &= check(logger, "40 widens the bottom", c.scale(snap(40, MIN, 0.0, [])).toString(), [35, 215].toString());
+        ok &= check(logger, "usual", c.scale(snap(142, MIN, 0, [])).toString(), [45, 215].toString());
+        ok &= check(logger, "high reading widens the top", c.scale(snap(300, MIN, 0, [])).toString(), [45, 305].toString());
+        ok &= check(logger, "40 widens the bottom", c.scale(snap(40, MIN, 0, [])).toString(), [35, 215].toString());
         return ok;
     }
 
@@ -223,7 +223,7 @@ module Tests {
         c.hours = 24;
         // With the chart ending now: 1280 min ago sits left of the "70", 900 and 40 do not,
         // and 25 hours ago is off the chart.
-        var s = snap(64, 25 * MIN, 2.4, [[NOW - 25 * 60 * MIN, 1.0], [NOW - 1280 * MIN, 4.0], [NOW - 900 * MIN, 6.5], [NOW - 40 * MIN, 3.2]] as Array<[Number, Float]>);
+        var s = snap(64, 25 * MIN, 2400, [[NOW - 25 * 60 * MIN, 1000], [NOW - 1280 * MIN, 4000], [NOW - 900 * MIN, 6500], [NOW - 40 * MIN, 3200]] as Array<[Number, Number]>);
         var d = c.dots(s);
         ok &= check(logger, "kept", d.size(), 2);
         ok &= check(logger, "first kept is 900 min ago", (d[0] + 0.5).toNumber(), (34 + 380 * (1440 - 900) / 1440.0 + 0.5).toNumber());
@@ -798,8 +798,8 @@ module Tests {
         var ok = check(logger, "reading", s.readings[1][1], 142);
         ok &= check(logger, "its time", s.readings[1][0], now - 180);
         ok &= check(logger, "trend", s.trend, "flat");
-        ok &= check(logger, "insulin on board, from thousandths", (s.iob as Float).format("%.3f"), "2.400");
-        ok &= check(logger, "last bolus, from thousandths", s.boluses[0][1].format("%.3f"), "4.500");
+        ok &= check(logger, "insulin on board, in thousandths", s.iob, 2400);
+        ok &= check(logger, "last bolus, in thousandths", s.boluses[0][1], 4500);
         ok &= check(logger, "pump", s.pump, true);
         var b = s.bolus as Bolus;
         ok &= check(logger, "bolus id", b.id, "b1");
@@ -971,6 +971,102 @@ module Tests {
         var ok = check(logger, "restarted: Check again", new Status(app().phone.snapshot()).bolusState(), :noAnswer);
         q.deliver(state(now + 1, {"id" => id, "units" => 45, "carbs" => 30, "outcome" => "sent", "running" => true}));
         ok &= check(logger, "named by the phone: Cancel bolus", new Status(app().phone.snapshot()).bolusState(), :running);
+        return ok;
+    }
+
+    // Insulin on board and past boluses are whole thousandths, rounded once, like units
+    // delivered.
+    (:test)
+    function thousandthsRoundedOnce(logger as Logger) as Boolean {
+        var s = snap(142, 3 * MIN, 1250, [[NOW - 40 * MIN, 1050]] as Array<[Number, Number]>);
+        var ok = check(logger, "1250 on board", new Status(s).iobText(), "1.3 U on board");
+        ok &= check(logger, "1050 last bolus", new Status(s).lastBolusText(), "Bolus 1.1 U, 40m ago");
+        return ok;
+    }
+
+    // A cancel followed to a check that cannot say how it ended: Bolus may still be
+    // running, and Try again cancels again.
+    (:test)
+    function cancelCheckFails(logger as Logger) as Boolean {
+        var p = quiet();
+        var x = new Ask(:canceling);
+        x.bolusId = "b1";
+        x.tenths = 45;
+        x.start();
+        p.deliver(result(sent(p, 0)["id"] as String, "canceling"));
+        p.deliver(state(Time.now().value() + 1, null));
+        x.tick(System.getTimer() + 1000);
+        var ok = check(logger, "checking", x.kind, :checking);
+        p.deliver(result(sent(p, 1)["id"] as String, "noAnswer"));
+        ok &= check(logger, "check no answer: may still be running", x.kind, :cancelNoAnswer);
+        x.retry();
+        ok &= check(logger, "Try again cancels again", sent(p, 2)["type"], "cancel");
+
+        var c = new Ask(:checking);
+        c.bolusId = "b2";
+        c.start();
+        p.deliver(result(sent(p, 3)["id"] as String, "cancelNoAnswer"));
+        ok &= check(logger, "a check answered cancelNoAnswer", c.kind, :cancelNoAnswer);
+
+        p = quiet();
+        x = new Ask(:canceling);
+        x.bolusId = "b1";
+        x.start();
+        p.deliver(result(sent(p, 0)["id"] as String, "canceling"));
+        p.deliver(state(Time.now().value() + 1, null));
+        p.fails = true;
+        x.tick(System.getTimer() + 1000);
+        p.answerNext();   // the cancel's own answer, no longer waited for
+        p.answerNext();   // the check, which could not be sent
+        ok &= check(logger, "an unsent check during a cancel", x.kind, :cancelNoAnswer);
+        return ok;
+    }
+
+    // Following a cancel reads the phone's own state, so the bolus the watch saved does
+    // not hold back the check.
+    (:test)
+    function followReadsPhoneState(logger as Logger) as Boolean {
+        var p = quiet();
+        var a = new Ask(:sending);
+        a.tenths = 45;
+        a.start();
+        var id = a.bolusId as String;
+        p.deliver(result(id, "sent"));
+        var x = new Ask(:canceling);
+        x.bolusId = id;
+        x.start();
+        p.deliver(result(sent(p, 1)["id"] as String, "canceling"));
+        p.deliver(state(Time.now().value() + 1, null));
+        x.tick(System.getTimer() + 1000);
+        var ok = check(logger, "a check at once", x.kind, :checking);
+        ok &= check(logger, "for that bolus", sent(p, 2)["bolusId"], id);
+        return ok;
+    }
+
+    // A check that finds the bolus still sending shows Sending, then No answer with Check
+    // again if nothing more is heard.
+    (:test)
+    function checkFindsSending(logger as Logger) as Boolean {
+        var p = quiet();
+        var c = new Ask(:checking);
+        c.bolusId = "b1";
+        c.tenths = 45;
+        c.start();
+        p.deliver(result(sent(p, 0)["id"] as String, "sending"));
+        var ok = check(logger, "Sending", c.kind, :sending);
+        ok &= check(logger, "still waiting", c.waiting(), true);
+        c.tick(System.getTimer() + 71000);
+        ok &= check(logger, "then no answer", c.kind, :noAnswer);
+        c.retry();
+        ok &= check(logger, "Check again checks", sent(p, 1)["type"], "check");
+
+        c = new Ask(:checking);
+        c.bolusId = "b3";
+        c.start();
+        p.deliver(result(sent(p, 2)["id"] as String, "sending"));
+        p.deliver(state(Time.now().value() + 5, {"id" => "b3", "units" => 45, "carbs" => 0, "outcome" => "sent", "running" => true}));
+        c.tick(System.getTimer() + 1000);
+        ok &= check(logger, "the state shows it sent", c.kind, :sent);
         return ok;
     }
 }

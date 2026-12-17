@@ -31,7 +31,7 @@ class MadeUp {
     private var _bolus as Bolus or Null = null;
     private var _last as Bolus or Null = null;   // the bolus last dropped from the state
     private var _endsAt as Number = 0;
-    private var _given as Array<[Number, Float]> = [];
+    private var _given as Array<[Number, Number]> = [];   // [time, thousandths]
     private var _ids as Number = 0;
     private var _timer as Timer.Timer or Null = null;
     private var _queue as Array<Array> = [];   // [id, what, unsent, carbs, bolus id], answered oldest first
@@ -96,11 +96,11 @@ class MadeUp {
         }
         s.readings = _cached;
         s.trend = reading.equals("inRange") || reading.equals("high") ? "fortyFiveUp" : "fortyFiveDown";
-        var iob = 2.4;
+        var iob = 2400;
         for (var i = 0; i < _given.size(); i++) { iob += _given[i][1]; }
         s.iob = iob;
-        s.boluses = [[s.now - 1280 * 60, 4.0], [s.now - 900 * 60, 6.5], [s.now - 340 * 60, 5.0],
-                     [s.now - 135 * 60, 2.0], [s.now - 40 * 60, 3.2]] as Array<[Number, Float]>;
+        s.boluses = [[s.now - 1280 * 60, 4000], [s.now - 900 * 60, 6500], [s.now - 340 * 60, 5000],
+                     [s.now - 135 * 60, 2000], [s.now - 40 * 60, 3200]] as Array<[Number, Number]>;
         s.boluses.addAll(_given);
         s.pump = pumpConnected;
         if (_bolus != null) {
@@ -112,10 +112,8 @@ class MadeUp {
                 _bolus = null;
             }
         }
-        var given = [];
-        for (var i = 0; i < s.boluses.size(); i++) { given.add([s.boluses[i][0], Math.round(s.boluses[i][1] * 1000).toNumber()]); }
         var out = {"v" => 1, "type" => "state", "now" => s.now, "readings" => s.readings, "trend" => s.trend,
-                   "iob" => Math.round((s.iob as Float) * 1000).toNumber(), "boluses" => given, "pump" => s.pump};
+                   "iob" => s.iob, "boluses" => s.boluses, "pump" => s.pump};
         if (_bolus != null) {
             var b = _bolus as Bolus;
             var d = {"id" => b.id, "units" => b.tenths, "carbs" => b.carbs, "outcome" => b.outcome, "running" => b.running};
@@ -194,14 +192,14 @@ class MadeUp {
                 a.delivered = b.tenths * 27;   // made up: about a quarter went in
                 b.delivered = a.delivered;
                 var n = _given.size();
-                if (n > 0) { _given[n - 1] = [_given[n - 1][0], (a.delivered as Number) / 1000.0]; }
+                if (n > 0) { _given[n - 1] = [_given[n - 1][0], a.delivered as Number]; }
             }
         } else {
             var outcome = what == :bolus ? deliverOutcome : checkOutcome;
             if (b.outcome.equals("sending") || b.outcome.equals("noAnswer")) {
                 b.outcome = outcome;
                 if (outcome.equals("sent")) {
-                    _given.add([Time.now().value(), b.tenths / 10.0]);
+                    _given.add([Time.now().value(), b.tenths * 100]);
                     _endsAt = Time.now().value() + deliverySeconds(b.tenths);
                 }
             }

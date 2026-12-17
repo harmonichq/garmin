@@ -90,7 +90,10 @@ class Ask {
     }
 
     // The answer to a bolus or a check. A check can find the bolus canceled, or still
-    // being canceled; then Canceling follows the phone's state.
+    // being canceled; then Canceling follows the phone's state. It can find it still
+    // sending; then Sending follows the phone's state until the check's wait ends.
+    // During a cancel, a check that cannot say how it ended is Bolus may still be
+    // running, as when the cancel's wait ends.
     function onBolus(a as Answer) as Void {
         if (!settle(a)) { return; }
         var o = a.outcome;
@@ -99,10 +102,15 @@ class Ask {
             delivered = a.delivered;
         } else if (o.equals("canceling")) {
             follow();
+        } else if (o.equals("sending") && _cancelFrom == null) {
+            kind = :sending;
+            _follow = true;
+        } else if (o.equals("sent") || o.equals("notSent")) {
+            kind = o.equals("sent") ? :sent : :notSent;
         } else {
-            kind = o.equals("sent") ? :sent : o.equals("notSent") ? :notSent : :noAnswer;
+            kind = o.equals("cancelNoAnswer") || _cancelFrom != null ? :cancelNoAnswer : :noAnswer;
         }
-        if (kind != :canceling) { endCancel(); }
+        if (kind != :canceling && kind != :sending) { endCancel(); }
         changed();
     }
 
@@ -122,9 +130,18 @@ class Ask {
 
     // Canceling ends when the phone's state shows how the cancel ended. A bolus that
     // leaves the state is no longer running, so the watch checks it to learn which, at
-    // most once every 10 seconds.
+    // most once every 10 seconds. Sending ends when the state shows it sent or not.
+    // Both read the phone's own state, not the bolus the watch saved.
     private function look(now as Number) as Void {
-        var b = app().phone.snapshot().bolus;
+        var b = app().phone.reported();
+        if (kind == :sending) {
+            if (b != null && b.id.equals(bolusId) && (b.outcome.equals("sent") || b.outcome.equals("notSent"))) {
+                kind = b.outcome.equals("sent") ? :sent : :notSent;
+                endCancel();
+                changed();
+            }
+            return;
+        }
         if (b == null || !b.id.equals(bolusId)) {
             if (_checked != null && now - (_checked as Number) < 10000) { return; }
             _checked = now;

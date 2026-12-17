@@ -41,8 +41,8 @@ class Snapshot {
     var now as Number = 0;
     var readings as Array<[Number, Number]> = [];   // [time, mg/dL], oldest first
     var trend as String = "flat";                   // Dexcom's trend name
-    var iob as Float or Null = null;                // units on board
-    var boluses as Array<[Number, Float]> = [];     // [time, units], oldest first
+    var iob as Number or Null = null;               // thousandths of a unit on board
+    var boluses as Array<[Number, Number]> = [];    // [time, thousandths of a unit], oldest first
     var pump as Boolean = true;                     // pump connected
     var bolus as Bolus or Null = null;              // the current bolus, or none
 }
@@ -80,6 +80,11 @@ class Phone {
     // Asks the phone for its state; the app does this when it starts.
     function refresh() as Void {
         send(newId(), "refresh", {}, null, null);
+    }
+
+    // The bolus the phone's own state names, without the one the watch saved.
+    function reported() as Bolus or Null {
+        return _state.bolus;
     }
 
     function snapshot() as Snapshot {
@@ -219,7 +224,7 @@ class Phone {
     }
 
     // The phone's state, or null if any part of it is malformed. Insulin on board and
-    // past boluses come in thousandths of a unit.
+    // past boluses come in thousandths of a unit, and stay so.
     private function readState(m as Dictionary) as Snapshot or Null {
         var s = new Snapshot();
         var now = number(m["now"]);
@@ -233,11 +238,9 @@ class Phone {
         s.now = now;
         s.trend = trend;
         s.pump = pump;
-        s.iob = iob != null ? iob / 1000.0 : null;
+        s.iob = iob;
         s.readings = readings as Array<[Number, Number]>;
-        var given = new Array<[Number, Float]>[boluses.size()];
-        for (var i = 0; i < given.size(); i++) { given[i] = [boluses[i][0], boluses[i][1] / 1000.0]; }
-        s.boluses = given;
+        s.boluses = boluses as Array<[Number, Number]>;
         var b = m["bolus"];
         if (b != null) {
             if (!(b instanceof Dictionary)) { return null; }
