@@ -1,9 +1,14 @@
 # Harmonic on phone and watch: system spec
 
-2026-12-16. The design pages decide what screens look like: `docs/design/watch-app.md` here, and `docs/design/harmonic-app.md` with the phone app. This page decides how the parts fit, the order of work, and what Connor tests himself.
+2026-12-16. The design pages decide what screens look like: `docs/design/watch-app.md` here, and `docs/design/harmonic-app.md` in `harmonichq/android`. This page decides how the parts fit, the order of work, and what Connor tests himself.
 
 ## What it replaces
 One Android app named Harmonic, built from the ControlX2 fork, replaces the Harmonic website, Tandem's t:slim app and ControlX2. One Garmin watch app, with its glance and a data field, replaces CGM+ GB. Upstream ControlX2 fixes must still merge, so new work goes in new files and modules where it can.
+
+## Repos
+- `harmonichq/android`: the phone app, a fork of ControlX2. `docs/HARMONIC.md` there says how fixes move both ways.
+- `harmonichq/garmin`: the watch app, glance and data field. This repo.
+- `harmonichq/harmonic`: the engine and today's website.
 
 ## Parts
 - Phone app: holds the pump connection, reads Dexcom, works out doses, stores the data, runs Harmonic's engine, and answers the watch.
@@ -43,7 +48,7 @@ Rules:
 6. A bolus from the watch needs no tap on the phone and has no unit limit beyond the pump's own. This is decided.
 
 ## Work, in order
-Watch tickets live in this repo. Each row becomes one ticket and one pull request.
+Watch tickets (W) live in this repo and phone tickets (A) in `harmonichq/android`. Each row becomes one ticket and one pull request.
 
 | # | Ticket | Needs | Connor tests |
 | --- | --- | --- | --- |
@@ -52,14 +57,14 @@ Watch tickets live in this repo. Each row becomes one ticket and one pull reques
 | W3 | Watch side of the messages | W1 | With A6 |
 | W4 | Glucose for the watch face, and touch and hold | W3 | On the watch, replacing CGM+ GB's value |
 | W5 | Activity data field (needs a design step with Connor) | W3 | On the ice |
-| A1 | Harmonic name, look, five tabs, picture tests | app repo | None |
-| A2 | Read Dexcom on the phone: test first, then build | app repo | Leave it running for a day with the phone in normal use |
+| A1 | Harmonic name, look, five tabs, picture tests | nothing | None |
+| A2 | Read Dexcom on the phone: test first, then build | nothing | Leave it running for a day with the phone in normal use |
 | A3 | Now, every state | A1, A2 | Look |
 | A4 | Bolus and Log carbs panels, every state | A1 | Look |
 | A5 | Request ids, late requests, check and cancel | A1 | One small real bolus, one cancel, one with the pump out of range |
 | A6 | Phone side of the messages | A2, A5 | One small real bolus from the watch |
 | A7 | Connection and bolus notifications | A3, A5 | Look; cancel from the notification |
-| A8 | Engine on the phone: time and battery test first | app repo | Battery over a day |
+| A8 | Engine on the phone: time and battery test first | nothing | Battery over a day |
 | A9 | Harmonic's data on the phone, with his history moved over | A8 | Compare with the website |
 | A10 | Day, with Lows, Rises and the date picker | A9 | Compare with the website |
 | A11 | Insights | A9 | Compare with the website |
@@ -74,6 +79,5 @@ Watch tickets live in this repo. Each row becomes one ticket and one pull reques
 - Anything in the last column is a step for Connor, asked for once, with exact instructions, after that ticket is merged.
 
 ## Not decided
-- Where the phone app's code lives (private repo, or the public fork).
 - What the data field looks like.
 - If Dexcom's notification or the on-phone engine fails its test: Dexcom's cloud, and the home server, are the fallbacks.

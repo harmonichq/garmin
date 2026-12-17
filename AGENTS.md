@@ -1,4 +1,4 @@
-# garmin-pump
+# Harmonic for Garmin
 
 Harmonic's watch app for the Garmin Venu 4 45mm. The design page is
 `docs/design/watch-app.md`. `CLAUDE.md` is a symlink to this file.
