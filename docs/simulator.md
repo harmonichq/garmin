@@ -33,6 +33,8 @@ HARMONIC_KEY=<developer key> tools/simulator-link.sh test field
 
 `tools/field_evidence.py` takes the field's pictures for its design page, one cell and state at a time.
 
+Timings slow by about five times on a second test run in the same simulator, for screens the change did not touch too. Quit the simulator (`down`) before every run whose times you compare.
+
 ## Linked to Harmonic
 
 1. Build Harmonic's debug APK in the android repo (`./gradlew :mobile:assembleDebug`), or pass `--build`.

@@ -111,11 +111,13 @@ class Chart {
     // The picture is held, which locks it in the watch's graphics memory: one that is
     // not held can be dropped when that memory fills, and comes back blank. With no room
     // for it, the chart is drawn straight onto the screen instead.
-    function draw(dc as Graphics.Dc, s as Snapshot, level as Status.Level) as Void {
+    // False when what it drew is the quick picture (see quick): draw again soon for the
+    // whole chart.
+    function draw(dc as Graphics.Dc, s as Snapshot, level as Status.Level) as Boolean {
         _drawing = level;
         var minute = level == Status.OLD || level == Status.NONE ? s.now / 60 : 0;
         var bmp = _picture;
-        if (bmp == null || s.readings != _readings || s.boluses != _boluses || hours != _hours || level != _level || minute != _minute) {
+        if (bmp == null || _plain || s.readings != _readings || s.boluses != _boluses || hours != _hours || level != _level || minute != _minute) {
             if (bmp == null) {
                 try {
                     var o = {:width => PICTURE_W, :height => PICTURE_H};
@@ -125,9 +127,9 @@ class Chart {
                     bmp = null;
                 }
                 if (bmp == null) {
-                    paint(dc, s);
+                    paint(dc, s, false);
                     _drawing = null;
-                    return;
+                    return true;
                 }
                 _picture = bmp;
             }
@@ -135,8 +137,10 @@ class Chart {
             bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
             bdc.clear();
             bdc.setAntiAlias(true);
+            _plain = quick;
+            quick = false;
             _oy = PICTURE_Y;
-            paint(bdc, s);
+            paint(bdc, s, _plain);
             _oy = 0;
             _readings = s.readings;
             _boluses = s.boluses;
@@ -146,7 +150,14 @@ class Chart {
         }
         dc.drawBitmap(0, PICTURE_Y, bmp);
         _drawing = null;
+        return !_plain;
     }
+
+    // Set by a screen as it opens: the next picture made is the quick one, the line
+    // without the glow and shading round it, which take most of the chart's time to draw.
+    // The draw after makes the whole picture.
+    var quick as Boolean = false;
+    private var _plain as Boolean = false;   // the picture held is the quick one
 
     // The picture covers the chart from its glow's top to the hours under it.
     private var PICTURE_Y as Number = 136;
@@ -160,7 +171,9 @@ class Chart {
     private var _level as Number = -1;
     private var _minute as Number = 0;
 
-    private function paint(dc as Graphics.Dc, s as Snapshot) as Void {
+    // plain: the quick picture, without the glow, the halo round the last reading and
+    // the shading.
+    private function paint(dc as Graphics.Dc, s as Snapshot, plain as Boolean) as Void {
         var sp = span(s);
         var sc = scale(s);
         var level = levelOf(s);
@@ -170,13 +183,15 @@ class Chart {
         var late = level == Status.OLD || level == Status.NONE;
         // The watch cannot blend a line over what is under it, so the glow is drawn
         // first, solid, and the shading then covers the half of it below the line.
-        trace(dc, runs, sc, [[20, 0.07], [14, 0.13], [10, 0.22]]);
-        if (shown && !late) {
-            var last = s.readings[n - 1];
-            tint(dc, zoneColour(last[1]), 0.30);
-            dc.fillCircle(x(last[0], sp), y(last[1], sc), 17);
+        if (!plain) {
+            trace(dc, runs, sc, [[20, 0.07], [14, 0.13], [10, 0.22]], true);
+            if (shown && !late) {
+                var last = s.readings[n - 1];
+                tint(dc, zoneColour(last[1]), 0.30);
+                dc.fillCircle(x(last[0], sp), y(last[1], sc), 17);
+            }
+            shade(dc, runs);
         }
-        shade(dc, runs);
         if (_full) {
             targetLine(dc, y(180, sc));
             targetLine(dc, y(70, sc));
@@ -184,7 +199,7 @@ class Chart {
             greenDots(dc, y(180, sc) - 2, X0 - 6, X1 + 6);
             greenDots(dc, y(70, sc) - 2, X0 - 6, X1 + 6);
         }
-        trace(dc, runs, sc, [[6, 1.0]]);
+        trace(dc, runs, sc, [[6, 1.0]], !plain);
 
         if (shown) {
             var last = s.readings[n - 1];
@@ -426,8 +441,10 @@ class Chart {
 
     private var _dotted as Graphics.BufferedBitmap or Null = null;
 
-    // The line in its zone colours, in layers of [width, strength over black].
-    private function trace(dc as Graphics.Dc, runs as Array<Array<[Float, Float]>>, sc as [Number, Number], layers as Array<Array<Numeric> >) as Void {
+    // The line in its zone colours, in layers of [width, strength over black]. round:
+    // a round join at every point, half the line's time; the quick picture goes without.
+    private function trace(dc as Graphics.Dc, runs as Array<Array<[Float, Float]>>, sc as [Number, Number], layers as Array<Array<Numeric> >,
+                           round as Boolean) as Void {
         var hy = y(180, sc);
         var ly = y(70, sc);
         var zones = [Draw.HIGH, Draw.SAGE, Draw.LOW];
@@ -461,7 +478,7 @@ class Chart {
                         was = z;
                     }
                     dc.drawLine(p[0], p[1], q[0], q[1]);
-                    dc.fillCircle(q[0], q[1], w / 2);
+                    if (round || k == run.size() - 2) { dc.fillCircle(q[0], q[1], w / 2); }
                 }
             }
         }

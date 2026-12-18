@@ -24,8 +24,9 @@ function drawReading(dc as Graphics.Dc, cx as Number, y as Number, px as Number,
     if (deg != null) { Draw.arrow(dc, x + wide + g + a / 2, y, a, deg as Number, old ? Draw.OLD : Chart.zoneColour(v)); }
 }
 
-// Glucose: the reading, its age, the chart and insulin on board. At start the chart
-// comes a moment after the reading: its first draw is the slowest part of the screen.
+// Glucose: the reading, its age, the chart and insulin on board. At start the reading
+// comes first, alone; the chart's line follows at the next draw, and its glow and
+// shading at the one after (Chart.quick): they are the slowest part of the screen.
 class GlucoseView extends WatchUi.View {
     var until as Number = 0;          // when what it shows next changes, in Unix seconds
     var charted as Boolean = false;   // the chart has been drawn once
@@ -48,10 +49,11 @@ class GlucoseView extends WatchUi.View {
         Draw.text(dc, Draw.R, 129, st.ageText(), Draw.words(31), late ? Draw.WARN : Draw.META);
         var next = st.nextChange();
         if (charted) {
-            chart().draw(dc, s, level);
+            if (!chart().draw(dc, s, level)) { next = 0; }   // drawn again at once, whole
         } else {
             charted = true;
-            next = 0;   // drawn again at once, with the chart (PagesView.wake)
+            chart().quick = true;
+            next = 0;   // drawn again at once, with the chart's line (PagesView.onUpdate)
         }
         var iob = st.iobText();
         if (iob != null) { Draw.iconLine(dc, 362, :drop, iob, Draw.INK, Draw.MEAL); }
@@ -219,7 +221,13 @@ class PagesView extends WatchUi.View {
             current().onUpdate(dc);
         }
         Draw.pages(dc, page);
-        after(AHEAD_MS);
+        // A page still filling in (Glucose at start) is drawn again straight away; the
+        // work ahead waits until it is whole.
+        if (current().until <= Time.now().value()) {
+            WatchUi.requestUpdate();
+        } else {
+            after(AHEAD_MS);
+        }
     }
 
     // Runs ahead() once, ms from now, in place of any run still to come.
@@ -233,9 +241,9 @@ class PagesView extends WatchUi.View {
         t.start(_wake as Method() as Void, ms < AHEAD_MS ? AHEAD_MS : ms, false);
     }
 
-    // The work ahead, one piece a tick: the chart Glucose left for later, then the other
-    // page's picture, then the pictures of the screen a tap here would open. Then it
-    // waits until the page's reading's age next changes, and redraws it.
+    // The work ahead, one piece a tick: the other page's picture, then the pictures of
+    // the screen a tap here would open. Then it waits until the page's reading's age
+    // next changes, and redraws it.
     function ahead() as Void {
         if (_slide != null) { return; }
         var now = Time.now().value();

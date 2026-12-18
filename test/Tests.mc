@@ -902,18 +902,25 @@ module Tests {
         return ok;
     }
 
-    // At start Glucose shows the reading first and the chart on the next draw, a moment
-    // later; it never leaves the chart for later again.
+    // At start Glucose shows the reading first, then the chart's line, then the whole
+    // chart, each asking for the next at once; it never leaves the chart for later again.
     (:test)
     function readingBeforeChart(logger as Logger) as Boolean {
         quiet();
+        app().chart = null;
         var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
         var g = new GlucoseView();
         var now = Time.now().value();
         g.onUpdate(bdc);
         var ok = check(logger, "first draw asks to be drawn again at once", g.until <= now + 1, true);
         g.onUpdate(bdc);
-        ok &= check(logger, "then the chart, and a wait until the next change", g.until > now + 1, true);
+        ok &= check(logger, "the line, and again at once", g.until <= now + 1, true);
+        g.onUpdate(bdc);
+        ok &= check(logger, "then the whole chart, and a wait until the next change", g.until > now + 1, true);
+        chart().hours = 24;
+        g.onUpdate(bdc);
+        ok &= check(logger, "a new span is drawn whole at once", g.until > now + 1, true);
+        chart().hours = 3;
         g.onHide();
         return ok;
     }
@@ -927,7 +934,8 @@ module Tests {
         var v = new PagesView();
         var d = new PagesDelegate(v);
         v.onUpdate(bdc);
-        v.onUpdate(bdc);   // with the chart
+        v.onUpdate(bdc);   // with the chart's line
+        v.onUpdate(bdc);   // with the whole chart
         v.ahead();         // Actions, drawn ahead
         v.ahead();         // the keypad-to-be's pictures, loaded ahead
         var t0 = System.getTimer();
@@ -1641,7 +1649,8 @@ module Tests {
         var g = new GlucoseView();
         var a = new ActionsView();
         g.onUpdate(bdc);
-        g.onUpdate(bdc);   // the first draw leaves the chart for this one
+        g.onUpdate(bdc);   // the first draw leaves the chart for these two
+        g.onUpdate(bdc);
         a.onUpdate(bdc);
         var t0 = System.getTimer();
         g.onUpdate(bdc);
@@ -1674,7 +1683,8 @@ module Tests {
         var g = new GlucoseView();
         var ok = check(logger, "a day of readings", phone().snapshot().readings.size() >= 288, true);
         var spans = [3, 24];
-        g.onUpdate(bdc);   // the reading alone: the chart comes on the next draw
+        g.onUpdate(bdc);   // the reading alone: the chart comes on the next two draws
+        g.onUpdate(bdc);   // the line alone
         for (var i = 0; i < spans.size(); i++) {
             chart().hours = spans[i] as Number;
             g.onUpdate(bdc);
@@ -1686,6 +1696,65 @@ module Tests {
         }
         g.onHide();
         chart().hours = 3;
+        return ok;
+    }
+
+    // Glucose opens fast (see readingBeforeChart): in the simulator the reading's draw
+    // takes under 40 ms and the line's under 150 ms; the whole chart's takes several
+    // times that.
+    (:test)
+    function glucoseOpensFast(logger as Logger) as Boolean {
+        quiet();
+        app().phone = new Phone(new MadeUp());
+        app().chart = null;
+        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
+        var g = new GlucoseView();
+        var t0 = System.getTimer();
+        g.onUpdate(bdc);
+        var tReading = System.getTimer() - t0;
+        t0 = System.getTimer();
+        g.onUpdate(bdc);
+        var tLine = System.getTimer() - t0;
+        t0 = System.getTimer();
+        g.onUpdate(bdc);
+        var tWhole = System.getTimer() - t0;
+        g.onHide();
+        logger.debug("Glucose opening: reading " + tReading + " ms, line " + tLine + " ms, whole chart " + tWhole + " ms");
+        var ok = check(logger, "the reading under 40 ms", tReading < 40, true);
+        ok &= check(logger, "the line under 150 ms", tLine < 150, true);
+        return ok;
+    }
+
+    // The glance draws the reading at once, the chart's line at the next draw and the
+    // whole chart at the one after. Read again with no new state, it keeps the chart's
+    // picture. In the simulator the reading's draw and a redraw take under 30 ms, the
+    // line's under 100 ms.
+    (:test)
+    function glanceShowsTheReadingFirst(logger as Logger) as Boolean {
+        quiet();
+        var msg = new Communications.PhoneAppMessage();
+        msg.data = new MadeUp().state();
+        new Listener().onPhoneAppMessage(msg);
+        var bdc = (Graphics.createBufferedBitmap({:width => 318, :height => 150}).get() as Graphics.BufferedBitmap).getDc();
+        var g = new Glance();
+        g.onShow();
+        var t0 = System.getTimer();
+        g.onUpdate(bdc);
+        var tReading = System.getTimer() - t0;
+        t0 = System.getTimer();
+        g.onUpdate(bdc);
+        var tLine = System.getTimer() - t0;
+        g.onUpdate(bdc);
+        g.reread();
+        t0 = System.getTimer();
+        g.onUpdate(bdc);
+        var tAgain = System.getTimer() - t0;
+        g.onHide();
+        Application.Storage.deleteValue("state");
+        logger.debug("Glance: reading " + tReading + " ms, line " + tLine + " ms, redraw " + tAgain + " ms");
+        var ok = check(logger, "the reading under 30 ms", tReading < 30, true);
+        ok &= check(logger, "the line under 100 ms", tLine < 100, true);
+        ok &= check(logger, "a redraw with no new state under 30 ms", tAgain < 30, true);
         return ok;
     }
 
