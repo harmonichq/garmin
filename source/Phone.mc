@@ -11,6 +11,13 @@ class Answer {
     var delivered as Number or Null = null;   // thousandths, when the pump reports it
     var carbs as Number = 0;
     var hundredths as Number = 0;                 // a quote's units
+    // A pre-bolus quote's target (mg/dL) and Below target (hundredths); a Finish quote's
+    // pre-bolus and the hundredths taken off for it (system spec: `quote`).
+    var kind as String or Null = null;
+    var target as Number or Null = null;
+    var belowTarget as Number or Null = null;
+    var preBolusId as String or Null = null;
+    var preBolus as Number or Null = null;
 
     function initialize(id as String, outcome as String) {
         self.id = id;
@@ -41,6 +48,7 @@ class Phone {
     private var _sent as Array or Null;   // [id, hundredths, carbs, sent at] of the bolus sent
     private var _count as Number = 0;
     private var _askedAt as Number = 0;   // when the watch last sent the phone anything
+    private var _ended as String or Null = null;   // the pre-bolus the X ended, hidden until Undo
 
     function initialize(link as Link) {
         _link = link;
@@ -88,6 +96,9 @@ class Phone {
         s.boluses = t.boluses;
         s.pump = t.pump;
         s.bolus = t.bolus;
+        var p = t.preBolus;
+        // One ended here, or past its lapse, is not shown, so an old state cannot show one.
+        if (p != null && !p.id.equals(_ended) && s.now < p.sentAt + PreBolus.LAPSES_AFTER) { s.preBolus = p; }
         keepSent(s);
         return s;
     }
@@ -145,13 +156,36 @@ class Phone {
         return send(newId(), "quote", {"carbs" => carbs}, done, carbs);
     }
 
-    // Saved before it is sent, so a restart cannot lose it.
-    function bolus(hundredths as Number, carbs as Number, done as Method(answer as Answer) as Void) as String {
+    // The units, in hundredths, the phone works out for a pre-bolus to its target.
+    function quotePreBolus(done as Method(answer as Answer) as Void) as String {
+        return send(newId(), "quote", {"carbs" => 0, "kind" => "preBolus"}, done, 0);
+    }
+
+    // Saved before it is sent, so a restart cannot lose it. more: a pre-bolus's or a
+    // Finish's own fields (system spec: `bolus`), or empty.
+    function bolus(hundredths as Number, carbs as Number, more as Dictionary, done as Method(answer as Answer) as Void) as String {
         var id = newId();
         _sent = [id, hundredths, carbs, Time.now().value()];
         Application.Storage.setValue("sent", _sent);
         changed();
-        return send(id, "bolus", {"units" => hundredths, "carbs" => carbs}, done, id);
+        var m = {"units" => hundredths, "carbs" => carbs};
+        var keys = more.keys();
+        for (var i = 0; i < keys.size(); i++) { m.put(keys[i], more[keys[i]]); }
+        return send(id, "bolus", m, done, id);
+    }
+
+    // The X: ends the pre-bolus at once. It has no answer; the next state shows it.
+    function endPreBolus(id as String) as Void {
+        _ended = id;
+        send(newId(), "endPreBolus", {"preBolusId" => id}, null, null);
+        changed();
+    }
+
+    // Undo after the X: the pre-bolus waits again.
+    function undoEndPreBolus(id as String) as Void {
+        _ended = null;
+        send(newId(), "undoEndPreBolus", {"preBolusId" => id}, null, null);
+        changed();
     }
 
     // Asks what happened to a bolus. It only reads: it never sends one.
@@ -238,6 +272,13 @@ class Phone {
             if (units == null || carbs == null || carbs != r[2]) { return; }
             a.hundredths = units;
             a.carbs = carbs;
+            var kind = m["kind"];
+            var pid = m["preBolusId"];
+            a.kind = kind instanceof String ? kind : null;
+            a.target = State.number(m["target"]);
+            a.belowTarget = State.number(m["belowTarget"]);
+            a.preBolusId = pid instanceof String ? pid : null;
+            a.preBolus = State.number(m["preBolus"]);
         } else {
             var outcome = m["outcome"];
             var delivered = State.number(m["delivered"]);

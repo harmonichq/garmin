@@ -4,10 +4,11 @@
     <bitmap id="GlowRed" filename="lit/GlowRed.png" packingFormat="default"/>
     <bitmap id="GlowYellow" filename="lit/GlowYellow.png" packingFormat="default"/>
     <bitmap id="GlowGrey" filename="lit/GlowGrey.png" packingFormat="default"/>
-    <bitmap id="B366x96Blue" filename="lit/B366x96Blue.png" packingFormat="default"/>
-    <bitmap id="B366x96Red" filename="lit/B366x96Red.png" packingFormat="default"/>
-    <bitmap id="B366x96Dark" filename="lit/B366x96Dark.png" packingFormat="default"/>
-    <bitmap id="B298x90Surf" filename="lit/B298x90Surf.png" packingFormat="default"/>
+    <bitmap id="B200x104Blue" filename="lit/B200x104Blue.png" packingFormat="default"/>
+    <bitmap id="B200x104Red" filename="lit/B200x104Red.png" packingFormat="default"/>
+    <bitmap id="B200x104Dark" filename="lit/B200x104Dark.png" packingFormat="default"/>
+    <bitmap id="B200x104Surf" filename="lit/B200x104Surf.png" packingFormat="default"/>
+    <bitmap id="B200x104Tint" filename="lit/B200x104Tint.png" packingFormat="default"/>
     <bitmap id="B88x88Surf" filename="lit/B88x88Surf.png" packingFormat="default"/>
     <bitmap id="B300x92Blue" filename="lit/B300x92Blue.png" packingFormat="default"/>
     <bitmap id="B92x92Teal" filename="lit/B92x92Teal.png" packingFormat="default"/>
@@ -22,9 +23,10 @@
     <bitmap id="Key112" filename="lit/Key112.png" packingFormat="default"/>
     <bitmap id="BarTeal" filename="lit/BarTeal.png" packingFormat="default"/>
     <bitmap id="BarBlue" filename="lit/BarBlue.png" packingFormat="default"/>
-    <bitmap id="B366x96BlueHeld" filename="lit/B366x96BlueHeld.png" packingFormat="default"/>
-    <bitmap id="B366x96RedHeld" filename="lit/B366x96RedHeld.png" packingFormat="default"/>
-    <bitmap id="B298x90SurfHeld" filename="lit/B298x90SurfHeld.png" packingFormat="default"/>
+    <bitmap id="B200x104BlueHeld" filename="lit/B200x104BlueHeld.png" packingFormat="default"/>
+    <bitmap id="B200x104RedHeld" filename="lit/B200x104RedHeld.png" packingFormat="default"/>
+    <bitmap id="B200x104SurfHeld" filename="lit/B200x104SurfHeld.png" packingFormat="default"/>
+    <bitmap id="B200x104TintHeld" filename="lit/B200x104TintHeld.png" packingFormat="default"/>
     <bitmap id="B88x88SurfHeld" filename="lit/B88x88SurfHeld.png" packingFormat="default"/>
     <bitmap id="B300x92BlueHeld" filename="lit/B300x92BlueHeld.png" packingFormat="default"/>
     <bitmap id="B300x90TealHeld" filename="lit/B300x90TealHeld.png" packingFormat="default"/>

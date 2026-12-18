@@ -432,7 +432,7 @@ module Tests {
     function bolusRechecked(logger as Logger) as Boolean {
         var p = quiet();
         p.startBolus(500, 50, "sent");
-        var u = new UnitsDelegate(new UnitsView(typed("45"), new Dose(450)));
+        var u = new UnitsDelegate(new UnitsView(typed("45"), new Dose(450), new Ask(:quoted)));
         u.tap(227, 356);
         var ok = check(logger, "Deliver sends nothing", kinds(p), "");
         var a = new Ask(:notSent);
@@ -823,7 +823,7 @@ module Tests {
         var p = quiet();
         p.startBolus(450, 30, "noAnswer");
         var a = new ActionsView();
-        new PageDelegate(1, a).tap(227, 256);
+        new PageDelegate(1, a).tap(122, 252);
         return check(logger, "check carries the bolus's carbs", (a.opened as Ask).grams, 30);
     }
 
@@ -835,7 +835,7 @@ module Tests {
         pad.tap(227, 410);
         pad.tap(227, 410);
         ok &= check(logger, "Next twice", kinds(p), "quote ");
-        var units = new UnitsDelegate(new UnitsView(typed("45"), new Dose(450)));
+        var units = new UnitsDelegate(new UnitsView(typed("45"), new Dose(450), new Ask(:quoted)));
         units.tap(227, 356);
         units.tap(227, 356);
         ok &= check(logger, "Deliver twice", kinds(p), "quote bolus ");
@@ -848,21 +848,21 @@ module Tests {
         p = quiet();
         p.startBolus(450, 45, "sent");
         var actions = new PageDelegate(1, new ActionsView());
-        actions.tap(227, 256);
-        actions.tap(227, 256);
+        actions.tap(122, 252);
+        actions.tap(122, 252);
         ok &= check(logger, "Cancel bolus twice", kinds(p), "cancel ");
         p = quiet();
         p.startBolus(450, 45, "noAnswer");
         actions = new PageDelegate(1, new ActionsView());
-        actions.tap(227, 256);
-        actions.tap(227, 256);
+        actions.tap(122, 252);
+        actions.tap(122, 252);
         ok &= check(logger, "Check again twice", kinds(p), "check ");
         p = quiet();
         var view = new ActionsView();
         actions = new PageDelegate(1, view);
-        actions.tap(227, 256);
+        actions.tap(122, 252);
         var pad1 = view.opened;
-        actions.tap(227, 256);
+        actions.tap(122, 252);
         ok &= check(logger, "Bolus twice opens one keypad", pad1 instanceof PadView && view.opened == pad1, true);
         ok &= check(logger, "and asks nothing", p.asked.size(), 0);
 
@@ -1031,7 +1031,7 @@ module Tests {
         pad.flash.done();
         ok &= check(logger, "Log acted", pad.opened != null, true);
 
-        var uv = new UnitsView(typed("45"), new Dose(450));
+        var uv = new UnitsView(typed("45"), new Dose(450), new Ask(:quoted));
         var units = new UnitsDelegate(uv);
         units.touch(72, 194);
         ok &= check(logger, "minus held", uv.held, :minus);
@@ -1714,6 +1714,128 @@ module Tests {
         g.onUpdate(bdc);
         g.onHide();
         return ok;
+    }
+
+    // Pre-bolus (design: Pre-bolus, Finish, the X)
+
+    // Pre-bolus asks the phone for a pre-bolus quote, shows its units with the target,
+    // and Deliver sends a pre-bolus with the quote's target and Below target.
+    (:test)
+    function preBolusQuotesAndSends(logger as Logger) as Boolean {
+        var p = quiet();
+        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
+        var view = new ActionsView();
+        new PageDelegate(1, view).tap(332, 252);
+        var q = view.opened as Ask;
+        var ok = check(logger, "asks a pre-bolus quote", kinds(p), "preBolusQuote ");
+        ok &= check(logger, "with no carbs", (p.sent[p.sent.size() - 1] as Dictionary)["carbs"], 0);
+        p.answerNext();
+        ok &= check(logger, "quoted", q.kind, :quoted);
+        ok &= check(logger, "its units", q.hundredths, 308);
+        ok &= check(logger, "its target", q.target, 80);
+        var uv = new UnitsView(null, new Dose(q.hundredths), q);
+        uv.onUpdate(bdc);
+        uv.onHide();
+        new UnitsDelegate(uv).tap(227, 356);
+        var m = p.sent[p.sent.size() - 1] as Dictionary;
+        ok &= check(logger, "Deliver sends a bolus", m["type"], "bolus");
+        ok &= check(logger, "named a pre-bolus", m["kind"], "preBolus");
+        ok &= check(logger, "of the units shown", m["units"], 308);
+        ok &= check(logger, "with its target", m["target"], 80);
+        ok &= check(logger, "and Below target", m["belowTarget"], 120);
+        p.answerNext();
+        var w = p.snapshot().preBolus;
+        ok &= check(logger, "sent: it waits", w != null && w.hundredths == 308, true);
+        return ok;
+    }
+
+    // Once its bolus has gone in, Actions' line names the waiting pre-bolus.
+    (:test)
+    function actionsNamesThePreBolus(logger as Logger) as Boolean {
+        var p = quiet();
+        p.startPreBolus(308, 12 * 60);
+        return check(logger, "the line", new Status(p.snapshot()).bolusLine(), "Pre-bolus 3.08 U, 12m ago");
+    }
+
+    // While a pre-bolus waits, Bolus reads Finish and opens the Finish keypad; its quote
+    // takes the pre-bolus off, and Deliver names the Finish.
+    (:test)
+    function finishTakesThePreBolusOff(logger as Logger) as Boolean {
+        var p = quiet();
+        p.startPreBolus(308, 12 * 60);
+        var view = new ActionsView();
+        new PageDelegate(1, view).tap(122, 252);
+        var ok = check(logger, "Finish opens its keypad", (view.opened as PadView).kind, :finish);
+        var pad = new PadDelegate(new PadView(:finish, typed("60")));
+        pad.tap(227, 410);
+        var r = pad.opened as ResultView;
+        ok &= check(logger, "Next asks a quote", kinds(p), "quote ");
+        p.answerNext();
+        var q = r.ask;
+        ok &= check(logger, "the quote is a Finish", q.pre, :finish);
+        ok &= check(logger, "taking off the pre-bolus", q.takenOff, 308);
+        ok &= check(logger, "its units already less it", q.hundredths, 292);
+        var uv = new UnitsView(typed("60"), new Dose(q.hundredths), q);
+        var ud = new UnitsDelegate(uv);
+        ud.tap(227, 356);
+        var m = p.sent[p.sent.size() - 1] as Dictionary;
+        ok &= check(logger, "Deliver names the Finish", m["kind"], "finish");
+        ok &= check(logger, "and its pre-bolus", m["preBolusId"], (p.preBolus as Array)[0]);
+        ok &= check(logger, "and what it took off", m["preBolus"], 308);
+        p.answerNext();
+        ok &= check(logger, "sent: no pre-bolus waits", p.snapshot().preBolus, null);
+        return ok;
+    }
+
+    // The X ends a waiting pre-bolus at once; Undo brings it back. Neither waits for the phone.
+    (:test)
+    function xEndsAndUndoBringsBack(logger as Logger) as Boolean {
+        var p = quiet();
+        p.startPreBolus(308, 5 * 60);
+        var id = (p.preBolus as Array)[0];
+        var view = new ActionsView();
+        new PageDelegate(1, view).tap(332, 252);
+        var e = view.opened as Ask;
+        var ok = check(logger, "X sent", kinds(p), "endPreBolus ");
+        ok &= check(logger, "for that pre-bolus", (p.asked[0] as Array)[1], id);
+        ok &= check(logger, "Pre-bolus ended shows", e.kind, :ended);
+        ok &= check(logger, "with Undo", e.hasButton(), true);
+        ok &= check(logger, "it no longer shows", phone().snapshot().preBolus, null);
+        e.retry();
+        ok &= check(logger, "Undo sent", kinds(p), "endPreBolus undoEndPreBolus ");
+        ok &= check(logger, "back to Actions", e.kind, :gone);
+        ok &= check(logger, "it waits again", p.snapshot().preBolus != null, true);
+        return ok;
+    }
+
+    // A pre-bolus stops showing 30 minutes after Sent to pump, even in a state that still names it.
+    (:test)
+    function preBolusLapses(logger as Logger) as Boolean {
+        var p = quiet();
+        p.startPreBolus(308, 29 * 60);
+        var ok = check(logger, "at 29 minutes", p.snapshot().preBolus != null, true);
+        p.startPreBolus(308, 30 * 60);
+        ok &= check(logger, "at 30 minutes", p.snapshot().preBolus, null);
+        return ok;
+    }
+
+    // Actions draws each pre-bolus look under 150 ms: waiting, and with the pump not connected.
+    (:test)
+    function preBolusActionsDraw(logger as Logger) as Boolean {
+        var p = quiet();
+        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
+        var a = new ActionsView();
+        p.startPreBolus(308, 12 * 60);
+        a.onUpdate(bdc);
+        var t0 = System.getTimer();
+        a.onUpdate(bdc);
+        var t = System.getTimer() - t0;
+        p.pumpConnected = false;
+        p.push();
+        a.onUpdate(bdc);
+        a.onHide();
+        logger.debug("Actions with a pre-bolus waiting: " + t + " ms");
+        return check(logger, "under 150 ms", t < 150, true);
     }
 }
 

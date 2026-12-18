@@ -26,6 +26,7 @@ LIT = {
     "Amber": (0xF2CB86, 0xC08A35),
     "Teal": (0xB5E0DF, 0x5E9F9F),
     "Surf": (0x4A4F58, 0x1D1F23),
+    "Tint": (0x2E4A72, 0x15233A),   # a waiting pre-bolus's block
     "Dark": (0x23262A, 0x131416),
     "Key": (0x454A53, 0x25282D),
     "KeyDark": (0x2A2D33, 0x17191C),
@@ -38,8 +39,7 @@ GLOW_H = 196  # the glow's circles end at y 195
 # Raised buttons: (width, height, radius, colours). Each is baked with its shadow, 10 px
 # wider on each side and drawn 10 px left and 5 px up of the button.
 BUTTONS = [
-    (366, 96, 48, ["Blue", "Red", "Dark"]),   # Actions: Bolus, Cancel bolus
-    (298, 90, 45, ["Surf"]),                  # Actions: Log carbs
+    (200, 104, 30, ["Blue", "Red", "Dark", "Surf", "Tint"]),   # Actions: the three blocks
     (88, 88, 44, ["Surf"]),                   # Units: minus and plus
     (300, 92, 46, ["Blue"]),                  # Units: Deliver
     (92, 92, 46, ["Teal", "Blue", "Red", "Amber"]),   # Results: the lit circle
@@ -50,7 +50,7 @@ BUTTONS = [
 # A held control is its own picture darkened to this, drawn 2 px lower (pressed look A,
 # design page, 2026-12-17). Each control here gets a "<id>Held" picture.
 HELD = 0.72
-HELD_IDS = ["B366x96Blue", "B366x96Red", "B298x90Surf", "B88x88Surf", "B300x92Blue",
+HELD_IDS = ["B200x104Blue", "B200x104Red", "B200x104Surf", "B200x104Tint", "B88x88Surf", "B300x92Blue",
             "B300x90Teal", "B300x90Blue", "B326x90Red", "Key169", "KeyDark169", "Key112",
             "BarTeal", "BarBlue", "Carbs36"]
 

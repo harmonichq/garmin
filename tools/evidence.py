@@ -14,7 +14,8 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SDK = open(os.path.expanduser("~/Library/Application Support/Garmin/ConnectIQ/current-sdk.cfg")).read().strip()
-OUT = os.path.join(ROOT, "docs", "evidence", "w1")
+# Pictures go to docs/evidence/w1/, or to the folder EVIDENCE_OUT names (#31's in w6).
+OUT = os.environ.get("EVIDENCE_OUT") or os.path.join(ROOT, "docs", "evidence", "w1")
 GEN = os.path.join(ROOT, "bin", "evidence")
 
 HEAD = ("import Toybox.Lang;\nimport Toybox.WatchUi;\n\nmodule Start {\n    var made as MadeUp or Null = null;\n\n"
@@ -30,6 +31,12 @@ def typed(n): return "        var e = new Entry();\n" + "".join(f'        e.pres
 def pad(kind, n): return typed(n) + f"        var v = new PadView(:{kind}, e);\n        return [v, new PadDelegate(v)];\n"
 def result(kind, grams=45, extra=""):
     return f'        var a = new Ask(:{kind});\n        a.hundredths = 450;\n        a.grams = {grams};\n' + extra + "        var v = new ResultView(a);\n        return [v, new ResultDelegate(v)];\n"
+
+
+def quoted(pre):
+    return (f"        var q = new Ask(:quoted);\n        q.pre = {pre};\n        q.target = 80;\n        q.belowTarget = 120;\n"
+            "        q.preBolusId = \"p\";\n        q.takenOff = 308;\n")
+def units(e, h, q="new Ask(:quoted)"): return f"        var v = new UnitsView({e}, new Dose({h}), {q});\n        return [v, new UnitsDelegate(v)];\n"
 
 
 STATES = {
@@ -51,8 +58,8 @@ STATES = {
     "actions-pump-not-connected-bolus-running": actions("inRange", '        phone.pumpConnected = false;\n        phone.startBolus(450, 45, "sent");\n'),
     "bolus-carbs": pad("bolus", "45"),
     "bolus-quote-waiting": result("quoting"),
-    "bolus-units": typed("45") + "        var v = new UnitsView(e, new Dose(450));\n        return [v, new UnitsDelegate(v)];\n",
-    "bolus-units-no-carbs": typed("") + "        var v = new UnitsView(e, new Dose(0));\n        return [v, new UnitsDelegate(v)];\n",
+    "bolus-units": typed("45") + units("e", 450),
+    "bolus-units-no-carbs": typed("") + units("e", 0),
     "bolus-sending": result("sending"),
     "bolus-sent": result("sent"),
     "bolus-not-sent": result("notSent"),
@@ -65,12 +72,20 @@ STATES = {
     "log-carbs-logging": result("logging", 20),
     "log-carbs-logged": result("logged", 20),
     "log-carbs-not-logged": result("notLogged", 20),
+    # Pre-bolus (#31): its quote is 3.08 U to a target of 80; a Finish takes 3.08 U off.
+    "actions-pre-bolus-waiting": actions("inRange", "        phone.startPreBolus(308, 12 * 60);\n"),
+    "actions-pre-bolus-waiting-pump-not-connected": actions("inRange", "        phone.pumpConnected = false;\n        phone.startPreBolus(308, 12 * 60);\n"),
+    "pre-bolus-quote-waiting": result("quoting", 0, "        a.pre = :preBolus;\n"),
+    "pre-bolus-units": quoted(":preBolus") + "        var e = null;\n" + units("e", 308, "q"),
+    "pre-bolus-ended": result("ended", 0, "        a.hundredths = 308;\n"),
+    "finish-carbs": pad("finish", "45"),
+    "finish-units": quoted(":finish") + typed("45") + units("e", 292, "q"),
 }
 
-# The simulator's device window, on screen or not (another Space, or covered), so a
+# The simulator's device window (by its title: the simulator has other, untitled ones), on screen or not (another Space, or covered), so a
 # capture does not depend on what is in front.
 WINDOW = ('import CoreGraphics; let l = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as! [[String:Any]]; '
-          'for w in l { if let o = w["kCGWindowOwnerName"] as? String, o.lowercased().contains("simulator"), '
+          'for w in l { if let o = w["kCGWindowOwnerName"] as? String, o.lowercased().contains("simulator"), (w["kCGWindowName"] as? String ?? "").hasPrefix("CIQ Simulator"), '
           '(w["kCGWindowLayer"] as? Int) == 0, let b = w["kCGWindowBounds"] as? [String:Any], '
           '(b["Height"] as? Double ?? 0) > 400 { print(w["kCGWindowNumber"]!); break } }')
 
@@ -96,9 +111,9 @@ def capture(path):
 def main():
     key, names = sys.argv[1], sys.argv[2:] or list(STATES)
     os.makedirs(GEN, exist_ok=True)
-    os.makedirs(os.path.join(OUT, "design"), exist_ok=True)
+    os.makedirs(os.path.join(OUT, "design") if "EVIDENCE_OUT" not in os.environ else OUT, exist_ok=True)
     jungle = os.path.join(ROOT, "bin", "evidence.jungle")
-    open(jungle, "w").write(f"project.manifest = {ROOT}/manifest.xml\nbase.sourcePath = {ROOT}/source;{ROOT}/test;{GEN}\nbase.resourcePath = {ROOT}/resources\n")
+    open(jungle, "w").write(f"project.manifest = {ROOT}/manifest.xml\nbase.sourcePath = {ROOT}/source;{ROOT}/shared;{ROOT}/test;{GEN}\nbase.resourcePath = {ROOT}/resources\n")
     prg = os.path.join(ROOT, "bin", "evidence.prg")
     for name in names:
         open(os.path.join(GEN, "Start.mc"), "w").write(HEAD + STATES[name] + TAIL)
@@ -110,7 +125,8 @@ def main():
         capture(os.path.join(OUT, f"{name}.png"))
         run.terminate()
         print(name)
-    subprocess.run([sys.executable, os.path.join(HERE, "design_refs.py"), os.path.join(OUT, "design")], check=True, capture_output=True)
+    if "EVIDENCE_OUT" not in os.environ:
+        subprocess.run([sys.executable, os.path.join(HERE, "design_refs.py"), os.path.join(OUT, "design")], check=True, capture_output=True)
 
 
 if __name__ == "__main__":

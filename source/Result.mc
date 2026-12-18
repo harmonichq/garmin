@@ -24,7 +24,8 @@ function openResult(ask as Ask, push as Boolean) as ResultView {
 // the quote, then moves on to the units screen, or back to the keypad with no quote.
 class ResultView extends WatchUi.View {
     var ask as Ask;
-    var entry as Entry or Null = null;          // the carbs typed, while quoting
+    var entry as Entry or Null = null;          // the carbs typed, while quoting; none for a pre-bolus
+    var padKind as Symbol = :bolus;             // the keypad the carbs came from
     var next as WatchUi.View or Null = null;    // where a quote moved this screen on to
     var held as Boolean = false;                // the button shows held after a tap
 
@@ -59,6 +60,7 @@ class ResultView extends WatchUi.View {
     // "4.50 U" or "20 g".
     function amount() as String {
         var k = ask.kind;
+        if (k == :quoting && ask.pre == :preBolus) { return ""; }
         return k == :quoting || k == :logging || k == :logged || k == :notLogged
             ? ask.grams + " g" : Status.hundredths(ask.hundredths) + " U";
     }
@@ -70,11 +72,13 @@ class ResultView extends WatchUi.View {
         if (!_shown || next != null) { return; }
         var kind = ask.kind;
         if (kind == :quoted) {
-            var u = new UnitsView(entry as Entry, new Dose(ask.hundredths));
+            var u = new UnitsView(entry, new Dose(ask.hundredths), ask);
             next = u;
             WatchUi.switchToView(u, new UnitsDelegate(u), WatchUi.SLIDE_LEFT);
+        } else if (kind == :quoteNoAnswer && entry == null) {
+            close();
         } else if (kind == :quoteNoAnswer) {
-            next = openPad(:bolus, entry as Entry, false);
+            next = openPad(padKind, entry as Entry, false);
         } else if (kind == :gone) {
             close();
         } else if (ask.waiting()) {
@@ -154,6 +158,13 @@ class ResultView extends WatchUi.View {
                 var line = Status.thousandths(ask.delivered as Number) + " U of " + Status.hundredths(ask.hundredths) + " U delivered";
                 Draw.text(dc, Draw.R, 298, line, Draw.words(31), Draw.META);
             }
+        } else if (kind == :ended) {
+            Draw.button(dc, Draw.R - 46, 66, Rez.Drawables.B92x92Blue);
+            Draw.cross(dc, Draw.R, 112, 52, 2.6, Draw.ON_BLUE);
+            Draw.text(dc, Draw.R, 210, "Pre-bolus ended", Draw.words(42), Draw.INK);
+            Draw.text(dc, Draw.R, 262, amount, Draw.nums(31), Draw.META);
+            Draw.button(dc, 77, 310 + d, held ? Rez.Drawables.B300x90BlueHeld : Rez.Drawables.B300x90Blue);
+            Draw.text(dc, Draw.R, 357 + d, "Undo", Draw.words(34), Draw.held(Draw.ON_BLUE, held));
         } else if (kind == :cancelNoAnswer) {
             mark(dc, 62, :bang);
             Draw.text(dc, Draw.R, 205, "Bolus may still be running", Draw.words(35), Draw.INK);

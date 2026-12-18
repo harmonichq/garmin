@@ -18,7 +18,11 @@ class MadeUp {
     var answerMs as Number = 1500;           // how long the made-up phone takes; 0 never answers
     var namesBolus as Boolean = true;        // false: the state leaves the bolus out, checks still answer
 
-    var fails as Boolean = false;            // no send is delivered: phone not connected, or Garmin Connect not running
+    var fails as Boolean = false;
+    // The pre-bolus waiting, [id, sent at, hundredths], or null. A pre-bolus quote is
+    // 3.08 U to a target of 80 with 1.20 U below target; a Finish takes off 3.08 U.
+    var preBolus as Array or Null = null;
+    const PRE_UNITS = 308;            // no send is delivered: phone not connected, or Garmin Connect not running
 
     // Every request the made-up phone was sent, oldest first: [kind, id or bolus id, ...].
     var asked as Array<Array> = [];
@@ -37,6 +41,8 @@ class MadeUp {
     private var _queue as Array<Array> = [];   // [id, what, unsent, carbs, bolus id], answered oldest first
     private var _cached as Array<[Number, Number]> = [];
     private var _cachedAt as Number = 0;
+    private var _ended as Array or Null = null;   // the pre-bolus the X ended
+    private var _kinds as Dictionary<String, String> = {};   // a bolus's id: "preBolus" or "finish"
 
     function initialize() {
         _start = Time.now().value();
@@ -76,6 +82,12 @@ class MadeUp {
     function startBolus(hundredths as Number, carbs as Number, outcome as String) as Void {
         _bolus = new Bolus(newId(), hundredths, carbs, outcome);
         _endsAt = Time.now().value() + deliverySeconds(hundredths);
+        if (_heard != null) { push(); }
+    }
+
+    // Puts a pre-bolus waiting, sent ago seconds ago.
+    function startPreBolus(hundredths as Number, ago as Number) as Void {
+        preBolus = [newId(), Time.now().value() - ago, hundredths];
         if (_heard != null) { push(); }
     }
 
@@ -122,6 +134,8 @@ class MadeUp {
             if (b.delivered != null) { d.put("delivered", b.delivered); }
             out.put("bolus", d);
         }
+        var pb = preBolus;
+        if (pb != null) { out.put("preBolus", {"id" => pb[0], "sentAt" => pb[1], "units" => pb[2]}); }
         return out;
     }
 
@@ -131,12 +145,24 @@ class MadeUp {
         var type = message["type"] as String;
         var id = message["id"] as String;
         if (type.equals("quote")) {
-            asked.add(["quote", id, message["carbs"]]);
-            later(id, :quote, unsent, message["carbs"] as Number, null);
+            var pre = "preBolus".equals(message["kind"]);
+            asked.add([pre ? "preBolusQuote" : "quote", id, message["carbs"]]);
+            later(id, pre ? :preQuote : :quote, unsent, message["carbs"] as Number, null);
+        } else if (type.equals("endPreBolus") || type.equals("undoEndPreBolus")) {
+            asked.add([type, message["preBolusId"]]);
+            // As the phone does: the X ends it, Undo brings it back.
+            if (type.equals("endPreBolus")) {
+                _ended = preBolus;
+                preBolus = null;
+            } else {
+                preBolus = _ended;
+            }
         } else if (type.equals("bolus")) {
             var hundredths = message["units"] as Number;
             var carbs = message["carbs"] as Number;
             asked.add(["bolus", id, hundredths, carbs]);
+            var kind = message["kind"];
+            if (kind instanceof String) { _kinds.put(id, kind); }
             if (!fails) { _bolus = new Bolus(id, hundredths, carbs, "sending"); }
             later(id, :bolus, unsent, 0, id);
         } else if (type.equals("check")) {
@@ -178,9 +204,23 @@ class MadeUp {
         var a = new Answer(q[0] as String, "");
         var b = _bolus;
         if (b == null && q[4] != null && _last != null && (_last as Bolus).id.equals(q[4])) { b = _last; }
-        if (what == :quote) {
+        if (what == :preQuote) {
+            deliver({"v" => 2, "type" => "quote", "id" => a.id, "units" => PRE_UNITS, "carbs" => 0, "kind" => "preBolus",
+                     "target" => 80, "belowTarget" => 120});
+            if (answerMs > 0 && _queue.size() > 0) { wait(); }
+            return;
+        } else if (what == :quote) {
             var carbs = q[3] as Number;
-            deliver({"v" => 2, "type" => "quote", "id" => a.id, "units" => carbs * 10, "carbs" => carbs});
+            var m = {"v" => 2, "type" => "quote", "id" => a.id, "units" => carbs * 10, "carbs" => carbs};
+            var pb = preBolus;
+            if (pb != null) {
+                var off = carbs * 10 < (pb[2] as Number) ? carbs * 10 : pb[2] as Number;
+                m.put("units", carbs * 10 - off);
+                m.put("kind", "finish");
+                m.put("preBolusId", pb[0]);
+                m.put("preBolus", off);
+            }
+            deliver(m);
             if (answerMs > 0 && _queue.size() > 0) { wait(); }
             return;
         } else if (what == :carbs) {
@@ -201,6 +241,9 @@ class MadeUp {
             if (b.outcome.equals("sending") || b.outcome.equals("noAnswer")) {
                 b.outcome = outcome;
                 if (outcome.equals("sent")) {
+                    var kind = _kinds[b.id];
+                    if ("preBolus".equals(kind)) { preBolus = [b.id, Time.now().value(), b.hundredths]; }
+                    if ("finish".equals(kind)) { preBolus = null; }
                     _given.add([Time.now().value(), b.hundredths * 10]);
                     _endsAt = Time.now().value() + deliverySeconds(b.hundredths);
                 }

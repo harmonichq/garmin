@@ -59,12 +59,13 @@ class GlucoseView extends WatchUi.View {
     }
 }
 
-// Actions: the reading again, insulin on board, the last bolus, Bolus and Log carbs.
+// Actions: the reading again, insulin on board, the last bolus, Bolus, Pre-bolus and Log
+// carbs. While a pre-bolus waits, Bolus reads Finish and Pre-bolus's block ends it.
 class ActionsView extends WatchUi.View {
     // What a tap here opened: the keypad, or a check's or cancel's request. One tap opens
     // one screen; Actions takes taps again when it shows again.
     var opened as Object or Null = null;
-    var held as Symbol or Null = null;   // :bolus or :log, shown held after a tap
+    var held as Symbol or Null = null;   // :bolus, :pre or :log, shown held after a tap
     var until as Number = 0;             // when what it shows next changes, in Unix seconds
 
     function initialize() { View.initialize(); }
@@ -93,40 +94,64 @@ class ActionsView extends WatchUi.View {
             Draw.text(dc, Draw.R, 168, line, Draw.words(31), state == :noAnswer ? Draw.WARN : Draw.META);
         }
 
-        var f = Draw.words(34);
+        var waiting = s.preBolus != null;
+        var dark = 0x7A736A;
         var h = held == :bolus;
-        var d = h ? Draw.HELD_DROP : 0;
         if (state == :running) {
-            Draw.button(dc, 44, 208 + d, h ? Rez.Drawables.B366x96RedHeld : Rez.Drawables.B366x96Red);
-            label(dc, d, :cross, "Cancel bolus", Draw.held(Draw.ON_RED, h));
+            block(dc, BOLUS_X, h ? Rez.Drawables.B200x104RedHeld : Rez.Drawables.B200x104Red, h, :cross, "Cancel bolus", Draw.ON_RED, Draw.ON_RED);
         } else if (state == :off) {
-            Draw.button(dc, 44, 208, Rez.Drawables.B366x96Dark);
-            label(dc, 0, :unlink, "Bolus", 0x7A736A);
+            block(dc, BOLUS_X, Rez.Drawables.B200x104Dark, false, :unlink, waiting ? "Finish" : "Bolus", dark, dark);
         } else if (state == :noAnswer) {
-            Draw.button(dc, 44, 208 + d, h ? Rez.Drawables.B366x96BlueHeld : Rez.Drawables.B366x96Blue);
-            Draw.text(dc, Draw.R, 257 + d, "Check again", f, Draw.held(Draw.ON_BLUE, h));
+            block(dc, BOLUS_X, h ? Rez.Drawables.B200x104BlueHeld : Rez.Drawables.B200x104Blue, h, null, "Check again", Draw.ON_BLUE, Draw.ON_BLUE);
         } else {
-            Draw.button(dc, 44, 208 + d, h ? Rez.Drawables.B366x96BlueHeld : Rez.Drawables.B366x96Blue);
-            label(dc, d, :drop, "Bolus", Draw.held(Draw.ON_BLUE, h));
+            block(dc, BOLUS_X, h ? Rez.Drawables.B200x104BlueHeld : Rez.Drawables.B200x104Blue, h, :drop, waiting ? "Finish" : "Bolus", Draw.ON_BLUE, Draw.ON_BLUE);
+        }
+        h = held == :pre;
+        if (waiting) {
+            block(dc, PRE_X, h ? Rez.Drawables.B200x104TintHeld : Rez.Drawables.B200x104Tint, h, :cross, "Pre-bolus", Draw.INK, Draw.BLUE);
+        } else if (state == :none) {
+            block(dc, PRE_X, h ? Rez.Drawables.B200x104SurfHeld : Rez.Drawables.B200x104Surf, h, :clock, "Pre-bolus", Draw.INK, Draw.BLUE);
+        } else {
+            block(dc, PRE_X, Rez.Drawables.B200x104Dark, false, :clock, "Pre-bolus", dark, dark);
         }
         h = held == :log;
-        d = h ? Draw.HELD_DROP : 0;
-        Draw.button(dc, 78, 320 + d, h ? Rez.Drawables.B298x90SurfHeld : Rez.Drawables.B298x90Surf);
-        Draw.carbs(dc, 141, 364 + d, false, h);
-        Draw.textAt(dc, 168, 366 + d, "Log carbs", Draw.words(32), Draw.held(Draw.INK, h));
+        var d = h ? Draw.HELD_DROP : 0;
+        Draw.button(dc, LOG_X, LOG_Y + d, h ? Rez.Drawables.B200x104SurfHeld : Rez.Drawables.B200x104Surf);
+        Draw.carbs(dc, Draw.R, LOG_Y + 30 + d, false, h);
+        Draw.text(dc, Draw.R, LOG_Y + 74 + d, "Log carbs", Draw.words(31), Draw.held(Draw.INK, h));
         until = s.now + st.nextChange();
     }
 
-    // An icon and its word, centred together on the Bolus button, d px lower when held.
-    private function label(dc as Graphics.Dc, d as Number, icon as Symbol, words as String, c as Number) as Void {
-        var f = Draw.words(34);
-        var w = dc.getTextWidthInPixels(words, f);
-        var x = Draw.R - (40 + w) / 2;
-        if (icon == :drop) { Draw.drop(dc, x + 14, 255 + d, 34, c); }
-        else if (icon == :cross) { Draw.cross(dc, x + 14, 255 + d, 34, 2.4, c); }
-        else { Draw.unlink(dc, x + 14, 255 + d, 34, 2.4, c); }
-        Draw.textAt(dc, x + 42, 257 + d, words, f, c);
+    // A block in the top row at x: its picture, then its icon over its word, 2 px lower
+    // when held. With no icon, the word alone is centred.
+    private function block(dc as Graphics.Dc, x as Number, id as ResourceId, h as Boolean, icon as Symbol or Null,
+                           words as String, c as Number, ic as Number) as Void {
+        var d = h ? Draw.HELD_DROP : 0;
+        var cx = x + BLOCK_W / 2;
+        var y = TOP_Y + d;
+        Draw.button(dc, x, y, id);
+        c = Draw.held(c, h);
+        ic = Draw.held(ic, h);
+        if (icon == :drop) { Draw.drop(dc, cx, y + 30, 32, ic); }
+        else if (icon == :cross) { Draw.cross(dc, cx, y + 30, 32, 2.4, ic); }
+        else if (icon == :clock) { Draw.clock(dc, cx, y + 30, 32, ic); }
+        else if (icon == :unlink) { Draw.unlink(dc, cx, y + 30, 32, 2.4, ic); }
+        Draw.text(dc, cx, icon == null ? y + BLOCK_H / 2 : y + 74, words, Draw.words(31), c);
     }
+}
+
+// Actions' blocks (design: Actions, 200 x 104): Bolus and Pre-bolus side by side, Log
+// carbs under them.
+const BLOCK_W = 200;
+const BLOCK_H = 104;
+const TOP_Y = 200;
+const BOLUS_X = 22;
+const PRE_X = 232;
+const LOG_X = 127;
+const LOG_Y = 314;
+
+function inBlock(x as Number, y as Number, bx as Number, by as Number) as Boolean {
+    return x >= bx && x <= bx + BLOCK_W && y >= by && y <= by + BLOCK_H;
 }
 
 // Glucose and Actions, swiped up and down. One view draws both and the page dots over
@@ -240,7 +265,7 @@ class PagesView extends WatchUi.View {
     private function shows(k as Number) as Number {
         if (k == 0) { return chart().hours; }
         var h = actions.held;
-        return h == :bolus ? 1 : h == :log ? 2 : 0;
+        return h == :bolus ? 1 : h == :log ? 2 : h == :pre ? 3 : 0;
     }
 
     private function fresh(k as Number) as Boolean {
@@ -369,15 +394,21 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
 
     function hold(id as Object or Null) as Void { (_actions as ActionsView).held = id as Symbol or Null; }
 
-    // The Actions button at (x, y) that takes a tap now: :bolus, :log or null.
+    // The Actions block at (x, y) that takes a tap now: :bolus, :pre, :log or null.
     private function button(x as Number, y as Number) as Symbol or Null {
         var view = _actions as ActionsView;
         if (view.opened != null) { return null; }
-        if (x >= 44 && x <= 410 && y >= 208 && y <= 304) {
+        if (inBlock(x, y, BOLUS_X, TOP_Y)) {
             return new Status(phone().snapshot()).bolusState() == :off ? null : :bolus;
         }
-        if (x >= 78 && x <= 376 && y >= 320 && y <= 410) { return :log; }
+        if (inBlock(x, y, PRE_X, TOP_Y)) { return preTakes(phone().snapshot()) ? :pre : null; }
+        if (inBlock(x, y, LOG_X, LOG_Y)) { return :log; }
         return null;
+    }
+
+    // Pre-bolus takes a tap while one waits (its X), or while Bolus is offered.
+    private function preTakes(s as Snapshot) as Boolean {
+        return s.preBolus != null || new Status(s).bolusState() == :none;
     }
 
     function tap(x as Number, y as Number) as Boolean {
@@ -392,10 +423,10 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
         var view = _actions as ActionsView;
         if (view.opened != null) { return true; }
         var s = phone().snapshot();
-        if (x >= 44 && x <= 410 && y >= 208 && y <= 304) {
+        if (inBlock(x, y, BOLUS_X, TOP_Y)) {
             var state = new Status(s).bolusState();
             if (state == :none) {
-                view.opened = openPad(:bolus, new Entry(), true);
+                view.opened = openPad(s.preBolus != null ? :finish : :bolus, new Entry(), true);
             } else if (state == :running || state == :noAnswer) {
                 var b = s.bolus as Bolus;
                 var a = new Ask(state == :running ? :canceling : :checking);
@@ -407,7 +438,25 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
             }
             return true;
         }
-        if (x >= 78 && x <= 376 && y >= 320 && y <= 410) {
+        if (inBlock(x, y, PRE_X, TOP_Y)) {
+            var p = s.preBolus;
+            if (p != null) {
+                // The X: ends it at once, with Undo on the screen it opens.
+                phone().endPreBolus(p.id);
+                var e = new Ask(:ended);
+                e.hundredths = p.hundredths;
+                e.preBolusId = p.id;
+                view.opened = e;
+                openResult(e, true);
+            } else if (preTakes(s)) {
+                var q = new Ask(:quoting);
+                q.pre = :preBolus;
+                view.opened = q;
+                openResult(q, true);
+            }
+            return true;
+        }
+        if (inBlock(x, y, LOG_X, LOG_Y)) {
             view.opened = openPad(:log, new Entry(), true);
             return true;
         }

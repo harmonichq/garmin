@@ -44,6 +44,24 @@ class Bolus {
     }
 }
 
+// A pre-bolus the pump took and that is not yet finished, ended or lapsed (system spec:
+// `state.preBolus`). Units are in hundredths; sentAt is Unix seconds.
+(:glance)
+class PreBolus {
+    // It lapses this long after Sent to pump (design: Pre-bolus waiting).
+    static const LAPSES_AFTER = 30 * 60;
+
+    var id as String;
+    var sentAt as Number;
+    var hundredths as Number;
+
+    function initialize(id as String, sentAt as Number, hundredths as Number) {
+        self.id = id;
+        self.sentAt = sentAt;
+        self.hundredths = hundredths;
+    }
+}
+
 // What the phone last sent (system spec: `state`). Times are Unix seconds.
 (:glance)
 class Snapshot {
@@ -54,6 +72,7 @@ class Snapshot {
     var boluses as Array<[Number, Number]> = [];    // [time, thousandths of a unit], oldest first
     var pump as Boolean = true;                     // pump connected
     var bolus as Bolus or Null = null;              // the current bolus, or none
+    var preBolus as PreBolus or Null = null;        // the pre-bolus waiting, or none
 }
 
 (:glance)
@@ -92,6 +111,15 @@ module State {
             bolus.running = running == true;
             bolus.delivered = delivered;
             s.bolus = bolus;
+        }
+        var p = m["preBolus"];
+        if (p != null) {
+            if (!(p instanceof Dictionary)) { return null; }
+            var id = p["id"];
+            var sentAt = number(p["sentAt"]);
+            var units = number(p["units"]);
+            if (!(id instanceof String) || sentAt == null || units == null) { return null; }
+            s.preBolus = new PreBolus(id, sentAt, units);
         }
         return s;
     }

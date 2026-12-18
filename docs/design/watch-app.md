@@ -11,8 +11,10 @@ Frames: 454x454 round
 
 ## Screens
 - Glucose — owns: the reading, its trend arrow and age, the glucose chart with its target lines and bolus dots, insulin on board, and the chart's hours.
-- Actions — owns: Bolus and Log carbs. Also shows the reading, insulin on board, and the last bolus as amount and time since. The reading's age is on Glucose only.
+- Actions — owns: Bolus, Pre-bolus and Log carbs, as three blocks with the icon over the word: Bolus and Pre-bolus side by side, Log carbs the same size under them. Each block is 200 x 104. Also shows the reading, insulin on board, and the last bolus as amount and time since. The reading's age is on Glucose only.
 - Bolus — owns: typing the carbs, then adjusting the units and Deliver. Two screens.
+- Pre-bolus — owns: the units to bring the reading down to the pre-bolus target, adjusted and delivered on one screen. The target comes from the phone's Settings and is shown, not changed, on the watch.
+- Finish — owns: the bolus that finishes a pre-bolus. Bolus's two screens, with the pre-bolus taken off the units.
 - Log carbs — owns: typing and logging carbs.
 - Glance — owns: the chart, as large as Garmin's card allows, with the reading, arrow and age under it. No bolus dots.
 - Not on the watch: pump status, delivery progress, undoing a carb entry, recommendations, history, high and low alerts.
@@ -20,6 +22,8 @@ Frames: 454x454 round
 ## States
 - Glucose: in range; low (red top, number and arrow); high (yellow top, number and arrow); old reading (grey top, number and arrow, amber age, a dotted trail from the last reading to a ring at now), up to 30 minutes; no reading, over 30 minutes (two amber dashes, a small amber "No reading", the chart and its trail stay).
 - Actions: the top follows the reading as on Glucose. Over 30 minutes without a reading, amber "No reading" takes the number's place. The last bolus is hidden with no insulin on board, or when it was more than five hours ago. Bolus running: Bolus becomes Cancel bolus. Pump not connected: the message replaces insulin on board, Bolus is dark and cannot be tapped, Log carbs still works.
+- Pre-bolus waiting: from Sent to pump until Finish, the X, or 30 minutes. Bolus reads Finish; the Pre-bolus block turns blue with an X; the last-bolus line names the pre-bolus ("Pre-bolus 3.08 U, 12m ago"). After 30 minutes Actions goes back to Bolus and Pre-bolus, silently.
+- Pre-bolus ended: an X, "Pre-bolus ended", the units and Undo. Stays until he taps Undo or swipes back. Undo makes the pre-bolus wait again; it sends no insulin.
 - No answer yet: after a bolus with no answer, Check again takes the place of Bolus on Actions until the pump answers.
 - Bolus result: sending (no button); sent; not sent (Try again); no answer from pump (Check again); canceled, with the units delivered; cancel with no answer (Bolus may still be running, Try again).
 - Waiting screens share the Sending layout, with their own word: Checking after Check again, Canceling after Cancel bolus, Logging after Log.
@@ -30,8 +34,18 @@ Frames: 454x454 round
 - Swipe up or down — moves between Glucose and Actions.
 - Tap the chart — steps through 1, 3, 6, 12 and 24 hours.
 - Deliver — sends the bolus. Sent closes by itself to Actions.
+- Pre-bolus — opens the Pre-bolus units screen, with the dose from the phone. Its Deliver works as Bolus's, with the same results.
+- Finish — opens the carbs keypad, then the units with the pre-bolus taken off; the line reads "45 g, Pre-bolus −3.08". Swiping back from the units returns to the keypad to change the carbs, as in Bolus.
+- The X on a waiting pre-bolus — ends it at once and opens Pre-bolus ended.
 - Check again — asks the pump what happened. It never sends the bolus a second time.
 - A screen that closes by itself has no buttons. A result with a button stays until he acts or swipes back.
+
+## Pre-bolus details decided in the build
+- Pump not connected: Pre-bolus is dark and cannot be tapped, as Bolus is.
+- Bolus running: Cancel bolus takes Bolus's place, as before; Pre-bolus is dark while it runs.
+- A pre-bolus is a bolus on the chart: the same blue dot.
+- The glance does not change.
+- Words: Pre-bolus, Target, Finish, Pre-bolus ended, Undo. All from the phone.
 
 ## Tokens
 - Text #F2EDE2, quiet text #A49C90. In range #9BD98F, high #EFCF4C, low #EE6457, old or disconnected #D7A75C, target lines #7EC476.
@@ -103,3 +117,11 @@ Frames: 454x454 round
 - 2026-12-17 Connor, page indicator: "I was fine with the little circles on the left as the page indicator [...] The only part I didn't like was the fact that they did not stay static when you scrolled." Garmin's page loop can't draw them or hide its own indicator, so the app slides the pages itself, under the dots. After trying it on the watch: "The dots themselves are fine though". The locked dots stay on the left and stay still while the pages slide.
 - 2026-12-17 Connor, on insulin amounts: "insulin amounts are two decimal places, not 1". Every insulin amount the watch shows is in hundredths: the units screen's dose, the results' amounts, the last bolus, the bolus in progress, insulin on board and what a canceled bolus delivered ("Bolus 12.65 U, 4h 48m ago", "6.70 U bolus sent"). − and + step 0.01 U, and − stops at 0.05 U, the pump's smallest bolus; Deliver does nothing under it. From 10 U, two decimals are wider than the room between − and +, so only then the units are drawn smaller to fit (90 px instead of 112 for "12.65"). That size change has not been shown to Connor yet. Picture: `docs/design/hundredths/units-two-decimals.png`.
 - 2026-12-17 Connor, on speed: "this app needs to be fast as fuck. We can sacrifice some look if that's needed". When the app opens, Glucose shows the reading, its age and insulin on board first, and the chart a moment later. Every other speed change keeps the look as it is.
+- 2026-12-17 Connor, pre-bolus to target (#31). Where it starts: "icon OVER word", the three matching blocks. The beside-word versions squeezed the words: "they all suck". Picture: `mockups/prebolus/q1b-same.png`, left.
+- 2026-12-17, what Pre-bolus opens: "we skip the target setting on the watch". Straight to the units, with "Target 80" from the phone. Picture: `mockups/prebolus/q2-opens.png`, left.
+- 2026-12-17, while a pre-bolus waits: "A, tap to end it". Picture: `mockups/prebolus/q3-pending.png`, left.
+- 2026-12-17, after the X: "B, with Undo". It stays until he acts, since a screen that closes by itself has no buttons. Picture: `mockups/prebolus/q4-ended.png`, right.
+- 2026-12-17, Finish: "it should show what was taken off". Picture: `mockups/prebolus/q5-finish.png`, right.
+- 2026-12-17, whole pre-bolus flow: "I'm locked. Good". Picture: `mockups/prebolus/flow.png`.
+- 2026-12-17, carbs at Finish: he needs to change them there. Finish starts on the carbs keypad and the units swipe back to it: "Oh sick".
+- 2026-12-17, in the build: "Cancel bolus" (178 px at 31 px) only just fit the locked 182 px block. "B, wider blocks": all three are 200 px wide. Picture: `mockups/prebolus/b1-cancel.png`, right.
