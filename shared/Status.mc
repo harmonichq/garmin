@@ -1,6 +1,7 @@
 import Toybox.Lang;
 
 // What the screens say about the reading, insulin on board and the last bolus.
+(:glance)
 class Status {
     enum Level { IN_RANGE, LOW, HIGH, OLD, NONE }
 

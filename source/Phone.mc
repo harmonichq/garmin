@@ -119,9 +119,7 @@ class Phone {
     // the pump is connected and the bolus it was working on are not taken from it, so
     // Bolus stays dark until the phone answers, as before any state.
     private function restore() as Void {
-        var m = Application.Storage.getValue("state");
-        if (!(m instanceof Dictionary) || State.number(m["v"]) != PROTOCOL) { return; }
-        var s = State.read(m);
+        var s = savedState();
         if (s == null) { return; }
         s.pump = false;
         s.bolus = null;
