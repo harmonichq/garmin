@@ -1,0 +1,8 @@
+<drawables>
+    <!-- The watch app's own pictures: its icon, and its top lights from tools/lit.py. -->
+    <bitmap id="LauncherIcon" filename="../../resources/drawables/icon.png" packingFormat="png"/>
+    <bitmap id="GlowBlue" filename="../../resources/drawables/lit/GlowBlue.png" packingFormat="default"/>
+    <bitmap id="GlowRed" filename="../../resources/drawables/lit/GlowRed.png" packingFormat="default"/>
+    <bitmap id="GlowYellow" filename="../../resources/drawables/lit/GlowYellow.png" packingFormat="default"/>
+    <bitmap id="GlowGrey" filename="../../resources/drawables/lit/GlowGrey.png" packingFormat="default"/>
+</drawables>

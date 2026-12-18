@@ -128,8 +128,3 @@ class Status {
         return (h / 100) + "." + (h % 100).format("%02d");
     }
 }
-
-// Whether Actions offers Bolus right now, from the phone's latest state.
-function bolusOffered() as Boolean {
-    return new Status(phone().snapshot()).bolusState() == :none;
-}

@@ -3,6 +3,7 @@
 # tests in the simulator. Runbook: docs/simulator.md.
 #
 #   tools/simulator-link.sh test    Build the test program and run it in the simulator.
+#   tools/simulator-link.sh test field   The same for the data field (field/).
 #   tools/simulator-link.sh up      Emulator + Harmonic's simulator link + simulator + the app.
 #   tools/simulator-link.sh down    Quit everything this script started.
 #   tools/simulator-link.sh status  What is running.
@@ -41,9 +42,10 @@ key() {
     echo "$HARMONIC_KEY"
 }
 
+JUNGLE="$ROOT/monkey.jungle"
 build_watch() { # $1: output, $2...: extra monkeyc flags
     local out="$1"; shift
-    "$SDK/bin/monkeyc" -f "$ROOT/monkey.jungle" -d "$DEVICE" -o "$out" -y "$(key)" "$@" >"$STATE/monkeyc.log" 2>&1 \
+    "$SDK/bin/monkeyc" -f "$JUNGLE" -d "$DEVICE" -o "$out" -y "$(key)" "$@" >"$STATE/monkeyc.log" 2>&1 \
         || { cat "$STATE/monkeyc.log"; die "watch build failed"; }
     if grep -qi "warning" "$STATE/monkeyc.log"; then cat "$STATE/monkeyc.log"; die "watch build has warnings"; fi
 }
@@ -88,12 +90,14 @@ stop_monkeydo() {
     fi
 }
 
-cmd_test() {
-    build_watch "$ROOT/bin/harmonic-test.prg" -t
+cmd_test() { # $1: "field" for the data field
+    local prg="$ROOT/bin/harmonic-test.prg"
+    if [ "${1:-}" = field ]; then JUNGLE="$ROOT/field/monkey.jungle"; prg="$ROOT/bin/harmonic-field-test.prg"; fi
+    build_watch "$prg" -t
     start_simulator
     stop_monkeydo
     local log="$STATE/tests.log"
-    run_in_simulator "$ROOT/bin/harmonic-test.prg" "$log" -t
+    run_in_simulator "$prg" "$log" -t
     for _ in $(seq 1 120); do
         grep -qE "^(PASSED|FAILED)" "$log" && break
         sleep 2
@@ -184,7 +188,7 @@ cmd_status() {
 }
 
 case "${1:-}" in
-    test) cmd_test ;;
+    test) shift; cmd_test "$@" ;;
     up) shift; cmd_up "$@" ;;
     down) cmd_down ;;
     status) cmd_status ;;

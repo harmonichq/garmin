@@ -1,20 +1,6 @@
 import Toybox.Complications;
 import Toybox.Lang;
 
-// What the screens and the watch face agree on about a reading: mg/dL and seconds.
-(:background)
-module Reading {
-    // In range from 70 to 180.
-    const LOW_BELOW = 70;
-    const HIGH_ABOVE = 180;
-    // A reading turns old after two missed Dexcom readings, and counts as no reading
-    // after 30 minutes (design: "old reading [...] up to 30 minutes").
-    const OLD_AFTER = 10 * 60;
-    const NONE_AFTER = 30 * 60;
-    // Dexcom's trend names, double up first.
-    const TRENDS = ["doubleUp", "singleUp", "fortyFiveUp", "flat", "fortyFiveDown", "singleDown", "doubleDown"];
-}
-
 // The reading for watch faces: Harmonic's complication, published from each state the
 // phone sends, by the open app and by the listener while it is closed. It has the shape
 // CGM+ GB published, so a face that showed CGM+ GB's reading shows Harmonic's:

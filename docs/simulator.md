@@ -25,6 +25,14 @@ HARMONIC_KEY=<developer key> tools/simulator-link.sh test
 
 The script builds the test program, starts the simulator if none runs, runs every test, and prints the results. It leaves the simulator open for the next run; `down` quits it.
 
+The data field (`field/`) is a separate program with its own tests:
+
+```bash
+HARMONIC_KEY=<developer key> tools/simulator-link.sh test field
+```
+
+`tools/field_evidence.py` takes the field's pictures for its design page, one cell and state at a time.
+
 ## Linked to Harmonic
 
 1. Build Harmonic's debug APK in the android repo (`./gradlew :mobile:assembleDebug`), or pass `--build`.
