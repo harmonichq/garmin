@@ -49,7 +49,8 @@ Watch to phone, each with a new random `id` and `sentAt`:
 
 Pre-bolus (#31, the phone's pre-bolus from harmonichq/android#54):
 - The phone works out every pre-bolus number with the same math as its Bolus panel: the dose, Below target and the Finish's Pre-bolus line. The watch only shows them.
-- While `state.preBolus` names a pre-bolus, every carbs quote is a Finish, and a `bolus` named `finish` that the pump takes ends it.
+- While `state.preBolus` names a pre-bolus, every carbs quote is a Finish, and a `bolus` named `finish` that the pump takes ends it. A `finish` whose `preBolusId` no longer names the waiting pre-bolus is sent as a plain bolus of its units.
+- A pre-bolus quote with no usable reading (none, or over 30 minutes old) gets no answer, as a carbs quote with no quote; the watch goes back to Actions when its wait ends.
 - `endPreBolus` and `undoEndPreBolus` have no answer; the next `state` shows them. The watch hides a pre-bolus it has ended until the state stops naming it or Undo sends it back, and hides any pre-bolus 30 minutes after its `sentAt`, so an old saved state cannot show one.
 - A watch that predates these fields ignores them, so they stay in version 2.
 

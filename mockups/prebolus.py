@@ -147,6 +147,16 @@ def strip(name, screens):
     n = len(screens)
     shoot(name, 30 + n*530, 640, "".join(f'<g transform="translate({30+i*530} 70) scale(1.1)">{disc(x)}</g>' + T(30+i*530+250, 36, c, 30, CAPC) for i, (x, c) in enumerate(screens)))
 
+# Build question: Cancel bolus in a block.
+def running(w):
+    "Bolus running: Cancel bolus in the Bolus block, blocks w wide."
+    g = 10; x0 = R - w - g/2; x1 = R + g/2
+    body = header("live") + reading(R, 66, 78, "live") + IOB31(126) + T(R, 168, "3.20 U bolus sent", 31, META)
+    body += btn(x0, 200, w, 104, 30, LOW) + icon(x0 + w/2, 230, 30, "cross", "#1F0A08", 2.4) + T(x0 + w/2, 274, "Cancel bolus", 31, "#1F0A08", 650)
+    body += btn(x1, 200, w, 104, 30, "#14120F", RULE) + clock(x1 + w/2, 230, 32, "#7A736A") + T(x1 + w/2, 274, "Pre-bolus", 31, "#7A736A", 650)
+    body += btn(R - w/2, 314, w, 104, 30, SURF, RULE) + icon(R, 344, 32, "carbs", MEAL, 1.9) + T(R, 388, "Log carbs", 31, INK, 650)
+    return body + pages(1)
+
 if __name__ == "__main__":
     pair("q1-start", start_three(), start_split(), "A. Its own button", "B. Beside Bolus")
     pair("q1b-same", same_stacked(), same_beside(), "A. Icon over word", "B. Icon beside word")
@@ -160,3 +170,4 @@ if __name__ == "__main__":
     pair("q5-finish", units("Finish", "45 g", "2.92"), units("Finish", "45 g, Pre-bolus −3.08", "2.92"), "A. Just the units", "B. Says what it took off")
     strip("flow", [(same_stacked(), "1. Actions"), (units("Pre-bolus", "Target 80", "3.08"), "2. Pre-bolus"), (pending_block(), "3. Waiting"),
                    (ended(True), "4. After the X"), (units("Finish", "45 g, Pre-bolus −3.08", "2.92"), "5. Finish")])
+    pair("b1-cancel", running(182), running(200), "A. Blocks as locked", "B. Blocks 18 px wider")
