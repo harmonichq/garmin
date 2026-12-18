@@ -80,9 +80,10 @@ module Draw {
 
     // Each screen's pictures, held looks included.
     function actionsPictures() as Array<ResourceId> {
-        return [Rez.Drawables.B366x96Blue, Rez.Drawables.B366x96BlueHeld, Rez.Drawables.B366x96Red,
-                Rez.Drawables.B366x96RedHeld, Rez.Drawables.B366x96Dark, Rez.Drawables.B298x90Surf,
-                Rez.Drawables.B298x90SurfHeld, Rez.Drawables.Carbs36, Rez.Drawables.Carbs36Held];
+        return [Rez.Drawables.B200x104Blue, Rez.Drawables.B200x104BlueHeld, Rez.Drawables.B200x104Red,
+                Rez.Drawables.B200x104RedHeld, Rez.Drawables.B200x104Dark, Rez.Drawables.B200x104Surf,
+                Rez.Drawables.B200x104SurfHeld, Rez.Drawables.B200x104Tint, Rez.Drawables.B200x104TintHeld,
+                Rez.Drawables.Carbs36, Rez.Drawables.Carbs36Held];
     }
 
     function padPictures() as Array<ResourceId> {
@@ -143,6 +144,18 @@ module Draw {
         pen(dc, c);
         line(dc, x0 + 6 * k, y0 + 6 * k, x0 + 18 * k, y0 + 18 * k, stroke * k);
         line(dc, x0 + 18 * k, y0 + 6 * k, x0 + 6 * k, y0 + 18 * k, stroke * k);
+    }
+
+    // Harmonic's clock, the phone's Pre-bolus icon, size s, in its 24-unit grid.
+    function clock(dc as Graphics.Dc, x as Numeric, y as Numeric, s as Numeric, c as Number) as Void {
+        var k = s / 24.0;
+        var x0 = x - s / 2.0;
+        var y0 = y - s / 2.0;
+        pen(dc, c);
+        dc.setPenWidth((2.2 * k + 0.5).toNumber());
+        dc.drawCircle(x, y, 9 * k);
+        line(dc, x0 + 12 * k, y0 + 7 * k, x0 + 12 * k, y0 + 12 * k, 2.2 * k);
+        line(dc, x0 + 12 * k, y0 + 12 * k, x0 + 15 * k, y0 + 14 * k, 2.2 * k);
     }
 
     // Harmonic's carbs glyph, drawn ahead of time at the two sizes the screens use.

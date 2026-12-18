@@ -11,7 +11,7 @@ Frames: 454x454 round
 
 ## Screens
 - Glucose — owns: the reading, its trend arrow and age, the glucose chart with its target lines and bolus dots, insulin on board, and the chart's hours.
-- Actions — owns: Bolus, Pre-bolus and Log carbs, as three blocks with the icon over the word: Bolus and Pre-bolus side by side, Log carbs the same size under them. Also shows the reading, insulin on board, and the last bolus as amount and time since. The reading's age is on Glucose only.
+- Actions — owns: Bolus, Pre-bolus and Log carbs, as three blocks with the icon over the word: Bolus and Pre-bolus side by side, Log carbs the same size under them. Each block is 200 x 104. Also shows the reading, insulin on board, and the last bolus as amount and time since. The reading's age is on Glucose only.
 - Bolus — owns: typing the carbs, then adjusting the units and Deliver. Two screens.
 - Pre-bolus — owns: the units to bring the reading down to the pre-bolus target, adjusted and delivered on one screen. The target comes from the phone's Settings and is shown, not changed, on the watch.
 - Finish — owns: the bolus that finishes a pre-bolus. Bolus's two screens, with the pre-bolus taken off the units.
@@ -124,3 +124,4 @@ Frames: 454x454 round
 - 2026-12-17, Finish: "it should show what was taken off". Picture: `mockups/prebolus/q5-finish.png`, right.
 - 2026-12-17, whole pre-bolus flow: "I'm locked. Good". Picture: `mockups/prebolus/flow.png`.
 - 2026-12-17, carbs at Finish: he needs to change them there. Finish starts on the carbs keypad and the units swipe back to it: "Oh sick".
+- 2026-12-17, in the build: "Cancel bolus" (178 px at 31 px) only just fit the locked 182 px block. "B, wider blocks": all three are 200 px wide. Picture: `mockups/prebolus/b1-cancel.png`, right.

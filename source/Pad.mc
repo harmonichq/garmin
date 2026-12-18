@@ -28,7 +28,7 @@ function openPad(kind as Symbol, entry as Entry, push as Boolean) as PadView {
 // keypad several times while it slides in, so those draws are copies (docs/performance.md,
 // rule 13). Its pictures are let go when it closes.
 class PadView extends WatchUi.View {
-    var kind as Symbol;   // :bolus or :log
+    var kind as Symbol;   // :bolus, :finish (a waiting pre-bolus's) or :log
     var entry as Entry;
     var held as Number or Null = null;   // the key shown held after a tap, 0 to 11, or 12 for Next or Log
 
@@ -88,7 +88,7 @@ class PadView extends WatchUi.View {
     private function still(dc as Graphics.Dc) as Void {
         var log = kind == :log;
         Draw.top(dc, Status.IN_RANGE);
-        Draw.text(dc, Draw.R, 28, log ? "Log carbs" : "Bolus", Draw.words(31), log ? Draw.MEAL : Draw.META);
+        Draw.text(dc, Draw.R, 28, log ? "Log carbs" : kind == :finish ? "Finish" : "Bolus", Draw.words(31), log ? Draw.MEAL : Draw.META);
         dc.setAntiAlias(true);
         for (var i = 0; i < 12; i++) { key(dc, i, false); }
         bar(dc, false);
@@ -185,6 +185,7 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
                 q.grams = grams;
                 var v = openResult(q, false);
                 v.entry = entry;
+                v.padKind = _view.kind;
                 opened = v;
             }
             return true;
@@ -197,17 +198,23 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
     }
 }
 
-// Bolus's second step: the units for the carbs, adjusted, then Deliver.
+// Bolus's second step: the units for the carbs, adjusted, then Deliver. Also Pre-bolus's
+// only step, with its target in place of the carbs, and Finish's second, with what it
+// took off for the pre-bolus.
 class UnitsView extends WatchUi.View {
-    var entry as Entry;
+    var entry as Entry or Null;   // the carbs typed; none for a pre-bolus
     var dose as Dose;
+    var quote as Ask;             // the quote these units came from
     var held as Symbol or Null = null;   // :minus, :plus or :deliver, shown held after a tap
 
-    function initialize(entry as Entry, dose as Dose) {
+    function initialize(entry as Entry or Null, dose as Dose, quote as Ask) {
         View.initialize();
         self.entry = entry;
         self.dose = dose;
+        self.quote = quote;
     }
+
+    function grams() as Number { return entry == null ? 0 : (entry as Entry).grams(); }
 
     // Its pictures are let go when it closes.
     function onHide() as Void { Draw.release(Draw.unitsPictures()); }
@@ -215,8 +222,11 @@ class UnitsView extends WatchUi.View {
     function onUpdate(dc as Graphics.Dc) as Void {
         Draw.top(dc, Status.IN_RANGE);
         var f = Draw.words(31);
-        Draw.text(dc, Draw.R, 50, "Bolus", f, Draw.META);
-        Draw.text(dc, Draw.R, 98, entry.grams() + " g", f, Draw.INK);
+        var pre = quote.pre;
+        Draw.text(dc, Draw.R, 50, pre == :preBolus ? "Pre-bolus" : pre == :finish ? "Finish" : "Bolus", f, Draw.META);
+        var line = pre == :preBolus ? "Target " + quote.target
+                 : pre == :finish ? grams() + " g, Pre-bolus −" + Status.hundredths(quote.takenOff) : grams() + " g";
+        Draw.text(dc, Draw.R, 98, line, f, Draw.INK);
         // From 10 U, two decimals are wider than the room between - and +: the number
         // is drawn smaller to fit it.
         var s = dose.text();
@@ -256,9 +266,12 @@ class UnitsDelegate extends WatchUi.BehaviorDelegate {
 
     function onPreviousPage() as Boolean { return true; }
 
-    // Back goes to the carbs, as typed.
+    // Back goes to the carbs, as typed; from Pre-bolus, to Actions.
     function onBack() as Boolean {
-        if (!_done) { openPad(:bolus, _view.entry, false); }
+        if (_done) { return true; }
+        var entry = _view.entry;
+        if (entry == null) { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
+        else { openPad(_view.quote.pre == :finish ? :finish : :bolus, entry, false); }
         return true;
     }
 
@@ -296,9 +309,15 @@ class UnitsDelegate extends WatchUi.BehaviorDelegate {
                 WatchUi.popView(WatchUi.SLIDE_RIGHT);
             } else if (dose.deliverable()) {
                 _done = true;
+                var q = _view.quote;
                 var a = new Ask(:sending);
                 a.hundredths = dose.hundredths();
-                a.grams = _view.entry.grams();
+                a.grams = _view.grams();
+                a.pre = q.pre;
+                a.target = q.target;
+                a.belowTarget = q.belowTarget;
+                a.preBolusId = q.preBolusId;
+                a.takenOff = q.takenOff;
                 openResult(a, false);
             }
             return true;

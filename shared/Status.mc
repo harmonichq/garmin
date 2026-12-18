@@ -54,6 +54,9 @@ class Status {
         // A bolus the watch saved stops showing at its end.
         var b = _s.bolus;
         if (b != null && b.until != null) { next = min(next, (b.until as Number) - _s.now); }
+        // A waiting pre-bolus lapses then.
+        var p = _s.preBolus;
+        if (p != null) { next = min(next, p.sentAt + PreBolus.LAPSES_AFTER - _s.now); }
         return next < 1 ? 1 : next;
     }
 
@@ -83,11 +86,9 @@ class Status {
         var iob = _s.iob;
         if (n == 0 || iob == null || iob < 50) { return null; }
         var last = _s.boluses[n - 1];
-        var ago = _s.now - last[0];
-        if (ago > BOLUS_FOR) { return null; }
-        var m = ago / 60;
-        var when = m < 60 ? m + "m" : (m / 60) + "h " + (m % 60) + "m";
-        return "Bolus " + thousandths(last[1]) + " U, " + when + " ago";
+        var since = _s.now - last[0];
+        if (since > BOLUS_FOR) { return null; }
+        return "Bolus " + thousandths(last[1]) + " U, " + ago(since) + " ago";
     }
 
     // The bolus the phone is working on, as Actions shows it. Bolus is offered only when
@@ -110,12 +111,20 @@ class Status {
         return o.equals("notSent") || o.equals("canceled") || (o.equals("sent") && !b.running);
     }
 
-    // Actions' second line: the bolus in progress, or the last bolus.
+    // Actions' second line: the bolus in progress, the pre-bolus waiting, or the last bolus.
     function bolusLine() as String or Null {
         var state = bolusState();
         if (state == :running) { return hundredths((_s.bolus as Bolus).hundredths) + " U bolus sent"; }
         if (state == :noAnswer) { return hundredths((_s.bolus as Bolus).hundredths) + " U bolus, no answer"; }
+        var p = _s.preBolus;
+        if (p != null) { return "Pre-bolus " + hundredths(p.hundredths) + " U, " + ago(_s.now - p.sentAt) + " ago"; }
         return lastBolusText();
+    }
+
+    // "40m", or "4h 48m" from an hour.
+    static function ago(s as Number) as String {
+        var m = (s < 0 ? 0 : s) / 60;
+        return m < 60 ? m + "m" : (m / 60) + "h " + (m % 60) + "m";
     }
 
     // Units the pump reports in thousandths (delivered, on board, past boluses), shown

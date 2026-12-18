@@ -22,6 +22,14 @@ class Ask {
     var grams as Number = 0;            // the carbs: logged, or the bolus's
     var bolusId as String or Null = null;
     var delivered as Number or Null = null;   // thousandths, as the pump reports them
+    // :preBolus or :finish for a pre-bolus or its Finish, from Pre-bolus or its quote; null
+    // for a plain bolus. A pre-bolus carries its target and Below target, a Finish the
+    // pre-bolus and the hundredths taken off for it, as the phone quoted them.
+    var pre as Symbol or Null = null;
+    var target as Number = 0;
+    var belowTarget as Number = 0;
+    var preBolusId as String or Null = null;
+    var takenOff as Number = 0;
     var onChange as Method() as Void or Null = null;
 
     private var _waiting as String or Null = null;
@@ -42,9 +50,11 @@ class Ask {
         if (_waiting != null) { return; }
         var phone = $.phone();
         if (kind == :quoting) {
-            _waiting = phone.quote(grams, method(:onQuote));
+            _waiting = pre == :preBolus ? phone.quotePreBolus(method(:onQuote)) : phone.quote(grams, method(:onQuote));
         } else if (kind == :sending) {
-            _waiting = phone.bolus(hundredths, grams, method(:onBolus));
+            var more = pre == :preBolus ? {"kind" => "preBolus", "target" => target, "belowTarget" => belowTarget}
+                     : pre == :finish ? {"kind" => "finish", "preBolusId" => preBolusId, "preBolus" => takenOff} : {};
+            _waiting = phone.bolus(hundredths, grams, more, method(:onBolus));
             bolusId = _waiting;
         } else if (kind == :checking) {
             _waiting = phone.check(bolusId as String, method(:onBolus));
@@ -68,9 +78,16 @@ class Ask {
     }
 
     // Try again and Check again. Not sent sends a new bolus, if Actions would still offer
-    // one; otherwise the screen goes back to Actions. The others repeat.
+    // one; otherwise the screen goes back to Actions. The others repeat. Undo, after the X,
+    // makes the pre-bolus wait again and goes back to Actions.
     function retry() as Void {
         if (_waiting != null || !hasButton()) { return; }
+        if (kind == :ended) {
+            phone().undoEndPreBolus(preBolusId as String);
+            kind = :gone;
+            changed();
+            return;
+        }
         if (kind == :notSent && !bolusOffered()) {
             kind = :gone;
             changed();
@@ -87,7 +104,7 @@ class Ask {
     }
 
     function hasButton() as Boolean {
-        return kind == :notSent || kind == :noAnswer || kind == :cancelNoAnswer || kind == :notLogged;
+        return kind == :notSent || kind == :noAnswer || kind == :cancelNoAnswer || kind == :notLogged || kind == :ended;
     }
 
     // A result that closes by itself.
@@ -99,6 +116,15 @@ class Ask {
     function onQuote(a as Answer) as Void {
         if (a.carbs != grams || !settle(a)) { return; }
         hundredths = a.hundredths;
+        var k = a.kind;
+        if (k != null && k.equals("preBolus")) {
+            target = a.target == null ? 0 : a.target as Number;
+            belowTarget = a.belowTarget == null ? 0 : a.belowTarget as Number;
+        } else if (k != null && k.equals("finish") && a.preBolusId != null) {
+            pre = :finish;
+            preBolusId = a.preBolusId;
+            takenOff = a.preBolus == null ? 0 : a.preBolus as Number;
+        }
         kind = a.outcome.equals("noAnswer") ? :quoteNoAnswer : :quoted;
         changed();
     }
