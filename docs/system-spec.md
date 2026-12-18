@@ -32,18 +32,26 @@ One Android app named Harmonic, built from the ControlX2 fork, replaces the Harm
 Every message carries `v` (2) and `type`. Times are Unix seconds. Units in `quote`, `bolus` and `state.bolus` are whole hundredths of a unit: 670 is 6.70 U. The phone's quote is rounded down to the hundredth. The watch shows and sends these units unchanged and steps them by one hundredth, so no number is rounded after the quote. − stops at 0.05 U, the pump's smallest bolus, and the phone answers a `bolus` under 5 hundredths `notSent`. `delivered`, `iob` and the units in `boluses` are in thousandths of a unit, exactly as the pump reports them: 1215 is 1.215 U. The watch shows them rounded to the nearest hundredth. Version 1 carried tenths; since 2026-12-17 (Connor: "insulin amounts are two decimal places, not 1") both sides send version 2 and ignore any other. Messages travel through Garmin Connect on the phone, as Connect IQ phone messages.
 
 Phone to watch:
-- `state`: `now`, `readings` (list of time and mg/dL), `trend`, `iob`, `boluses` (list of time and units), `pump` (connected or not), `bolus` (the current bolus's `id`, `units`, `carbs`, `outcome`, `running` while the pump is still delivering it, and `delivered` when the pump reports it, or absent). The phone stops sending `bolus` once the pump reports no bolus running; from then on the last-bolus line comes from `boluses`.
+- `state`: `now`, `readings` (list of time and mg/dL), `trend`, `iob`, `boluses` (list of time and units), `pump` (connected or not), `bolus` (the current bolus's `id`, `units`, `carbs`, `outcome`, `running` while the pump is still delivering it, and `delivered` when the pump reports it, or absent). The phone stops sending `bolus` once the pump reports no bolus running; from then on the last-bolus line comes from `boluses`. `preBolus` (the waiting pre-bolus's `id`, `sentAt` and `units`, or absent) names a pre-bolus from Sent to pump until it is finished, ended or lapses 30 minutes after `sentAt`.
   `trend` is Dexcom's trend name; `"none"` means no trend, and the watch then draws no arrow, as for any name it does not know.
-- `quote`: `id` (the request's), `units`, and the `carbs` asked about.
+- `quote`: `id` (the request's), `units`, and the `carbs` asked about. A pre-bolus quote adds `kind` (`preBolus`), `target` (the phone's Pre-bolus target, mg/dL) and `belowTarget` (hundredths). A quote while a pre-bolus waits adds `kind` (`finish`), `preBolusId` and `preBolus`, the hundredths taken off for it; its `units` are already less that amount.
 - `result`: `id` (the request's), `outcome`, `delivered` when the pump reports it, and the bolus's `carbs` when the request names a bolus.
 
 Watch to phone, each with a new random `id` and `sentAt`:
 - `refresh`
-- `quote`: `carbs`
-- `bolus`: `units`, `carbs`
+- `quote`: `carbs`, and `kind` (`preBolus`, with `carbs` 0) to ask for a pre-bolus.
+- `bolus`: `units`, `carbs`. A pre-bolus adds `kind` (`preBolus`), `target` and `belowTarget` from its quote. A Finish adds `kind` (`finish`), `preBolusId` and `preBolus` from its quote.
+- `endPreBolus`: `preBolusId` (the X)
+- `undoEndPreBolus`: `preBolusId` (Undo after the X)
 - `cancel`: `bolusId`
 - `check`: `bolusId`
 - `carbs`: `grams`
+
+Pre-bolus (#31, the phone's pre-bolus from harmonichq/android#54):
+- The phone works out every pre-bolus number with the same math as its Bolus panel: the dose, Below target and the Finish's Pre-bolus line. The watch only shows them.
+- While `state.preBolus` names a pre-bolus, every carbs quote is a Finish, and a `bolus` named `finish` that the pump takes ends it.
+- `endPreBolus` and `undoEndPreBolus` have no answer; the next `state` shows them. The watch hides a pre-bolus it has ended until the state stops naming it or Undo sends it back, and hides any pre-bolus 30 minutes after its `sentAt`, so an old saved state cannot show one.
+- A watch that predates these fields ignores them, so they stay in version 2.
 
 Outcomes: `sending`, `sent`, `notSent`, `noAnswer`, `canceling`, `canceled`, `cancelNoAnswer`, `logged`, `notLogged`.
 
