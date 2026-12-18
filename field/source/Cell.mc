@@ -23,8 +23,8 @@ class Layout {
 // round edge leave, sized for its widest reading so it never changes size with the state.
 module Cell {
     const R = 227;
-    // Garmin's number sizes on this watch, in px.
-    const SIZES = [161, 132, 117, 102, 87, 77, 68, 59, 50];
+    // The number sizes the lock allows (docs/design/data-field.md).
+    const SIZES = [132, 117, 87, 77, 59];
     // The Venu 4 45mm's cells, from its simulator.json: width, height, the sides the round
     // edge cuts (WatchUi.DataField.OBSCURE_*), and where the cell sits on the screen.
     const CELLS = [[454, 454, 15, 0, 0], [454, 225, 7, 0, 0], [454, 226, 13, 0, 228], [454, 158, 7, 0, 0], [454, 128, 5, 0, 158],

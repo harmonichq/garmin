@@ -2,14 +2,17 @@
 locks, beside the locked picture's own.
 
 For each cell and state it writes a Shot module naming them, builds the field's test
-program (made-up readings, no phone), runs it in the Connect IQ simulator, which must
-already be open, and captures the simulator's screen. The field draws that cell, with its
+program (made-up readings, no phone), runs it in a fresh Connect IQ simulator, and
+captures the simulator's screen once the field shows. A simulator that has run one
+program does not always load the next, so each shot starts its own; it starts and quits
+only its own copy (tools/simulator-link.sh's, by its pid file), and refuses to run while
+another copy is open. The field draws that cell, with its
 own code, where the layout puts it on the round screen. Pictures go to docs/evidence/w5/:
 <cell>-<state>.png, and pairs.png with each beside its part of mockups/field/field-chosen.png.
 
 Usage: python3 tools/field_evidence.py DEVELOPER_KEY [cell ...]
 """
-import json, os, shutil, subprocess, sys, time
+import json, os, shutil, signal, subprocess, sys, time
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,6 +31,89 @@ CELLS = (("1-field", "1 Field", 0), ("2-fields", "2 Fields", 0), ("3-fields-midd
          ("4-fields-corner", "4 Fields B", 0), ("4-fields-side", "4 Fields A", 1), ("4-fields-row", "4 Fields C", 1),
          ("6-fields-side", "6 Fields", 1), ("8-fields-side", "8 Fields", 1), ("8-fields-top", "8 Fields", 0))
 STATES = (("inRange", "In range"), ("low", "Low"), ("high", "High"), ("old", "Old reading"), ("none", "No reading"))
+
+
+PIDFILE = "/tmp/harmonic-simulator-link/simulator.pid"
+
+
+def sims():
+    r = subprocess.run(["pgrep", "-f", "ConnectIQ.app/Contents/MacOS/simulator"], capture_output=True, text=True)
+    return r.stdout.split()
+
+
+def quit_simulator():
+    if not os.path.exists(PIDFILE): return
+    pid = int(open(PIDFILE).read().strip())
+    try:
+        os.kill(pid, signal.SIGTERM)
+        for _ in range(20):
+            time.sleep(0.25)
+            os.kill(pid, 0)
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    os.remove(PIDFILE)
+
+
+def fresh_simulator():
+    quit_simulator()
+    if sims(): sys.exit(f"a simulator this script did not start is running (pid {' '.join(sims())}); quit it first")
+    os.makedirs(os.path.dirname(PIDFILE), exist_ok=True)
+    subprocess.run(["open", "-a", f"{SDK}/bin/ConnectIQ.app"], check=True)
+    for _ in range(60):
+        time.sleep(0.5)
+        if sims() and subprocess.run(["lsof", "-nP", "-a", "-p", sims()[0], "-iTCP:1234", "-sTCP:LISTEN"], capture_output=True).returncode == 0:
+            open(PIDFILE, "w").write(sims()[0])
+            time.sleep(1)
+            return
+    sys.exit("the simulator did not start")
+
+
+def shows_field(path):
+    """True once the screen shows a drawn field: no white loading screen, and some lit text."""
+    img = Image.open(path).convert("L")
+    px = list(img.getdata())
+    return sum(v > 235 for v in px) < len(px) * 0.2 and sum(v > 90 for v in px) > 150
+
+
+ONSCREEN = ('import CoreGraphics; let l = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String:Any]]; '
+            'for w in l { if let o = w["kCGWindowOwnerName"] as? String, o.lowercased().contains("simulator"), '
+            '(w["kCGWindowLayer"] as? Int) == 0, let b = w["kCGWindowBounds"] as? [String:Any], '
+            '(b["Height"] as? Double ?? 0) > 400 { print("yes"); break } }')
+
+
+def wait_on_screen():
+    """Waits, up to 30 minutes, for the simulator's window to be on screen: one on another Space is not drawn."""
+    for i in range(360):
+        if subprocess.run(["swift", "-e", ONSCREEN], capture_output=True, text=True).stdout.strip(): return
+        if i % 12 == 0: print("waiting for the simulator's window to be on screen", flush=True)
+        time.sleep(5)
+    sys.exit("the simulator's window never came on screen")
+
+
+def take(prg, out):
+    """Runs the program in a fresh simulator and captures it once the field shows. False if it never does."""
+    fresh_simulator()
+    wait_on_screen()
+    # Its own process group, so stopping it also stops the shell it starts.
+    run = subprocess.Popen([f"{SDK}/bin/monkeydo", prg, "venu445mm"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           start_new_session=True)
+    try:
+        for _ in range(15):
+            time.sleep(2)
+            wait_on_screen()
+            try:
+                capture(out)
+                if not shows_field(out): continue
+                time.sleep(2)
+                capture(out)
+                return True
+            except subprocess.CalledProcessError:
+                pass   # the window went away between finding and capturing it
+        return False
+    finally:
+        os.killpg(run.pid, signal.SIGTERM)
+        run.wait()
 
 
 def shot(layout, index, state):
@@ -70,17 +156,26 @@ def main():
     for name, layout, index in CELLS:
         if names and name not in names: continue
         for st, _ in STATES:
+            out = os.path.join(OUT, f"{name}-{st}.png")
+            if not names and os.path.exists(out): continue
             open(os.path.join(GEN, "Shot.mc"), "w").write(shot(layout, index, st))
             b = subprocess.run([f"{SDK}/bin/monkeyc", "-f", jungle, "-d", "venu445mm", "-t", "-o", prg, "-y", key], capture_output=True, text=True)
             if "BUILD SUCCESSFUL" not in b.stdout:
                 sys.exit(f"{name} {st}: build failed\n{b.stdout}{b.stderr}")
-            run = subprocess.Popen([f"{SDK}/bin/monkeydo", prg, "venu445mm"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            time.sleep(6)
-            capture(os.path.join(OUT, f"{name}-{st}.png"))
-            run.terminate()
+            # Now and then a fresh simulator shows no program: try again, a while later.
+            for _ in range(6):
+                if take(prg, out): break
+                quit_simulator()
+                time.sleep(15)
+            else:
+                sys.exit(f"{name} {st}: the field did not show")
             print(name, st, flush=True)
+    quit_simulator()
     pairs()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        quit_simulator()

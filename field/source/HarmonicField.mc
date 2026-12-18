@@ -28,6 +28,7 @@ class FieldView extends WatchUi.DataField {
     private var _feed as Feed;
     private var _layout as Layout or Null = null;
     private var _chart as Chart = new Chart();
+    private var _placed as Layout or Null = null;   // the layout the chart is placed for
     private var _glow as WatchUi.BitmapResource or Null = null;   // the top light shown, held
     private var _glowFor as Number = -1;
 
@@ -39,8 +40,6 @@ class FieldView extends WatchUi.DataField {
     function onLayout(dc as Graphics.Dc) as Void {
         var l = Cell.layout(dc, dc.getWidth(), dc.getHeight(), getObscurityFlags());
         _layout = l;
-        var c = l.chart;
-        if (c != null) { _chart.place(c[0], c[1], c[2], c[3]); }
     }
 
     function compute(info as Activity.Info) as Void {
@@ -62,6 +61,11 @@ class FieldView extends WatchUi.DataField {
         var h = dc.getHeight();
         var st = new Status(s);
         var level = st.level();
+        var c = l.chart;
+        if (c != null && _placed != l) {
+            _chart.place(c[0], c[1], c[2], c[3]);
+            _placed = l;
+        }
         dc.setAntiAlias(false);
         Draw.pen(dc, 0);
         dc.fillRectangle(0, 0, w, h);

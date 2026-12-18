@@ -67,9 +67,12 @@ STATES = {
     "log-carbs-not-logged": result("notLogged", 20),
 }
 
-WINDOW = ('import CoreGraphics; let l = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String:Any]]; '
+# The simulator's device window, on screen or not (another Space, or covered), so a
+# capture does not depend on what is in front.
+WINDOW = ('import CoreGraphics; let l = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as! [[String:Any]]; '
           'for w in l { if let o = w["kCGWindowOwnerName"] as? String, o.lowercased().contains("simulator"), '
-          '(w["kCGWindowLayer"] as? Int) == 0 { print(w["kCGWindowNumber"]!); break } }')
+          '(w["kCGWindowLayer"] as? Int) == 0, let b = w["kCGWindowBounds"] as? [String:Any], '
+          '(b["Height"] as? Double ?? 0) > 400 { print(w["kCGWindowNumber"]!); break } }')
 
 
 def capture(path):
