@@ -5,8 +5,9 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 // The reading and its arrow, centred together on (cx, y), at draw4's size px. With no
-// trend, the reading is centred alone.
-function drawReading(dc as Graphics.Dc, cx as Number, y as Number, px as Number, st as Status) as Void {
+// trend, the reading is centred alone. With left, they start at cx instead (the glance).
+(:glance)
+function drawReading(dc as Graphics.Dc, cx as Number, y as Number, px as Number, st as Status, left as Boolean) as Void {
     var level = st.level();
     var v = st.value() as Number;
     var size = (px * 1.12 + 0.5).toNumber();
@@ -16,7 +17,7 @@ function drawReading(dc as Graphics.Dc, cx as Number, y as Number, px as Number,
     var deg = st.arrow();
     var a = size * 0.40;
     var g = size * 0.16;
-    var x = deg == null ? cx - wide / 2 : cx - (wide + g + a) / 2;
+    var x = left ? cx : deg == null ? cx - wide / 2 : cx - (wide + g + a) / 2;
     var old = level == Status.OLD;
     var c = old ? Draw.OLD : level == Status.LOW ? Draw.LOW : level == Status.HIGH ? Draw.HIGH : Draw.INK;
     Draw.textAt(dc, x, y, s, f, c);
@@ -41,7 +42,7 @@ class GlucoseView extends WatchUi.View {
             Draw.line(dc, 172, 74, 212, 74, 9);
             Draw.line(dc, 242, 74, 282, 74, 9);
         } else {
-            drawReading(dc, Draw.R, 72, 92, st);
+            drawReading(dc, Draw.R, 72, 92, st, false);
         }
         var late = level == Status.OLD || level == Status.NONE;
         Draw.text(dc, Draw.R, 129, st.ageText(), Draw.words(31), late ? Draw.WARN : Draw.META);
@@ -78,7 +79,7 @@ class ActionsView extends WatchUi.View {
         if (level == Status.NONE) {
             Draw.text(dc, Draw.R, 69, "No reading", Draw.words(46), Draw.WARN);
         } else {
-            drawReading(dc, Draw.R, 66, 78, st);
+            drawReading(dc, Draw.R, 66, 78, st, false);
         }
         var iob = st.iobText();
         if (!s.pump) {

@@ -5,12 +5,12 @@ import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// The app runs in two ways: opened, with its screens, and in the background, where the
-// watch wakes it for each message from the phone while it is closed (see Listener). The
-// background has only the code marked for it, so the phone and the chart are made on
-// first use, by the opened app. The listener runs only while the app is closed (see
-// GarminLink).
-(:background)
+// The app runs in three ways: opened, with its screens; in the background, where the
+// watch wakes it for each message from the phone while it is closed (see Listener); and
+// as its glance in Garmin's glance list (see Glance). The background and the glance have
+// only the code marked for them, so the phone and the chart are made on first use, by
+// the opened app. The listener runs only while the app is closed (see GarminLink).
+(:background :glance)
 class HarmonicApp extends Application.AppBase {
     var phone as Phone or Null = null;
     var chart as Chart or Null = null;
@@ -37,6 +37,10 @@ class HarmonicApp extends Application.AppBase {
 
     function stillOpen() as Void {
         $.phone().stillOpen(Time.now().value());
+    }
+
+    function getGlanceView() as [WatchUi.GlanceView] or [WatchUi.GlanceView, WatchUi.GlanceViewDelegate] or Null {
+        return [new Glance()];
     }
 
     function getServiceDelegate() as [System.ServiceDelegate] {

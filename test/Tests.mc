@@ -1688,6 +1688,33 @@ module Tests {
         chart().hours = 3;
         return ok;
     }
+
+    // The glance shows the state the listener saved, in each of its states, and a
+    // new state saved while it shows is read again.
+    (:test)
+    function glanceDrawsSavedState(logger as Logger) as Boolean {
+        quiet();
+        var bdc = (Graphics.createBufferedBitmap({:width => 318, :height => 150}).get() as Graphics.BufferedBitmap).getDc();
+        var made = new MadeUp();
+        var kinds = ["inRange", "low", "high", "old", "none"];
+        var ok = true;
+        var g = new Glance();
+        for (var i = 0; i < kinds.size(); i++) {
+            made.reading = kinds[i] as String;
+            var msg = new Communications.PhoneAppMessage();
+            msg.data = made.state();
+            new Listener().onPhoneAppMessage(msg);
+            g.onShow();
+            g.onUpdate(bdc);
+            g.onHide();
+            ok &= check(logger, kinds[i] + " saved", savedState() != null, true);
+        }
+        Application.Storage.deleteValue("state");
+        g.onShow();
+        g.onUpdate(bdc);
+        g.onHide();
+        return ok;
+    }
 }
 
 // Counts calls, for tests.

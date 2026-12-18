@@ -4,11 +4,11 @@ import Toybox.Lang;
 // both read it.
 
 // The message version (system spec, Phone and watch messages). Version 1 carried tenths.
-(:background)
+(:background :glance)
 const PROTOCOL = 2;
 
 // What the screens and the watch face agree on about a reading: mg/dL and seconds.
-(:background)
+(:background :glance)
 module Reading {
     // In range from 70 to 180.
     const LOW_BELOW = 70;
@@ -26,6 +26,7 @@ module Reading {
 const ASK_AGAIN_S = 300;
 
 // The bolus the phone is working on (system spec: `state.bolus`). Units are in hundredths.
+(:glance)
 class Bolus {
     var id as String;
     var hundredths as Number;
@@ -44,6 +45,7 @@ class Bolus {
 }
 
 // What the phone last sent (system spec: `state`). Times are Unix seconds.
+(:glance)
 class Snapshot {
     var now as Number = 0;
     var readings as Array<[Number, Number]> = [];   // [time, mg/dL], oldest first
@@ -54,6 +56,7 @@ class Snapshot {
     var bolus as Bolus or Null = null;              // the current bolus, or none
 }
 
+(:glance)
 module State {
     // The phone's state, or null if any part of it is malformed. Insulin on board and
     // past boluses come in thousandths of a unit, and stay so.

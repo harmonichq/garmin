@@ -5,6 +5,7 @@ import Toybox.Math;
 // Harmonic's look in Garmin's manner: sizes, positions and colours from mockups/draw4.py.
 // This half is shared by the watch app and the data field; the app's pictures and
 // controls are in source/Draw.mc.
+(:glance)
 module Draw {
     const R = 227;
 
