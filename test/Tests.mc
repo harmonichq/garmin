@@ -332,10 +332,16 @@ module Tests {
     // made-up phone over the link; it never answers by itself here, and answerNext()
     // plays the phone's next answer.
 
+    // Nothing saved: neither a state nor its last 3 hours.
+    function forget() as Void {
+        Application.Storage.deleteValue("state");
+        Application.Storage.deleteValue("recent");
+    }
+
     function quiet() as MadeUp {
         Application.Storage.deleteValue("bolus");
         Application.Storage.deleteValue("sent");
-        Application.Storage.deleteValue("state");
+        forget();
         var p = new MadeUp();
         p.answerMs = 0;
         app().phone = new Phone(p);
@@ -914,9 +920,7 @@ module Tests {
         g.onUpdate(bdc);
         var ok = check(logger, "first draw asks to be drawn again at once", g.until <= now + 1, true);
         g.onUpdate(bdc);
-        ok &= check(logger, "the line, and again at once", g.until <= now + 1, true);
-        g.onUpdate(bdc);
-        ok &= check(logger, "then the whole chart, and a wait until the next change", g.until > now + 1, true);
+        ok &= check(logger, "then the chart, and a wait until the next change", g.until > now + 1, true);
         chart().hours = 24;
         g.onUpdate(bdc);
         ok &= check(logger, "a new span is drawn whole at once", g.until > now + 1, true);
@@ -934,8 +938,7 @@ module Tests {
         var v = new PagesView();
         var d = new PagesDelegate(v);
         v.onUpdate(bdc);
-        v.onUpdate(bdc);   // with the chart's line
-        v.onUpdate(bdc);   // with the whole chart
+        v.onUpdate(bdc);   // with the chart
         v.ahead();         // Actions, drawn ahead
         v.ahead();         // the keypad-to-be's pictures, loaded ahead
         var t0 = System.getTimer();
@@ -966,7 +969,7 @@ module Tests {
         a.start();
         var ok = check(logger, "a send is a change", phone().version > before, true);
         Application.Storage.setValue("sent", ["old", 450, 30, Time.now().value() - 71]);
-        Application.Storage.deleteValue("state");   // so the bolus is let go at the snapshot below
+        forget();   // so the bolus is let go at the snapshot below
         var p = new Phone(new MadeUp());
         before = p.version;
         p.snapshot();
@@ -1226,7 +1229,7 @@ module Tests {
     (:test)
     function noStateNoBolus(logger as Logger) as Boolean {
         quiet();
-        Application.Storage.deleteValue("state");
+        forget();
         var p = new MadeUp();
         app().phone = new Phone(p);
         var ok = check(logger, "no state: Bolus is dark", bolusOffered(), false);
@@ -1265,12 +1268,12 @@ module Tests {
     function oldSavedState(logger as Logger) as Boolean {
         quiet();
         var now = Time.now().value();
-        Application.Storage.setValue("state", state(now - 20 * 60, null));
+        keepState(state(now - 20 * 60, null));
         var st = new Status(new Phone(new MadeUp()).snapshot());
         var ok = check(logger, "the old reading's age", st.ageText(), "23 min ago");
         ok &= check(logger, "shown as old", st.level(), Status.OLD);
         ok &= check(logger, "no insulin on board", st.iobText(), null);
-        Application.Storage.setValue("state", state(now - 40 * 60, null));
+        keepState(state(now - 40 * 60, null));
         ok &= check(logger, "No reading after 30 minutes", new Status(new Phone(new MadeUp()).snapshot()).ageText(), "No reading");
         return ok;
     }
@@ -1280,15 +1283,15 @@ module Tests {
     function noSavedState(logger as Logger) as Boolean {
         quiet();
         var now = Time.now().value();
-        Application.Storage.deleteValue("state");
+        forget();
         var ok = check(logger, "nothing saved", new Status(new Phone(new MadeUp()).snapshot()).ageText(), "No reading");
         var v1 = state(now, null);
         v1.put("v", 1);
-        Application.Storage.setValue("state", v1);
+        keepState(v1);
         ok &= check(logger, "version 1", new Phone(new MadeUp()).snapshot().readings.size(), 0);
         var broken = state(now, null);
         broken.put("readings", [[now, "high"]]);
-        Application.Storage.setValue("state", broken);
+        keepState(broken);
         ok &= check(logger, "broken", new Phone(new MadeUp()).snapshot().readings.size(), 0);
         return ok;
     }
@@ -1298,7 +1301,7 @@ module Tests {
     (:test)
     function closedAppKeepsState(logger as Logger) as Boolean {
         quiet();
-        Application.Storage.deleteValue("state");
+        forget();
         var now = Time.now().value();
         var msg = new Communications.PhoneAppMessage();
         msg.data = result("r1", "sent");
@@ -1309,6 +1312,30 @@ module Tests {
         var st = new Status(new Phone(new MadeUp()).snapshot());
         ok &= check(logger, "opens on the state", st.ageText(), "3 min ago");
         ok &= check(logger, "with its reading", st.value(), 142);
+        return ok;
+    }
+
+    // The app and the glance open on a saved state's last 3 hours, not its day. The rest
+    // of the day is read when the chart is tapped for more hours.
+    (:test)
+    function opensOnTheLastThreeHours(logger as Logger) as Boolean {
+        quiet();
+        var msg = new Communications.PhoneAppMessage();
+        msg.data = new MadeUp().state();
+        var day = ((msg.data as Dictionary)["readings"] as Array).size();
+        new Listener().onPhoneAppMessage(msg);
+        var ok = check(logger, "a day of readings sent", day >= 288, true);
+        var g = savedState("recent") as Snapshot;
+        ok &= check(logger, "3 hours for the glance", g.readings.size(), 37);
+        ok &= check(logger, "from 3 hours before the last", g.readings[36][0] - g.readings[0][0], 3 * 3600);
+        app().phone = new Phone(new MadeUp());
+        ok &= check(logger, "the app opens on 3 hours", phone().snapshot().readings.size(), 37);
+        var d = new PageDelegate(0, new ActionsView());
+        d.tap(227, 250);
+        ok &= check(logger, "a tap for more hours reads the day", phone().snapshot().readings.size(), day);
+        ok &= check(logger, "and shows 6 hours", chart().hours, 6);
+        chart().hours = 3;
+        forget();
         return ok;
     }
 
@@ -1643,14 +1670,13 @@ module Tests {
     (:test)
     function screensDrawFast(logger as Logger) as Boolean {
         quiet();
-        Application.Storage.deleteValue("state");
+        forget();
         app().phone = new Phone(new MadeUp());
         var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
         var g = new GlucoseView();
         var a = new ActionsView();
         g.onUpdate(bdc);
-        g.onUpdate(bdc);   // the first draw leaves the chart for these two
-        g.onUpdate(bdc);
+        g.onUpdate(bdc);   // the first draw leaves the chart for this one
         a.onUpdate(bdc);
         var t0 = System.getTimer();
         g.onUpdate(bdc);
@@ -1683,8 +1709,7 @@ module Tests {
         var g = new GlucoseView();
         var ok = check(logger, "a day of readings", phone().snapshot().readings.size() >= 288, true);
         var spans = [3, 24];
-        g.onUpdate(bdc);   // the reading alone: the chart comes on the next two draws
-        g.onUpdate(bdc);   // the line alone
+        g.onUpdate(bdc);   // the reading alone: the chart comes on the next draw
         for (var i = 0; i < spans.size(); i++) {
             chart().hours = spans[i] as Number;
             g.onUpdate(bdc);
@@ -1700,8 +1725,8 @@ module Tests {
     }
 
     // Glucose opens fast (see readingBeforeChart): in the simulator the reading's draw
-    // takes under 40 ms and the line's under 150 ms; the whole chart's takes several
-    // times that.
+    // takes under 40 ms and the chart's under 150 ms, and the draw after only copies
+    // the chart's picture.
     (:test)
     function glucoseOpensFast(logger as Logger) as Boolean {
         quiet();
@@ -1714,21 +1739,21 @@ module Tests {
         var tReading = System.getTimer() - t0;
         t0 = System.getTimer();
         g.onUpdate(bdc);
-        var tLine = System.getTimer() - t0;
+        var tChart = System.getTimer() - t0;
         t0 = System.getTimer();
         g.onUpdate(bdc);
-        var tWhole = System.getTimer() - t0;
+        var tAgain = System.getTimer() - t0;
         g.onHide();
-        logger.debug("Glucose opening: reading " + tReading + " ms, line " + tLine + " ms, whole chart " + tWhole + " ms");
+        logger.debug("Glucose opening: reading " + tReading + " ms, chart " + tChart + " ms, redraw " + tAgain + " ms");
         var ok = check(logger, "the reading under 40 ms", tReading < 40, true);
-        ok &= check(logger, "the line under 150 ms", tLine < 150, true);
+        ok &= check(logger, "the chart under 150 ms", tChart < 150, true);
+        ok &= check(logger, "the chart is not drawn a second time", tAgain < tChart, true);
         return ok;
     }
 
-    // The glance draws the reading at once, the chart's line at the next draw and the
-    // whole chart at the one after. Read again with no new state, it keeps the chart's
-    // picture. In the simulator the reading's draw and a redraw take under 30 ms, the
-    // line's under 100 ms.
+    // The glance draws the reading at once and the chart at the next draw. Read again
+    // with no new state, it keeps the chart's picture. In the simulator the reading's
+    // draw and a redraw take under 30 ms, the chart's under 100 ms.
     (:test)
     function glanceShowsTheReadingFirst(logger as Logger) as Boolean {
         quiet();
@@ -1743,17 +1768,16 @@ module Tests {
         var tReading = System.getTimer() - t0;
         t0 = System.getTimer();
         g.onUpdate(bdc);
-        var tLine = System.getTimer() - t0;
-        g.onUpdate(bdc);
+        var tChart = System.getTimer() - t0;
         g.reread();
         t0 = System.getTimer();
         g.onUpdate(bdc);
         var tAgain = System.getTimer() - t0;
         g.onHide();
-        Application.Storage.deleteValue("state");
-        logger.debug("Glance: reading " + tReading + " ms, line " + tLine + " ms, redraw " + tAgain + " ms");
+        forget();
+        logger.debug("Glance: reading " + tReading + " ms, chart " + tChart + " ms, redraw " + tAgain + " ms");
         var ok = check(logger, "the reading under 30 ms", tReading < 30, true);
-        ok &= check(logger, "the line under 100 ms", tLine < 100, true);
+        ok &= check(logger, "the chart under 100 ms", tChart < 100, true);
         ok &= check(logger, "a redraw with no new state under 30 ms", tAgain < 30, true);
         return ok;
     }
@@ -1776,9 +1800,9 @@ module Tests {
             g.onShow();
             g.onUpdate(bdc);
             g.onHide();
-            ok &= check(logger, kinds[i] + " saved", savedState() != null, true);
+            ok &= check(logger, kinds[i] + " saved", savedState("recent") != null, true);
         }
-        Application.Storage.deleteValue("state");
+        forget();
         g.onShow();
         g.onUpdate(bdc);
         g.onHide();

@@ -21,6 +21,10 @@ module Reading {
     const TRENDS = ["doubleUp", "singleUp", "fortyFiveUp", "flat", "fortyFiveDown", "singleDown", "doubleDown"];
 }
 
+// The glance's chart and the one Glucose opens on show this long: 3 hours.
+(:background :glance)
+const RECENT_S = 3 * 3600;
+
 // How often a watch left open asks the phone for its state, well inside the 15 minutes
 // the phone keeps sending to a watch after hearing from it.
 const ASK_AGAIN_S = 300;

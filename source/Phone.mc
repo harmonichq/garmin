@@ -44,6 +44,7 @@ class Phone {
     private var _link as Link;
     private var _state as Snapshot;
     private var _stateAt as Number or Null = null;     // the phone's `now` in the state shown
+    private var _recent as Boolean = false;   // the state shown is a saved one's last 3 hours
     private var _waiting as Dictionary<String, Array> = {};   // id: [type, done, about, sent at]
     private var _sent as Array or Null;   // [id, hundredths, carbs, sent at] of the bolus sent
     private var _count as Number = 0;
@@ -130,14 +131,26 @@ class Phone {
     // the pump is connected and the bolus it was working on are not taken from it, so
     // Bolus stays dark until the phone answers, as before any state.
     private function restore() as Void {
-        var s = savedState();
+        var s = savedState("recent");
         if (s == null) { return; }
+        _recent = true;
         s.pump = false;
         s.bolus = null;
         _state = s;
         _stateAt = s.now;
         var level = new Status(snapshot()).level();
         if (level == Status.OLD || level == Status.NONE) { s.iob = null; }
+    }
+
+    // The app opens on a saved state's last 3 hours (restore). Before the chart shows
+    // more hours, the rest of that state's day is read, unless the phone has answered.
+    function whole() as Void {
+        if (!_recent) { return; }
+        _recent = false;
+        var s = savedState("state");
+        if (s == null || s.now != _stateAt) { return; }
+        _state.readings = s.readings;
+        _state.boluses = s.boluses;
     }
 
     // A bolus a version 1 watch saved, in tenths, is kept as ten times as many
@@ -251,6 +264,7 @@ class Phone {
             System.println("Harmonic: state shown: " + n + " readings" + (n == 0 ? "" : ", newest " + ((Time.now().value() - s.readings[n - 1][0]) / 60) + " min old"));
             _stateAt = s.now;
             _state = s;
+            _recent = false;
             keepState(m);
             changed();
         } else if (type.equals("quote") || type.equals("result")) {
