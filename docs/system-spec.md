@@ -11,21 +11,22 @@ One Android app named Harmonic, built from the ControlX2 fork, replaces the Harm
 - `harmonichq/harmonic`: the engine and today's website.
 
 ## Parts
-- Phone app: holds the pump connection, reads Dexcom, works out doses, stores the data, runs Harmonic's engine, and answers the watch.
+- Phone app: holds the pump connection, reads glucose, works out doses, stores the data, runs Harmonic's engine, and answers the watch.
 - Watch app: shows what the phone last sent, and asks the phone to act. It never works out a dose and never talks to the pump.
 - Watch face: shows glucose from the watch app's published value; touch and hold opens the app.
 - Harmonic's engine: stays Python, in Harmonic's own repo, and runs on the phone when the app is opened. Screens show the last results with their age while new ones are worked out.
 
 ## Where data comes from
-- Glucose: Dexcom Share, read by the phone app over the internet, never the pump. Share is the only source (Connor, 2026-12-16: "Share only"). Dexcom's own app stays on the phone, because it reads the sensor and uploads to Share. With no internet, readings stop and show as old, then fill in when it returns.
+- Glucose: from the pump first, over the Bluetooth link the phone app already holds. The phone asks the pump for each reading just after it is due, and keeps the G6 and G7 readings in the pump's history. When the pump's reading is 2 minutes late, or the pump is not connected, the phone asks Dexcom Share over the internet, if signed in. A reading that arrives from both is kept once, the pump's copy winning. This replaced Share-only glucose (Connor, 2026-12-16: "Share only") on 2026-12-20: harmonichq/android `docs/adr/adr-124-glucose-sources.md`. With no internet, readings keep coming from the pump; Share's stop until it returns.
+- Planned, not in the app yet: the phone's own Bluetooth link to the G7, used when the pump's reading is late and a sensor is paired, before Share (harmonichq/android#124, pieces 4a, 4b and 6; its screens are locked in harmonichq/android `docs/design/harmonic-app.md`, "Glucose sources"). The G7 keys it needs are added at build time and never committed. Share stays for now; removing it is a later ticket.
 - Insulin on board, boluses, basal, profile, alerts: the pump, through PumpX2. Printed as the pump reports them.
 - Carbs without a bolus: stored on the phone and fed to the engine as its carb log.
 
-- Harmonic's engine today reads history downloaded from Tandem Source. On the phone it will read the pump's own history and Dexcom Share instead. A9 must show that both give the same results before the website is turned off.
-- Share keeps 24 hours. A longer stretch without internet leaves a hole in the glucose history that Share cannot fill.
+- Harmonic's engine today reads history downloaded from Tandem Source. On the phone it will read the pump's own history and the phone's glucose readings instead. A9 must show that both give the same results before the website is turned off.
+- The phone takes pump history readings up to 24 hours old, and Share is thought to keep 24 hours. More than 24 hours without the pump connected, and without Share (no internet, not signed in, or no Dexcom app), leaves a hole in the glucose history that neither can fill.
+- Dexcom's app is no longer needed for glucose. While it is installed it uploads to Share and sounds Dexcom's alarms. Without it, Share has no readings, so a reading the pump misses waits for the pump's history. Harmonic has no glucose alarms. Open risk: once the Dexcom app is uninstalled, the pump's own alerts are the only glucose alarms.
 
 ## Apps that must stay on the phone
-- Dexcom's app: reads the sensor, uploads to Share, and sounds Dexcom's alarms. Harmonic has no glucose alarms.
 - Garmin Connect: carries messages between the phone and the watch.
 
 ## Phone and watch messages
