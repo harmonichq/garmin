@@ -52,7 +52,7 @@ Frames: 454x454 round
 - Bolus and bolus dots #7AA8E6; Log carbs and its icon #86BDBD; Cancel bolus #EE6457. From Harmonic's `frontend/ui/tokens.css`, except in range, brightened for the watch.
 - Type: the watch's own, regular weight. Yantramanav for numbers, Roboto for words. No text under 31 px.
 - Keypads: number keys 66 px tall, Next and Log 78 px, backspace in the keypad.
-- Depth: buttons lit from above with a bright top edge and a shadow; the chart line glows, with blue-grey shading under it.
+- Depth: buttons lit from above with a bright top edge and a shadow; the chart is a plain line, with no glow or shading (2026-12-20, below).
 - Pictures: `mockups/round-4/final.png`, drawn by `mockups/draw4.py`.
 
 ## Bans
@@ -125,3 +125,4 @@ Frames: 454x454 round
 - 2026-12-17, whole pre-bolus flow: "I'm locked. Good". Picture: `mockups/prebolus/flow.png`.
 - 2026-12-17, carbs at Finish: he needs to change them there. Finish starts on the carbs keypad and the units swipe back to it: "Oh sick".
 - 2026-12-17, in the build: "Cancel bolus" (178 px at 31 px) only just fit the locked 182 px block. "B, wider blocks": all three are 200 px wide. Picture: `mockups/prebolus/b1-cancel.png`, right.
+- 2026-12-20, chart, in the build: "get this app and glance as fast as possible at the cost of visual fidelity. Please drop the re-drawn glow, it causes the app and glance to stutter on load and reduces the ability to instantly interact." Glucose's and the glance's chart is the plain line: no glow, no shading, no round joins. The data field's chart is unchanged.

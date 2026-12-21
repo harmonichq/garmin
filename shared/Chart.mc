@@ -26,11 +26,15 @@ class Chart {
     var hours as Number = 3;
 
     // The card under the chart, where it is not black: the glance's, a grey that darkens
-    // evenly from the chart's left (the first colour) to its right. The glow is mixed with
-    // the card under it as it is with black, the edges round the last reading's dot and
-    // the ring at now take the card's colour, and the shading, the target lines and the
-    // halo round the last reading are drawn see-through.
+    // evenly from the chart's left (the first colour) to its right. The edges round the
+    // last reading's dot and the ring at now take the card's colour, and the target lines
+    // and the halo round the last reading are drawn see-through.
     var ground as [Number, Number] or Null = null;
+
+    // The field's chart is lit: a glow under its line, shading below it and a round join
+    // at every point, over black. They are most of a chart's time to draw, so Glucose's
+    // and the glance's go without, and show whole in one draw.
+    var lit as Boolean = false;
 
     // The field's chart: the line in this rectangle, and its picture just around it.
     function place(x0 as Number, y0 as Number, x1 as Number, y1 as Number) as Void {
@@ -111,13 +115,11 @@ class Chart {
     // The picture is held, which locks it in the watch's graphics memory: one that is
     // not held can be dropped when that memory fills, and comes back blank. With no room
     // for it, the chart is drawn straight onto the screen instead.
-    // False when what it drew is the quick picture (see quick): draw again soon for the
-    // whole chart.
-    function draw(dc as Graphics.Dc, s as Snapshot, level as Status.Level) as Boolean {
+    function draw(dc as Graphics.Dc, s as Snapshot, level as Status.Level) as Void {
         _drawing = level;
         var minute = level == Status.OLD || level == Status.NONE ? s.now / 60 : 0;
         var bmp = _picture;
-        if (bmp == null || _plain || s.readings != _readings || s.boluses != _boluses || hours != _hours || level != _level || minute != _minute) {
+        if (bmp == null || s.readings != _readings || s.boluses != _boluses || hours != _hours || level != _level || minute != _minute) {
             if (bmp == null) {
                 try {
                     var o = {:width => PICTURE_W, :height => PICTURE_H};
@@ -127,9 +129,9 @@ class Chart {
                     bmp = null;
                 }
                 if (bmp == null) {
-                    paint(dc, s, false);
+                    paint(dc, s);
                     _drawing = null;
-                    return true;
+                    return;
                 }
                 _picture = bmp;
             }
@@ -137,10 +139,8 @@ class Chart {
             bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
             bdc.clear();
             bdc.setAntiAlias(true);
-            _plain = quick;
-            quick = false;
             _oy = PICTURE_Y;
-            paint(bdc, s, _plain);
+            paint(bdc, s);
             _oy = 0;
             _readings = s.readings;
             _boluses = s.boluses;
@@ -150,16 +150,9 @@ class Chart {
         }
         dc.drawBitmap(0, PICTURE_Y, bmp);
         _drawing = null;
-        return !_plain;
     }
 
-    // Set by a screen as it opens: the next picture made is the quick one, the line
-    // without the glow and shading round it, which take most of the chart's time to draw.
-    // The draw after makes the whole picture.
-    var quick as Boolean = false;
-    private var _plain as Boolean = false;   // the picture held is the quick one
-
-    // The picture covers the chart from its glow's top to the hours under it.
+    // The picture covers the chart from above its line to the hours under it.
     private var PICTURE_Y as Number = 136;
     private var PICTURE_H as Number = 300;
     private var PICTURE_W as Number = 454;
@@ -171,9 +164,7 @@ class Chart {
     private var _level as Number = -1;
     private var _minute as Number = 0;
 
-    // plain: the quick picture, without the glow, the halo round the last reading and
-    // the shading.
-    private function paint(dc as Graphics.Dc, s as Snapshot, plain as Boolean) as Void {
+    private function paint(dc as Graphics.Dc, s as Snapshot) as Void {
         var sp = span(s);
         var sc = scale(s);
         var level = levelOf(s);
@@ -183,15 +174,13 @@ class Chart {
         var late = level == Status.OLD || level == Status.NONE;
         // The watch cannot blend a line over what is under it, so the glow is drawn
         // first, solid, and the shading then covers the half of it below the line.
-        if (!plain) {
-            trace(dc, runs, sc, [[20, 0.07], [14, 0.13], [10, 0.22]], true);
-            if (shown && !late) {
-                var last = s.readings[n - 1];
-                tint(dc, zoneColour(last[1]), 0.30);
-                dc.fillCircle(x(last[0], sp), y(last[1], sc), 17);
-            }
-            shade(dc, runs);
+        if (lit) { trace(dc, runs, sc, [[20, 0.07], [14, 0.13], [10, 0.22]], true); }
+        if (shown && !late) {
+            var last = s.readings[n - 1];
+            tint(dc, zoneColour(last[1]), 0.30);
+            dc.fillCircle(x(last[0], sp), y(last[1], sc), 17);
         }
+        if (lit) { shade(dc, runs); }
         if (_full) {
             targetLine(dc, y(180, sc));
             targetLine(dc, y(70, sc));
@@ -199,7 +188,7 @@ class Chart {
             greenDots(dc, y(180, sc) - 2, X0 - 6, X1 + 6);
             greenDots(dc, y(70, sc) - 2, X0 - 6, X1 + 6);
         }
-        trace(dc, runs, sc, [[6, 1.0]], !plain);
+        trace(dc, runs, sc, [[6, 1.0]], lit);
 
         if (shown) {
             var last = s.readings[n - 1];
@@ -328,11 +317,7 @@ class Chart {
             _shadeTop = top;
         }
         // With no room for the shading's picture, it is one colour, its strongest.
-        var flat = strength(0x7F9BBF, ground == null ? 0.62 : SHADE_ON_CARD);
-        if (ground != null) {
-            columns(dc, runs, top, foot, flat);
-            return;
-        }
+        var flat = Draw.argb(255, Draw.dim(0x7F9BBF, 0.62));
         // One four-sided piece per step: the watch fills only convex shapes.
         dc.setAntiAlias(false);
         var quad = [[0, 0], [0, 0], [0, foot], [0, foot]] as Array<Graphics.Point2D>;
@@ -355,31 +340,6 @@ class Chart {
         dc.setAntiAlias(true);
     }
 
-    // Over the card the shading is see-through, so no two pieces may overlap: one column
-    // a pixel wide per x, from the line down.
-    private function columns(dc as Graphics.Dc, runs as Array<Array<[Float, Float]>>, top as Number, foot as Number, flat as Number) as Void {
-        dc.setAntiAlias(false);
-        for (var i = 0; i < runs.size(); i++) {
-            var run = runs[i];
-            for (var k = 0; k < run.size() - 1; k++) {
-                var a = run[k];
-                var b = run[k + 1];
-                var x0 = Math.ceil(a[0]).toNumber();
-                var x1 = Math.ceil(b[0]).toNumber();
-                for (var x = x0; x < x1; x++) {
-                    var yy = (a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])).toNumber();
-                    if (yy >= foot) { continue; }
-                    var t = _shade;
-                    dc.setFill(t != null ? new Graphics.BitmapTexture({:bitmap => t, :offsetX => 0, :offsetY => yy - top}) : flat);
-                    dc.fillRectangle(x, yy, 1, foot - yy);
-                }
-            }
-        }
-        dc.setAntiAlias(true);
-    }
-
-    // The glance's picture shades a little more strongly than Glucose's (draw4: glance).
-    const SHADE_ON_CARD = 0.75;
     private var _shade as Graphics.BufferedBitmap or Null = null;   // held, as the chart's picture
     private var _shadeTop as Number = -1;
 
@@ -388,9 +348,7 @@ class Chart {
         var shade = null;
         try {
             // Two spare rows of the last colour, so a piece's bottom edge never wraps to the top.
-            var o = {:width => 2, :height => h + 2};
-            if (ground != null) { o[:alphaBlending] = Graphics.ALPHA_BLENDING_FULL; }
-            shade = Graphics.createBufferedBitmap(o).get() as Graphics.BufferedBitmap or Null;
+            shade = Graphics.createBufferedBitmap({:width => 2, :height => h + 2}).get() as Graphics.BufferedBitmap or Null;
         } catch (e) {
             return null;
         }
@@ -399,11 +357,7 @@ class Chart {
         for (var i = 0; i < h + 2; i++) {
             var f = i < h ? i / (h - 1.0) : 1.0;
             var c = Draw.mix(0x7F9BBF, 0x2D3944, f);
-            if (ground == null) {
-                bdc.setColor(Draw.dim(c, 0.62 * (1 - f)), Graphics.COLOR_TRANSPARENT);
-            } else {
-                bdc.setStroke(strength(c, SHADE_ON_CARD * (1 - f)));
-            }
+            bdc.setColor(Draw.dim(c, 0.62 * (1 - f)), Graphics.COLOR_TRANSPARENT);
             bdc.drawLine(0, i, 2, i);
         }
         return shade;
@@ -442,7 +396,7 @@ class Chart {
     private var _dotted as Graphics.BufferedBitmap or Null = null;
 
     // The line in its zone colours, in layers of [width, strength over black]. round:
-    // a round join at every point, half the line's time; the quick picture goes without.
+    // a round join at every point, half the line's time.
     private function trace(dc as Graphics.Dc, runs as Array<Array<[Float, Float]>>, sc as [Number, Number], layers as Array<Array<Numeric> >,
                            round as Boolean) as Void {
         var hy = y(180, sc);
@@ -453,14 +407,13 @@ class Chart {
             var a = layers[l][1] as Float;
             var pens = new Array<Number>[3];
             for (var z = 0; z < 3; z++) { pens[z] = Draw.argb(255, Draw.dim(zones[z] as Number, a)); }
-            var over = ground != null && a < 1.0;   // a glow, mixed with the card under it
             dc.setPenWidth(w);
             for (var i = 0; i < runs.size(); i++) {
                 var run = runs[i];
                 var was = -1;
                 if (run.size() > 1) {
                     var z0 = run[0][1] < hy ? 0 : run[0][1] > ly ? 2 : 1;
-                    dc.setFill(over ? onCard(zones[z0] as Number, a, run[0][0]) : pens[z0]);
+                    dc.setFill(pens[z0]);
                     dc.fillCircle(run[0][0], run[0][1], w / 2);
                 }
                 for (var k = 0; k < run.size() - 1; k++) {
@@ -468,11 +421,7 @@ class Chart {
                     var q = run[k + 1];
                     var my = (p[1] + q[1]) / 2;
                     var z = my < hy ? 0 : my > ly ? 2 : 1;
-                    if (over) {
-                        var p2 = onCard(zones[z] as Number, a, q[0]);
-                        dc.setStroke(p2);
-                        dc.setFill(p2);
-                    } else if (z != was) {
+                    if (z != was) {
                         dc.setStroke(pens[z]);
                         dc.setFill(pens[z]);
                         was = z;
@@ -491,21 +440,12 @@ class Chart {
         return Draw.mix(g[0], g[1], t < 0 ? 0.0 : t > 1 ? 1.0 : t);
     }
 
-    // A colour at a strength over the card at x, as one solid colour.
-    private function onCard(c as Number, a as Float, x as Numeric) as Number {
-        return Draw.argb(255, Draw.mix(cardAt(x), c, a));
-    }
-
     // A colour at a strength: over black, as one solid colour; over the card, see-through.
-    private function strength(c as Number, a as Float) as Number {
-        return ground == null ? Draw.argb(255, Draw.dim(c, a)) : Draw.argb((a * 255).toNumber(), c);
-    }
-
     private function tint(dc as Graphics.Dc, c as Number, a as Float) as Void {
         if (ground == null) {
             Draw.pen(dc, Draw.dim(c, a));
         } else {
-            var p = strength(c, a);
+            var p = Draw.argb((a * 255).toNumber(), c);
             dc.setFill(p);
             dc.setStroke(p);
         }

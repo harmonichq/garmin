@@ -35,6 +35,7 @@ class FieldView extends WatchUi.DataField {
     function initialize(feed as Feed) {
         DataField.initialize();
         _feed = feed;
+        _chart.lit = true;
     }
 
     function onLayout(dc as Graphics.Dc) as Void {

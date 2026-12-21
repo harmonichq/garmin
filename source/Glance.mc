@@ -9,12 +9,12 @@ import Toybox.WatchUi;
 // card allows, with the reading, its arrow and its age under it, and no bolus dots. Over
 // 30 minutes without a reading, amber "No reading" takes the number's place. Garmin draws
 // the card and the app's icon; the glance draws in the card's content box, 318 x 150 on
-// this watch. It shows the last state saved, by the app or by the listener while the
-// app is closed, and reads it again every few seconds while it shows, so a new reading
+// this watch. It shows the last 3 hours of the last state saved, by the app or by the
+// listener while the app is closed, and reads them again every few seconds while it shows, so a new reading
 // appears without opening the app. Tapping it opens the app, as Garmin does for any glance.
-// As it first shows, the reading comes first, alone; the chart's line follows at the next
-// draw, and its glow and shading at the one after (Chart.quick). The Venu 4 keeps its
-// glance live, so a glance may ask to be drawn again (simulator.json, liveUpdates).
+// As it first shows, the reading comes first, alone; the chart follows at the next draw,
+// whole. The Venu 4 keeps its glance live, so a glance may ask to be drawn again
+// (simulator.json, liveUpdates).
 (:glance)
 class Glance extends WatchUi.GlanceView {
     // Positions from mockups/draw4.py's glance, less the content box's corner (113, 10).
@@ -35,11 +35,10 @@ class Glance extends WatchUi.GlanceView {
         _chart = new Chart();
         _chart.place(5, 10, 301, 96);
         _chart.ground = CARD as [Number, Number];
-        _chart.quick = true;
     }
 
     function onShow() as Void {
-        _state = savedState();
+        _state = savedState("recent");
         var t = new Timer.Timer();
         t.start(method(:reread), READ_MS, true);
         _timer = t;
@@ -53,14 +52,14 @@ class Glance extends WatchUi.GlanceView {
     // A state the phone has not changed is kept, and with it the chart's picture. A new
     // one replaces it, the old going first, so the glance never holds two in its 64 KB.
     function reread() as Void {
-        var m = Application.Storage.getValue("state");
+        var m = Application.Storage.getValue("recent");
         var t = _state;
         var same = t != null && m instanceof Dictionary && State.number(m["now"]) == t.now;
         m = null;
         t = null;
         if (!same) {
             _state = null;
-            _state = savedState();
+            _state = savedState("recent");
         }
         WatchUi.requestUpdate();
     }
@@ -80,8 +79,8 @@ class Glance extends WatchUi.GlanceView {
         if (!_charted) {
             _charted = true;
             WatchUi.requestUpdate();
-        } else if (!_chart.draw(dc, s, level)) {
-            WatchUi.requestUpdate();
+        } else {
+            _chart.draw(dc, s, level);
         }
         if (level == Status.NONE) {
             Draw.textAt(dc, 1, ROW_Y, "No reading", Draw.words(36), Draw.WARN);

@@ -25,8 +25,7 @@ function drawReading(dc as Graphics.Dc, cx as Number, y as Number, px as Number,
 }
 
 // Glucose: the reading, its age, the chart and insulin on board. At start the reading
-// comes first, alone; the chart's line follows at the next draw, and its glow and
-// shading at the one after (Chart.quick): they are the slowest part of the screen.
+// comes first, alone; the chart follows at the next draw, whole.
 class GlucoseView extends WatchUi.View {
     var until as Number = 0;          // when what it shows next changes, in Unix seconds
     var charted as Boolean = false;   // the chart has been drawn once
@@ -49,11 +48,10 @@ class GlucoseView extends WatchUi.View {
         Draw.text(dc, Draw.R, 129, st.ageText(), Draw.words(31), late ? Draw.WARN : Draw.META);
         var next = st.nextChange();
         if (charted) {
-            if (!chart().draw(dc, s, level)) { next = 0; }   // drawn again at once, whole
+            chart().draw(dc, s, level);
         } else {
             charted = true;
-            chart().quick = true;
-            next = 0;   // drawn again at once, with the chart's line (PagesView.onUpdate)
+            next = 0;   // drawn again at once, with the chart (PagesView.onUpdate)
         }
         var iob = st.iobText();
         if (iob != null) { Draw.iconLine(dc, 362, :drop, iob, Draw.INK, Draw.MEAL); }
@@ -166,14 +164,17 @@ function pages() as [WatchUi.Views, WatchUi.InputDelegates] {
 }
 
 // Each page is kept as a held picture, drawn again only when what it shows changes, and
-// put on screen whole. Just after the page on screen settles, the other page is drawn
+// put on screen whole. A second after the page on screen settles, the other page is drawn
 // ahead and the next screen's pictures are loaded, so a swipe or a tap starts with
-// nothing to draw (docs/performance.md, rules 6 and 21). One timer does that work and
+// nothing to draw (docs/performance.md, rules 6 and 21). Until then the watch is free
+// for a tap or a swipe, which draws only what it needs. One timer does that work and
 // redraws the page when its reading's age next changes: the watch allows few timers.
 class PagesView extends WatchUi.View {
     // How long a slide takes, in seconds, close to the watch's own.
     const SLIDE_S = 0.3;
-    // How soon after a page settles the work ahead starts, in ms: the watch's shortest timer.
+    // How soon after a page settles the work ahead starts, in ms.
+    const SETTLE_MS = 1000;
+    // The gap between two pieces of the work ahead, in ms: the watch's shortest timer.
     const AHEAD_MS = 50;
 
     var page as Number = 0;   // 0 Glucose, 1 Actions
@@ -226,7 +227,7 @@ class PagesView extends WatchUi.View {
         if (current().until <= Time.now().value()) {
             WatchUi.requestUpdate();
         } else {
-            after(AHEAD_MS);
+            after(SETTLE_MS);
         }
     }
 
@@ -422,6 +423,7 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
     function tap(x as Number, y as Number) as Boolean {
         if (_page == 0) {
             if ((y >= 150 && y <= 345) || (y >= 380 && y <= 430)) {
+                phone().whole();
                 chart().next();
                 WatchUi.requestUpdate();
                 return true;
