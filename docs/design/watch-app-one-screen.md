@@ -1,5 +1,6 @@
 # Harmonic watch app, one screen — design lock
-Status: locked 2026-12-23, not built. Until it is, [watch-app.md](watch-app.md) is what the shipped app follows; where the two disagree, this page wins. That page still holds for the glance and the tokens.
+Status: locked 2026-12-23, built (#39). It replaces the app's screens in [watch-app.md](watch-app.md), which still holds for the glance and the tokens.
+Built screens: `docs/evidence/w7/all.png`.
 Picture: `mockups/one-screen/final.png`.
 How it is designed: `docs/design/process.md` in harmonichq/android. This is a "full" change: a screen that changes its shape.
 Mockup: `python3 mockups/redesign.py`, then open `bin/redesign/index.html`. Every reading in it is made up; this repo's rule on pictures comes before the process's step on real data.
@@ -134,7 +135,14 @@ Fixed after these scores and not scored again: the figures agree with each other
 
 Left, by using the phone's words: the screen does not say why the dose is less than what is needed, nor what the grams are meant to reach. Left: no reading or age on the Suggested screen; carbs have no upper limit but three digits. The phone must send the needed amount and the target.
 
-## What the build needs first
+## Decided at the build (design)
+Not covered by the lock, and not yet seen by Connor.
+- What was asked is over by the time he answers: Not sent or Not logged stands with no Try again, because the same request cannot succeed. He swipes back.
+- Opened on a saved state, the app shows its facts for up to 20 seconds, or until the phone cannot be reached, before it says Pump not connected. Bolus and Deliver are dark until the phone answers.
+- With a phone from before harmonichq/android#316 there is no Correction row, forecast or anything asked, and carbs on board show "–".
+- Open on a notification goes to what stands now, with today's amount. With nothing standing it goes to the home screen.
+
+## What the build needed first
 - From the phone, new in the watch's messages: the forecast's two lines and its lowest point, carbs on board, the suggested bolus with what is needed and the target, Carbs needed with Low in, and what a dose is made of (carbs, Correction, pre-bolus).
 - The phone must stop its own suggestion notifications being copied to the watch.
 - On the watch: the Notifications permission, and the background listener posting the notification.

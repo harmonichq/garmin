@@ -30,7 +30,7 @@ const RECENT_S = 3 * 3600;
 const ASK_AGAIN_S = 300;
 
 // The bolus the phone is working on (system spec: `state.bolus`). Units are in hundredths.
-(:glance)
+(:background :glance)
 class Bolus {
     var id as String;
     var hundredths as Number;
@@ -50,7 +50,7 @@ class Bolus {
 
 // A pre-bolus the pump took and that is not yet finished, ended or lapsed (system spec:
 // `state.preBolus`). Units are in hundredths; sentAt is Unix seconds.
-(:glance)
+(:background :glance)
 class PreBolus {
     // It lapses this long after Sent to pump (design: Pre-bolus waiting).
     static const LAPSES_AFTER = 30 * 60;
@@ -66,8 +66,78 @@ class PreBolus {
     }
 }
 
+// Where the reading is forecast to go (system spec: `state.forecast`): mg/dL, 5 minutes
+// apart, the first 5 minutes after the reading at `at`. The first PUMPS are the pump's
+// forecast, the rest Harmonic's.
+(:background :glance)
+class Forecast {
+    static const STEP = 300;
+    static const PUMPS = 6;
+    static const MOST = 24;
+
+    var at as Number;
+    var line as Array<Number>;
+    var lowest as Number;
+    var lowestAt as Number;
+
+    function initialize(at as Number, line as Array<Number>, lowest as Number, lowestAt as Number) {
+        self.at = at;
+        self.line = line;
+        self.lowest = lowest;
+        self.lowestAt = lowestAt;
+    }
+}
+
+// What Harmonic asks of him (system spec: `state.suggestion` and `state.carbsNeeded`): a
+// new id at every reading, one run for as long as it goes on. at is its reading's time.
+(:background :glance)
+class Asked {
+    var id as String;
+    var run as String;
+    var at as Number;
+    var amount as Number;   // hundredths of a unit suggested, or grams needed
+    var lowest as Number;   // mg/dL
+    var quiet as Boolean = false;   // shown, and he is not told of it
+
+    function initialize(id as String, run as String, at as Number, amount as Number, lowest as Number) {
+        self.id = id;
+        self.run = run;
+        self.at = at;
+        self.amount = amount;
+        self.lowest = lowest;
+    }
+}
+
+(:background :glance)
+class Suggestion extends Asked {
+    var needed as Number;   // hundredths
+    var target as Number;   // mg/dL
+
+    function initialize(id as String, run as String, at as Number, units as Number, lowest as Number, needed as Number, target as Number) {
+        Asked.initialize(id, run, at, units, lowest);
+        self.needed = needed;
+        self.target = target;
+    }
+}
+
+(:background :glance)
+class CarbsNeeded extends Asked {
+    var lowIn as Number;   // minutes from at; 0 is low now
+
+    function initialize(id as String, run as String, at as Number, grams as Number, lowest as Number, lowIn as Number) {
+        Asked.initialize(id, run, at, grams, lowest);
+        self.lowIn = lowIn;
+    }
+
+    // Minutes from now until he is forecast low, at least 1.
+    function minutesLeft(now as Number) as Number {
+        var left = lowIn - (now - at) / 60;
+        return left < 1 ? 1 : left;
+    }
+}
+
 // What the phone last sent (system spec: `state`). Times are Unix seconds.
-(:glance)
+(:background :glance)
 class Snapshot {
     var now as Number = 0;
     var readings as Array<[Number, Number]> = [];   // [time, mg/dL], oldest first
@@ -77,9 +147,16 @@ class Snapshot {
     var pump as Boolean = true;                     // pump connected
     var bolus as Bolus or Null = null;              // the current bolus, or none
     var preBolus as PreBolus or Null = null;        // the pre-bolus waiting, or none
+    var carbs as [Number, Number] or Null = null;   // carbs on board: [the reading's time, grams]
+    var forecast as Forecast or Null = null;
+    var suggestion as Suggestion or Null = null;
+    var carbsNeeded as CarbsNeeded or Null = null;
+    var heard as Boolean = true;      // false until the phone's first answer: a saved state
+    // Still waiting for that answer, so nothing is said about the pump yet (Phone.restore).
+    var opening as Boolean = false;
 }
 
-(:glance)
+(:background :glance)
 module State {
     // The phone's state, or null if any part of it is malformed. Insulin on board and
     // past boluses come in thousandths of a unit, and stay so.
@@ -125,7 +202,68 @@ module State {
             if (!(id instanceof String) || sentAt == null || units == null) { return null; }
             s.preBolus = new PreBolus(id, sentAt, units);
         }
+        // One of these that is malformed is dropped alone.
+        var c = m["carbsOnBoard"];
+        if (c instanceof Dictionary) {
+            var at = number(c["at"]);
+            var grams = number(c["grams"]);
+            if (at != null && grams != null) { s.carbs = [at, grams]; }
+        }
+        s.forecast = forecast(m["forecast"]);
+        s.suggestion = suggestion(m);
+        s.carbsNeeded = carbsNeeded(m);
         return s;
+    }
+
+    function forecast(x as Object or Null) as Forecast or Null {
+        if (!(x instanceof Dictionary)) { return null; }
+        var at = number(x["at"]);
+        var lowest = number(x["lowest"]);
+        var lowestAt = number(x["lowestAt"]);
+        var line = x["line"];
+        if (at == null || lowest == null || lowestAt == null || !(line instanceof Array)) { return null; }
+        var n = line.size();
+        if (n == 0 || n > Forecast.MOST) { return null; }
+        var out = new Array<Number>[n];
+        for (var i = 0; i < n; i++) {
+            var v = number(line[i]);
+            if (v == null) { return null; }
+            out[i] = v;
+        }
+        return new Forecast(at, out, lowest, lowestAt);
+    }
+
+    // A state message's suggested bolus, from a phone that takes one back (`features`).
+    function suggestion(m as Dictionary) as Suggestion or Null {
+        var x = m["suggestion"];
+        if (number(m["features"]) == null || !(x instanceof Dictionary)) { return null; }
+        var id = x["id"];
+        var run = x["run"];
+        var at = number(x["at"]);
+        var units = number(x["units"]);
+        var needed = number(x["needed"]);
+        var lowest = number(x["lowest"]);
+        var target = number(x["target"]);
+        if (!(id instanceof String) || !(run instanceof String) || at == null || units == null
+            || needed == null || lowest == null || target == null) { return null; }
+        var s = new Suggestion(id, run, at, units, lowest, needed, target);
+        s.quiet = x["quiet"] == true;
+        return s;
+    }
+
+    // A state message's Carbs needed, likewise.
+    function carbsNeeded(m as Dictionary) as CarbsNeeded or Null {
+        var x = m["carbsNeeded"];
+        if (number(m["features"]) == null || !(x instanceof Dictionary)) { return null; }
+        var id = x["id"];
+        var run = x["run"];
+        var at = number(x["at"]);
+        var grams = number(x["grams"]);
+        var lowest = number(x["lowest"]);
+        var lowIn = number(x["lowIn"]);
+        if (!(id instanceof String) || !(run instanceof String) || at == null || grams == null
+            || lowest == null || lowIn == null) { return null; }
+        return new CarbsNeeded(id, run, at, grams, lowest, lowIn);
     }
 
     // A list of [time, number] pairs, or null if it is not one.

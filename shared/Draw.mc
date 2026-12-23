@@ -24,10 +24,9 @@ module Draw {
     const MEAL = 0x86BDBD;
     const WARN = 0xD7A75C;
     const OLD = 0x8D8579;
-    const DOT_OFF = 0x6B645B;
+    const OFF = 0x6B645B;   // words on a control that takes no tap
 
     var _fonts as Dictionary<Number, Graphics.VectorFont> = {};
-    var _textures as Dictionary<String, Graphics.BitmapTexture> = {};
 
     // Roboto for words, Yantramanav for numbers, both regular weight, at a size in pixels.
     // The watch sizes a font by its line height, not its em, so a size in px is scaled up
@@ -92,32 +91,10 @@ module Draw {
         dc.drawText(x, y, f, s, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    // The bright top edge on a button: white over the button's own gradient, strong at
-    // the top and faint from halfway down (draw4's "hair"). With no room for its picture,
-    // the edge is one colour, its middle one.
-    function hair(lit as Array<Number>, h as Number) as Graphics.BitmapTexture or Number {
-        var key = "h" + lit[0] + "/" + lit[1] + "/" + h;
-        var t = _textures[key];
-        if (t == null) {
-            // Held by its texture, so the watch never drops it (see Chart.draw).
-            var edge = null;
-            try {
-                edge = Graphics.createBufferedBitmap({:width => 2, :height => h}).get() as Graphics.BufferedBitmap or Null;
-            } catch (e) {
-                edge = null;
-            }
-            if (edge == null) { return argb(255, mix(mix(lit[0], lit[1], 0.5), 0xFFFFFF, 0.12)); }
-            var bdc = edge.getDc();
-            for (var i = 0; i < h; i++) {
-                var f = i / (h - 1.0);
-                var a = f < 0.5 ? 0.85 - (0.73 * f / 0.5) : 0.12;
-                bdc.setColor(mix(mix(lit[0], lit[1], f), 0xFFFFFF, a), Graphics.COLOR_TRANSPARENT);
-                bdc.drawLine(0, i, 2, i);
-            }
-            t = new Graphics.BitmapTexture({:bitmap => edge, :offsetX => 0, :offsetY => 0});
-            _textures[key] = t;
-        }
-        return t;
+    // Text ending at x, centred on y.
+    function textTo(dc as Graphics.Dc, x as Numeric, y as Numeric, s as String, f as Graphics.FontType, c as Number) as Void {
+        pen(dc, c);
+        dc.drawText(x, y, f, s, Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     // A line with round ends.
@@ -177,12 +154,7 @@ module Draw {
         line(dc, x0 + 8.5 * k, y0 + 20 * k, x0 + 15.5 * k, y0 + 4 * k, w);
     }
 
-    // Icon and words centred together as one, as draw4's centred().
-    function iconLine(dc as Graphics.Dc, y as Number, icon as Symbol, words as String, c as Number, ic as Number) as Void {
-        iconLineAt(dc, R, y, icon, words, c, ic);
-    }
-
-    // The same, centred on cx.
+    // Icon and words centred together as one, on cx, as draw4's centred().
     function iconLineAt(dc as Graphics.Dc, cx as Numeric, y as Numeric, icon as Symbol, words as String, c as Number, ic as Number) as Void {
         var f = Draw.words(31);
         var s = 31 * 1.02;

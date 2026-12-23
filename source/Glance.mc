@@ -5,8 +5,25 @@ import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
+// The reading and its arrow, starting at x and centred on y, at draw4's size px.
+(:glance)
+function drawReading(dc as Graphics.Dc, x as Number, y as Number, px as Number, st as Status) as Void {
+    var level = st.level();
+    var v = st.value() as Number;
+    var size = (px * 1.12 + 0.5).toNumber();
+    var f = Draw.nums(size);
+    var s = v.toString();
+    var deg = st.arrow();
+    var a = size * 0.40;
+    var old = level == Status.OLD;
+    Draw.textAt(dc, x, y, s, f, old ? Draw.OLD : level == Status.LOW ? Draw.LOW : level == Status.HIGH ? Draw.HIGH : Draw.INK);
+    if (deg != null) {
+        Draw.arrow(dc, x + dc.getTextWidthInPixels(s, f) + size * 0.16 + a / 2, y, a, deg as Number, old ? Draw.OLD : Chart.zoneColour(v));
+    }
+}
+
 // Harmonic's glance in Garmin's glance list (design: Glance): the chart as large as the
-// card allows, with the reading, its arrow and its age under it, and no bolus dots. Over
+// card allows, with the reading, its arrow and its age under it. Over
 // 30 minutes without a reading, amber "No reading" takes the number's place. Garmin draws
 // the card and the app's icon; the glance draws in the card's content box, 318 x 150 on
 // this watch. It shows the last 3 hours of the last state saved, by the app or by the
@@ -68,8 +85,7 @@ class Glance extends WatchUi.GlanceView {
         var s = new Snapshot();
         var t = _state;
         if (t != null) {
-            s.readings = t.readings;
-            s.boluses = t.boluses;   // the same as at the last draw, so the chart's picture is kept
+            s.readings = t.readings;   // the same as at the last draw, so the chart's picture is kept
             s.trend = t.trend;
         }
         s.now = Time.now().value();
@@ -86,8 +102,7 @@ class Glance extends WatchUi.GlanceView {
             Draw.textAt(dc, 1, ROW_Y, "No reading", Draw.words(36), Draw.WARN);
             return;
         }
-        drawReading(dc, 1, ROW_Y, 46, st, true);
-        Draw.pen(dc, level == Status.OLD ? Draw.WARN : Draw.META);
-        dc.drawText(RIGHT, ROW_Y, Draw.words(31), st.ageText(), Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+        drawReading(dc, 1, ROW_Y, 46, st);
+        Draw.textTo(dc, RIGHT, ROW_Y, st.ageText(), Draw.words(31), level == Status.OLD ? Draw.WARN : Draw.META);
     }
 }

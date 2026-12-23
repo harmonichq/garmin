@@ -11,7 +11,7 @@ import Toybox.Lang;
 //   from]. The trend is CGM+ GB's number, 1 double up to 7 double down, 0 none. The limits
 //   are in mg/dL and the times in Unix seconds, so a face ages the reading itself.
 //
-// Touch and hold on it opens the app, which always opens on Glucose.
+// Touch and hold on it opens the app, which opens on the home screen.
 (:background)
 module Face {
     // The complication's id in resources/complications.xml. Faces keep it: never change it.

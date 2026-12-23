@@ -22,14 +22,13 @@ class Ask {
     var grams as Number = 0;            // the carbs: logged, or the bolus's
     var bolusId as String or Null = null;
     var delivered as Number or Null = null;   // thousandths, as the pump reports them
-    // :preBolus or :finish for a pre-bolus or its Finish, from Pre-bolus or its quote; null
-    // for a plain bolus. A pre-bolus carries its target and Below target, a Finish the
-    // pre-bolus and the hundredths taken off for it, as the phone quoted them.
+    // :preBolus or :finish for a quote of a pre-bolus or its Finish; null for a plain bolus.
     var pre as Symbol or Null = null;
-    var target as Number = 0;
-    var belowTarget as Number = 0;
-    var preBolusId as String or Null = null;
-    var takenOff as Number = 0;
+    var quote as Answer or Null = null;       // the quote, once it is in
+    var more as Dictionary = {};              // a pre-bolus's or a Finish's own fields, sent with it
+    var asked as Asked or Null = null;        // the suggestion delivered, or the Carbs needed logged
+    var over as Boolean = false;              // it no longer stood, so Try again could not send it
+    var preBolusId as String or Null = null;  // the pre-bolus the X ended
     var onChange as Method() as Void or Null = null;
 
     private var _waiting as String or Null = null;
@@ -52,9 +51,8 @@ class Ask {
         if (kind == :quoting) {
             _waiting = pre == :preBolus ? phone.quotePreBolus(method(:onQuote)) : phone.quote(grams, method(:onQuote));
         } else if (kind == :sending) {
-            var more = pre == :preBolus ? {"kind" => "preBolus", "target" => target, "belowTarget" => belowTarget}
-                     : pre == :finish ? {"kind" => "finish", "preBolusId" => preBolusId, "preBolus" => takenOff} : {};
-            _waiting = phone.bolus(hundredths, grams, more, method(:onBolus));
+            _waiting = asked != null ? phone.deliver(asked as Suggestion, hundredths, method(:onBolus))
+                     : phone.bolus(hundredths, grams, more, method(:onBolus));
             bolusId = _waiting;
         } else if (kind == :checking) {
             _waiting = phone.check(bolusId as String, method(:onBolus));
@@ -62,7 +60,7 @@ class Ask {
             _waiting = phone.cancel(bolusId as String, method(:onCancel));
             _cancelId = _waiting;
         } else if (kind == :logging) {
-            _waiting = phone.logCarbs(grams, method(:onLog));
+            _waiting = asked != null ? phone.logNeeded(asked as CarbsNeeded, grams, method(:onLog)) : phone.logCarbs(grams, method(:onLog));
         } else {
             return;
         }
@@ -77,9 +75,9 @@ class Ask {
         if (_cancelFrom != null) { _since = _cancelFrom as Number; }
     }
 
-    // Try again and Check again. Not sent sends a new bolus, if Actions would still offer
-    // one; otherwise the screen goes back to Actions. The others repeat. Undo, after the X,
-    // makes the pre-bolus wait again and goes back to Actions.
+    // Try again and Check again. Not sent sends a new bolus, if the home screen would
+    // still offer one; otherwise it goes back there. The others repeat. Undo, after the X,
+    // makes the pre-bolus wait again and goes back there.
     function retry() as Void {
         if (_waiting != null || !hasButton()) { return; }
         if (kind == :ended) {
@@ -104,7 +102,7 @@ class Ask {
     }
 
     function hasButton() as Boolean {
-        return kind == :notSent || kind == :noAnswer || kind == :cancelNoAnswer || kind == :notLogged || kind == :ended;
+        return !over && (kind == :notSent || kind == :noAnswer || kind == :cancelNoAnswer || kind == :notLogged || kind == :ended);
     }
 
     // A result that closes by itself.
@@ -115,16 +113,8 @@ class Ask {
     // A quote counts only for the carbs it was asked for.
     function onQuote(a as Answer) as Void {
         if (a.carbs != grams || !settle(a)) { return; }
-        hundredths = a.hundredths;
-        var k = a.kind;
-        if (k != null && k.equals("preBolus")) {
-            target = a.target == null ? 0 : a.target as Number;
-            belowTarget = a.belowTarget == null ? 0 : a.belowTarget as Number;
-        } else if (k != null && k.equals("finish") && a.preBolusId != null) {
-            pre = :finish;
-            preBolusId = a.preBolusId;
-            takenOff = a.preBolus == null ? 0 : a.preBolus as Number;
-        }
+        quote = a;
+        if ("finish".equals(a.kind) && a.preBolusId != null) { pre = :finish; }
         kind = a.outcome.equals("noAnswer") ? :quoteNoAnswer : :quoted;
         changed();
     }
@@ -147,6 +137,7 @@ class Ask {
             _follow = true;
         } else if (o.equals("sent") || o.equals("notSent")) {
             kind = o.equals("sent") ? :sent : :notSent;
+            over = a.gone && kind == :notSent;
         } else {
             kind = o.equals("cancelNoAnswer") || _cancelFrom != null ? :cancelNoAnswer : :noAnswer;
         }
@@ -229,6 +220,9 @@ class Ask {
     function onLog(a as Answer) as Void {
         if (!settle(a)) { return; }
         kind = a.outcome.equals("logged") ? :logged : :notLogged;
+        over = a.gone && kind == :notLogged;
+        // Logged, it asks no more, before the phone's next state says so.
+        if (kind == :logged && asked != null) { phone().hide((asked as Asked).run); }
         changed();
     }
 

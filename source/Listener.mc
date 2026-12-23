@@ -3,10 +3,12 @@ import Toybox.Background;
 import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.System;
+import Toybox.Time;
 
 // While the app is closed, the watch wakes this for each message from the phone. A state
 // is saved as it came, so the app opens on a reading minutes old; the app checks it when
-// it reads it (Phone).
+// it reads it (Phone). What Harmonic newly asks is posted as a notification (Tell), and
+// the phone is told so.
 (:background)
 class Listener extends System.ServiceDelegate {
     function initialize() {
@@ -14,8 +16,40 @@ class Listener extends System.ServiceDelegate {
     }
 
     function onPhoneAppMessage(msg as Communications.PhoneAppMessage) as Void {
-        keepState(msg.data);
-        Background.exit(null);
+        var m = msg.data;
+        keepState(m);
+        var runs = Tell.post(m);
+        if (runs.size() == 0) {
+            Background.exit(null);
+            return;
+        }
+        var told = new Told(runs.size());
+        for (var i = 0; i < runs.size(); i++) {
+            var now = Time.now().value();
+            Communications.transmit({"v" => PROTOCOL, "type" => "posted", "id" => now.format("%x") + "-c" + i + "-" + System.getTimer().format("%x"),
+                                     "sentAt" => now, "run" => runs[i]}, null, told);
+        }
+    }
+}
+
+// Ends the background once each message has gone, or could not go: ended before, it would
+// take them with it.
+(:background)
+class Told extends Communications.ConnectionListener {
+    private var _left as Number;
+
+    function initialize(count as Number) {
+        ConnectionListener.initialize();
+        _left = count;
+    }
+
+    function onComplete() as Void { one(); }
+
+    function onError() as Void { one(); }
+
+    private function one() as Void {
+        _left -= 1;
+        if (_left == 0) { Background.exit(null); }
     }
 }
 

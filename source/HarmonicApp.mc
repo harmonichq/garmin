@@ -1,5 +1,6 @@
 import Toybox.Application;
 import Toybox.Lang;
+import Toybox.Notifications;
 import Toybox.System;
 import Toybox.Time;
 import Toybox.Timer;
@@ -13,7 +14,10 @@ import Toybox.WatchUi;
 (:background :glance)
 class HarmonicApp extends Application.AppBase {
     var phone as Phone or Null = null;
-    var chart as Chart or Null = null;
+    var chart as HomeChart or Null = null;
+    // What Open on a notification asked for (Tell.BOLUS or Tell.CARBS): the home screen
+    // opens it when it next shows.
+    var wanted as String or Null = null;
     private var _asking as Timer.Timer or Null = null;
 
     function initialize() {
@@ -24,6 +28,7 @@ class HarmonicApp extends Application.AppBase {
         var p = $.phone();
         p.onChange = new Lang.Method(WatchUi, :requestUpdate) as Method() as Void;
         p.refresh();
+        if (Tell.can()) { Notifications.registerForNotificationMessages(method(:chosen)); }
         _asking = new Timer.Timer();
         (_asking as Timer.Timer).start(method(:stillOpen), 60000, true);
         return Start.views();
@@ -33,6 +38,23 @@ class HarmonicApp extends Application.AppBase {
     // opened app has a phone.
     function onStop(state as Dictionary or Null) as Void {
         if (phone != null) { (phone as Phone).close(); }
+    }
+
+    // What he chose on a notification, now or while the app was closed. Clearing one away
+    // chooses nothing.
+    function chosen(m as Notifications.NotificationMessage) as Void {
+        var d = m.data;
+        if (m.type != Notifications.NOTIFICATION_MESSAGE_TYPE_SELECTED || !(d instanceof Dictionary)) { return; }
+        var what = d["what"];
+        var id = d["id"];
+        var run = d["run"];
+        if (!(what instanceof String) || !(id instanceof String) || !(run instanceof String)) { return; }
+        if (Tell.DISMISS.equals(m.action)) {
+            $.phone().dismiss(what, id, run);
+        } else {
+            wanted = what;
+            WatchUi.requestUpdate();
+        }
     }
 
     function stillOpen() as Void {
@@ -59,8 +81,8 @@ function phone() as Phone {
     return a.phone as Phone;
 }
 
-function chart() as Chart {
+function chart() as HomeChart {
     var a = app();
-    if (a.chart == null) { a.chart = new Chart(); }
-    return a.chart as Chart;
+    if (a.chart == null) { a.chart = new HomeChart(); }
+    return a.chart as HomeChart;
 }
