@@ -11,7 +11,7 @@ class Dose {
     static const MAX_HUNDREDTHS = 2500;
     // The pump's smallest bolus, 0.05 U: the phone answers notSent under it, and − stops at it.
     static const MIN_HUNDREDTHS = 5;
-    const MAX_GRAMS = 999;
+    const MAX_GRAMS = 1998;   // the most the carbs keypad takes, 999+999
     // − and + move a dose by 0.10 U, and carbs by 1 g.
     const STEP_HUNDREDTHS = 10;
 
@@ -19,9 +19,11 @@ class Dose {
     var entry as Entry;                       // the carbs typed for it
     var quote as Answer or Null = null;       // what it is made of, for a dose the phone worked out
     var asked as Asked or Null = null;        // what Harmonic asked for, for the other two
-    var correction as Boolean = false;        // Correction is on
+    // Correction is on. It can be off only where the phone sent the dose for that (`offUnits`).
+    var correction as Boolean = false;
 
     private var _amount as Number = 0;
+    private var _his as Boolean = false;      // he typed it, or moved it from what was worked out
 
     function initialize(job as Symbol, entry as Entry) {
         self.job = job;
@@ -31,15 +33,15 @@ class Dose {
     static function quoted(job as Symbol, entry as Entry, quote as Answer) as Dose {
         var d = new Dose(job, entry);
         d.quote = quote;
-        d.correction = quote.correction != null && quote.offUnits != null;
-        d.type(d.worked());
+        d.correction = quote.correction != null;
+        d.set(d.worked());
         return d;
     }
 
     static function of(asked as Asked) as Dose {
         var d = new Dose(asked instanceof Suggestion ? :suggested : :needed, new Entry());
         d.asked = asked;
-        d.type(asked.amount);
+        d.set(asked.amount);
         return d;
     }
 
@@ -57,17 +59,28 @@ class Dose {
 
     function adjusted() as Number { return _amount - worked(); }
 
+    // The amount typed on a keypad.
     function type(n as Number) as Void {
+        set(n);
+        _his = true;
+    }
+
+    private function move(n as Number) as Void {
+        set(n);
+        _his = adjusted() != 0;
+    }
+
+    function set(n as Number) as Void {
         var most = inGrams() ? MAX_GRAMS : MAX_HUNDREDTHS;
         _amount = n < 0 ? 0 : n > most ? most : n;
     }
 
-    function plus() as Void { type(_amount + step()); }
+    function plus() as Void { move(_amount + step()); }
 
     // It stops at the smallest that can be sent, and leaves a smaller one alone.
     function minus() as Void {
         var least = inGrams() ? 1 : MIN_HUNDREDTHS;
-        if (_amount > least) { type(_amount - step() < least ? least : _amount - step()); }
+        if (_amount > least) { move(_amount - step() < least ? least : _amount - step()); }
     }
 
     private function step() as Number { return inGrams() ? 1 : STEP_HUNDREDTHS; }
@@ -76,9 +89,8 @@ class Dose {
     function toggle() as Void {
         var q = quote;
         if (q == null || q.correction == null || q.offUnits == null) { return; }
-        var his = adjusted() != 0;
         correction = !correction;
-        if (!his) { type(worked()); }
+        if (!_his) { set(worked()); }
     }
 
     // What a Finish takes off for its pre-bolus, in hundredths.

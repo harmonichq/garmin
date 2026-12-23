@@ -59,6 +59,7 @@ class HarmonicApp extends Application.AppBase {
 
     function stillOpen() as Void {
         $.phone().stillOpen(Time.now().value());
+        WatchUi.requestUpdate();   // a reading's age is on most screens, and no state may come
     }
 
     function getGlanceView() as [WatchUi.GlanceView] or [WatchUi.GlanceView, WatchUi.GlanceViewDelegate] or Null {

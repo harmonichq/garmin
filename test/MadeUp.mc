@@ -262,8 +262,17 @@ class MadeUp {
         var b = _bolus;
         if (b == null && q[4] != null && _last != null && (_last as Bolus).id.equals(q[4])) { b = _last; }
         if (what == :preQuote) {
-            deliver({"v" => 2, "type" => "quote", "id" => a.id, "units" => PRE_UNITS, "carbs" => 0, "kind" => "preBolus",
-                     "target" => 80, "belowTarget" => 120});
+            var pre = {"v" => 2, "type" => "quote", "id" => a.id, "units" => PRE_UNITS, "carbs" => 0, "kind" => "preBolus",
+                       "target" => 80, "belowTarget" => 120};
+            if (!older) {
+                // All correction, so there is no dose with it off.
+                var rs = state()["readings"] as Array<[Number, Number]>;
+                pre.put("forCarbs", 0);
+                pre.put("correction", PRE_UNITS - 120);
+                pre.put("reading", rs[rs.size() - 1][1]);
+                pre.put("readingAt", rs[rs.size() - 1][0]);
+            }
+            deliver(pre);
             if (answerMs > 0 && _queue.size() > 0) { wait(); }
             return;
         } else if (what == :quote) {
@@ -306,7 +315,8 @@ class MadeUp {
             a.outcome = what == :goneBolus ? "notSent" : "notLogged";
             a.gone = true;
         } else if (b == null) {
-            a.outcome = "noAnswer";
+            // A bolus the phone never heard of can no longer be sent: a check finds it Not sent.
+            a.outcome = what == :check ? "notSent" : "noAnswer";
         } else if (what == :cancel) {
             a.outcome = cancelOutcome;
             b.outcome = cancelOutcome;

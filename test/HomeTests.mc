@@ -241,6 +241,16 @@ module HomeTests {
         ok &= check(logger, "it asks no more", phone().snapshot().carbsNeeded, null);
 
         p = Tests.quiet();
+        p.need("c1", "r3", 5, 25);
+        p.push();
+        pv = new PadView(:needed, null, openBar().dose);
+        var keys = "999+999".toCharArray();
+        for (var i = 0; i < keys.size(); i++) { pv.entry.press(keys[i].toString()); }
+        pad = new PadDelegate(pv);
+        pad.tap(227, 410);
+        ok &= check(logger, "what is typed is what is logged", last(p)["grams"], 1998);
+
+        p = Tests.quiet();
         p.need("c1", "r3", 5, 0);
         p.push();
         v = openBar();
@@ -292,6 +302,79 @@ module HomeTests {
         ok &= check(logger, "adjusted", fact(v.dose), "Adjusted +0.10 U");
         d.tap(227, 129);
         ok &= check(logger, "his dose stays", v.dose.amount(), 474);
+        return ok;
+    }
+
+    // A dose he typed stays his, even one that is the same as the phone's.
+    (:test)
+    function typedDoseStays(logger as Logger) as Boolean {
+        var p = Tests.quiet();
+        p.correction = 14;
+        p.push();
+        var d = quoted(p, :bolus, "45").dose;
+        d.type(450);
+        d.toggle();
+        d.toggle();
+        var ok = check(logger, "typed", d.amount(), 450);
+        d = quoted(p, :bolus, "45").dose;
+        var pad = new PadDelegate(new PadView(:units, null, d));
+        pad.tap(227, 410);
+        d.toggle();
+        ok &= check(logger, "Done with nothing typed is still the phone's", d.amount(), 450);
+        return ok;
+    }
+
+    // A bolus checked from the home screen may have been a suggested one that is over:
+    // Not sent there has no Try again, so it cannot go out as a plain bolus.
+    (:test)
+    function checkedFromHomeNotResent(logger as Logger) as Boolean {
+        var p = Tests.quiet();
+        p.checkOutcome = "notSent";
+        p.suggest("s1", "r1", 30);
+        p.push();
+        var a = openBar().dose.request();
+        p.fails = true;
+        a.start();
+        p.answerNext();
+        p.fails = false;
+        var ok = check(logger, "no answer", a.kind, :noAnswer);
+        var v = new HomeView();
+        new HomeDelegate(v).tap(143, 364);
+        var c = v.opened as Ask;
+        c.start();
+        ok &= check(logger, "Check", last(p)["type"], "check");
+        p.answerNext();
+        ok &= check(logger, "Not sent", c.kind, :notSent);
+        ok &= check(logger, "without Try again", c.hasButton(), false);
+        var n = p.sent.size();
+        c.retry();
+        ok &= check(logger, "nothing sent", p.sent.size(), n);
+        return ok;
+    }
+
+    // Log carbs on Carbs needed takes no tap in its first half second, nor does Try again
+    // after Not sent.
+    (:test)
+    function otherButtonsWaitToo(logger as Logger) as Boolean {
+        var p = Tests.quiet();
+        p.need("c1", "r2", 5, 25);
+        p.push();
+        var v = openBar();
+        v.onShow();
+        var n = p.sent.size();
+        new DoseDelegate(v).tap(227, 352);
+        var ok = check(logger, "Log carbs", p.sent.size(), n);
+        p.deliverOutcome = "notSent";
+        var a = Tests.dose("45", 450).request();
+        var r = new ResultView(a);
+        a.start();
+        r.onShow();
+        p.answerNext();
+        ok &= check(logger, "Not sent", a.kind, :notSent);
+        n = p.sent.size();
+        new ResultDelegate(r).tap(227, 352);
+        ok &= check(logger, "Try again", p.sent.size(), n);
+        r.onHide();
         return ok;
     }
 

@@ -137,7 +137,7 @@ Left, by using the phone's words: the screen does not say why the dose is less t
 
 ## Decided at the build (design)
 Not covered by the lock, and not yet seen by Connor.
-- What was asked is over by the time he answers: Not sent or Not logged stands with no Try again, because the same request cannot succeed. He swipes back.
+- What was asked is over by the time he answers: Not sent or Not logged stands with no Try again, because the same request cannot succeed. He swipes back. The same goes for Not sent after Check on the home screen: the watch no longer knows whether it was a suggested bolus, a pre-bolus or a Finish.
 - Opened on a saved state, the app shows its facts for up to 20 seconds, or until the phone cannot be reached, before it says Pump not connected. Bolus and Deliver are dark until the phone answers.
 - With a phone from before harmonichq/android#316 there is no Correction row, forecast or anything asked, and carbs on board show "–".
 - Open on a notification goes to what stands now, with today's amount. With nothing standing it goes to the home screen.

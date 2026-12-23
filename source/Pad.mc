@@ -259,7 +259,7 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
         var e = _view.entry;
         var dose = _view.dose;
         if (e instanceof UnitsEntry) {
-            (dose as Dose).type(e.hundredths());
+            if (e.typed()) { (dose as Dose).type(e.hundredths()); }
             opened = openDose(dose as Dose, false);
         } else if (dose != null) {
             dose.type(e.grams());

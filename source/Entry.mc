@@ -68,7 +68,7 @@ class Entry {
 // The units typed on a keypad, as "6.25".
 class UnitsEntry {
     private var _text as String = "";
-    private var _fresh as Boolean = false;
+    private var _fresh as Boolean = false;   // it holds the dose he has not typed over yet
 
     // The dose on screen, in hundredths, for the first key to replace.
     function start(hundredths as Number) as Void {
@@ -93,6 +93,8 @@ class UnitsEntry {
         if (dot == null ? _text.length() >= 3 : _text.length() - dot > 2) { return; }
         _text = (_text.equals("0") ? "" : _text) + key;
     }
+
+    function typed() as Boolean { return !_fresh; }
 
     function text() as String { return (_text.length() == 0 ? "0" : _text) + " U"; }
 

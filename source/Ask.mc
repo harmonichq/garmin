@@ -28,6 +28,10 @@ class Ask {
     var more as Dictionary = {};              // a pre-bolus's or a Finish's own fields, sent with it
     var asked as Asked or Null = null;        // the suggestion delivered, or the Carbs needed logged
     var over as Boolean = false;              // it no longer stood, so Try again could not send it
+    // False for a bolus opened from the home screen, which knows its units and not what it
+    // was: a suggested bolus, a Finish or a pre-bolus tried again as a plain bolus would
+    // skip the phone's checks for it.
+    var canResend as Boolean = true;
     var preBolusId as String or Null = null;  // the pre-bolus the X ended
     var onChange as Method() as Void or Null = null;
 
@@ -102,7 +106,7 @@ class Ask {
     }
 
     function hasButton() as Boolean {
-        return !over && (kind == :notSent || kind == :noAnswer || kind == :cancelNoAnswer || kind == :notLogged || kind == :ended);
+        return !over && ((kind == :notSent && canResend) || kind == :noAnswer || kind == :cancelNoAnswer || kind == :notLogged || kind == :ended);
     }
 
     // A result that closes by itself.
