@@ -72,8 +72,8 @@ New in `quote`, for a carbs quote, a Finish included. `units` keeps its meaning:
 - The parts can add up to under 0 while `units` stops at 0. The watch shows them as sent and adds nothing up. With no `forCarbs` (an older phone) it shows the carbs and the dose alone, with no Correction.
 
 New from the watch:
-- `bolus` adds `offered` (the dose the phone offered) and `correction` (false when switched off), for the phone's record. A typed dose is just its `units`. A Finish with Correction off sends `off.preBolus` as its `preBolus`. The phone answers a dose over 2500 with `offered` `notSent`.
-- `deliver`: `suggestionId`, `units`, `offered`: a suggested bolus, as suggested or adjusted. Answered by a `result`, and its request `id` is the bolus's for `check`, `cancel` and `state.bolus`. It is a type of its own, not a `kind` of `bolus`, so a phone that does not know it sends nothing.
+- `bolus` has no new field. A typed dose, or one with Correction off, is just its `units`. A Finish with Correction off sends `off.preBolus` as its `preBolus`. The phone answers any dose over 2500 `notSent`.
+- `deliver`: `suggestionId`, `units`: a suggested bolus, as suggested or adjusted. Answered by a `result`, and its request `id` is the bolus's for `check`, `cancel` and `state.bolus`. It is a type of its own, not a `kind` of `bolus`, so a phone that does not know it sends nothing.
 - `logNeeded`: `carbsNeededId`, `grams`: Log carbs on Carbs needed, as asked or adjusted. Answered `logged` or `notLogged`.
 - `dismiss`: `suggestionId` or `carbsNeededId`, and `run`. No answer; the next `state` shows it gone. The phone dismisses what is live if the `id` or the `run` is its own, so a reading that arrives as he taps does not undo it. The watch hides that `run` at once.
 - `refresh` adds `posts`: true when the watch app has the Notifications permission and will post its own, false when it will not. The data field leaves it out, and a `refresh` without it changes nothing.
@@ -90,7 +90,7 @@ Notifications, one buzz for each `run`:
 - With the app closed, the watch posts one notification for a `run` it has not told him of, unless it is `quiet`; a quiet one is posted when `quiet` goes. With the app open it vibrates once instead. Then it sends `posted`.
 - Open shows what the last state names then, and sends nothing. With nothing standing it goes home. Garmin gives an app no way to take a notification down, so one that is over stays until he clears it.
 - Dismiss on the notification reaches the app when the watch next runs it, and is sent then.
-- The phone keeps the last `posts` it heard, over restarts. While it is true, the phone's own notification stays on the phone. If no `posted` for that `run` has arrived about 30 seconds after it started, the phone's notification goes to the watch after all, Deliver included. A lost `posted` can cost a second buzz; a denied permission, an older watch app or a watch out of range never costs him the alert.
+- The phone keeps the last `posts` it heard, over restarts. While it is true, the phone's own notification stays on the phone. If no `posted` for that `run` has arrived about 30 seconds after it started (for one that started quiet, after `quiet` went), the phone's notification goes to the watch after all, Deliver included. A lost `posted` can cost a second buzz; a denied permission, an older watch app or a watch out of range never costs him the alert.
 - To check on the real watch: the background listener sending `posted`. Garmin's compiler allows it, and the listener must wait for the message to go before it ends.
 
 Which works with which:
