@@ -55,6 +55,48 @@ Pre-bolus (#31, the phone's pre-bolus from harmonichq/android#54):
 - `endPreBolus` and `undoEndPreBolus` have no answer; the next `state` shows them. The watch hides a pre-bolus it has ended until the state stops naming it or Undo sends it back, and hides any pre-bolus 30 minutes after its `sentAt`, so an old saved state cannot show one.
 - A watch that predates these fields ignores them, so they stay in version 2.
 
+One screen (#39, harmonichq/android#316). These fields and messages are for the one-screen watch app (`docs/design/watch-app-one-screen.md`). They stay in version 2, as each side ignores what it does not know:
+- **What the other side can do is told by what it sends.** There is no version or list to compare. The watch offers a thing only when the phone has sent the field it stands on. The phone takes `alerts` from the watch as its word that it posts its own notifications. A field left out means there is none now, or the phone is older; the watch shows both the same way.
+- Doses here are hundredths of a unit, as in `quote`. Glucose is mg/dL, carbs are whole grams, and times are Unix seconds. A glucose under 40 is sent as it is and shown as "<40".
+
+New in `state`, each left out when there is none:
+- `carbsOnBoard`: grams still to absorb. Left out when not known, or when the reading it was worked out from is over 10 minutes old.
+- `forecast`: `from` (the time of the reading it starts at), `line` (24 glucose values, 5 minutes apart, the first 5 minutes after `from`), `lowest` (the forecast's lowest point) and `lowestIn` (minutes from `from` to it). The first 30 minutes of `line` are the pump's forecast, as on the phone's chart; there is no second list. Left out whenever the phone's Now shows no forecast: paused, no answer, or still working. The phone's Forecast on chart switch is for its own chart and does not leave it out.
+- `suggestion`: `id` (this reading's amount), `run` (the back-to-back readings it belongs to), `from` (its reading's time), `units`, `needed`, `lowest`, `target`, and `quiet` (true while Control-IQ's Sleep holds its notification back; else left out). Left out whenever Now would not show the card: none, dismissed, an old reading, the pump not connected, a bolus going out or not answered, a pre-bolus waiting, Carbs needed up, or a tuning round running.
+- `carbsNeeded`: `id`, `run`, `from`, `grams`, `lowest`, and `lowIn` (minutes until low; left out when not known). Left out whenever Now would not show it, except that a bolus going out does not hold it back.
+
+New in `quote`, for a carbs quote, a Finish included. `units` keeps its meaning: the dose with Correction on, or for the carbs alone with no reading.
+- `forCarbs`: the hundredths for the carbs.
+- `bloodSugar`: the reading it used. `correction`: blood sugar and on board together, and it can be under 0. `unitsOff`: the dose with Correction off. All three are left out with no usable reading; Correction is then off and takes no tap.
+- `preBolusOff`: a Finish's hundredths taken off with Correction off, beside `preBolus`.
+- `notTakenOff`: with the reading under 70, how much more `unitsOff` is than `units`. Left out when 0, or from 70 up.
+- The phone works out both doses in the one answer, so turning Correction on or off asks nothing and the watch adds nothing up. With no `forCarbs` (an older phone) the watch shows the carbs and the dose alone, with no Correction to tap.
+
+New from the watch:
+- `alerts` (true or false), on every message: whether the watch app posts its own notification for a `suggestion` and `carbsNeeded`.
+- `bolus` adds `correction` (false) when Correction was off, for the phone's record. A Finish's `preBolus` is then the quote's `preBolusOff`. `units` may be any dose from 5 to 2500, typed or stepped; this is not new.
+- `deliver`: `suggestionId` and `units`, a suggested bolus, as suggested or adjusted. Answered by `result` as a `bolus` is; its request `id` is the bolus's id for `check`, `cancel` and `state.bolus`. It is a type of its own, not a `kind` of `bolus`, so a phone that does not know it sends nothing.
+- `logNeeded`: `carbsNeededId` and `grams`, Log carbs on Carbs needed, as asked or adjusted. Answered `logged` or `notLogged`.
+- `dismiss`: `kind` (`suggestion` or `carbsNeeded`) and `run`. It has no answer; the next `state` shows it.
+
+Rules for these:
+- **The phone decides.** `deliver` is sent only while its `suggestionId` is the live one by the phone's own rules for Deliver on Now: not replaced, not dismissed, its reading not over 10 minutes old, and a bolus may be sent now. Otherwise it answers `notSent` and sends nothing. `logNeeded` is logged only while its `carbsNeededId` is the live one, not dismissed and not old; otherwise it answers `notLogged` and logs nothing. Rules 1 to 5 below hold for both, the 60 seconds included.
+- A new reading gives a new `id`, about every 5 minutes. While the amount is on screen, the watch takes the new `id` only when it is the same `run` and the same `units` (or `grams`), so what he sees is always what the phone has live. When the amount has changed, the screen keeps what it showed, and Deliver or Log carbs is answered `notSent` or `notLogged`.
+- Try again after such an answer sends again only if the state still names that `id`. If the state names another, it opens that one; if none, it goes home. An old amount is never sent twice.
+- `dismiss` names the `run`, not the `id`, so a reading that arrives as he taps does not undo it. The phone dismisses what is live now if it is of that `run`, and does nothing otherwise. The watch hides that `run` at once.
+- The watch hides a `forecast`, `suggestion` or `carbsNeeded` once its `from` is over 10 minutes old, by its own clock, so a saved state cannot show an old one. From a saved state, Deliver is dark until the phone answers, as Bolus is (rule 14).
+
+Notifications, one buzz for each:
+- With the app closed, the watch posts one notification for each new `run` it has not posted, unless `quiet`; one that was quiet is posted when `quiet` goes. With the app open it vibrates once instead. Open shows what the last state names then, and sends nothing; with nothing standing it goes home.
+- The phone sends `state` as soon as a `suggestion` or `carbsNeeded` starts, changes or ends, or a `forecast` or `carbsOnBoard` changes. A start, a change of `quiet` and an end go out whether or not the watch app is open.
+- The phone keeps the last `alerts` it heard, over restarts. While it is true, the phone's own suggestion and Carbs needed notifications are posted so that they stay on the phone. They are copied to the watch as before, Deliver included, when it is false or was never sent, when Garmin Connect says the watch app is not installed, or when the `state` that names the new `run` could not be delivered.
+
+Which works with which:
+| | Phone before #316 | Phone with #316 |
+| --- | --- | --- |
+| Watch before #39 | As today | As today. It ignores the new fields and never sends `alerts`, so the phone's notifications are still copied to it |
+| Watch with #39 | Glucose, boluses, pre-boluses and Log carbs work. No forecast, suggestion, Carbs needed or Correction, and carbs on board shows "–". The phone's notifications are still copied | Everything |
+
 Outcomes: `sending`, `sent`, `notSent`, `noAnswer`, `canceling`, `canceled`, `cancelNoAnswer`, `logged`, `notLogged`.
 
 Rules:
