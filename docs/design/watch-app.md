@@ -1,5 +1,5 @@
 # Harmonic watch app — design lock
-Status: locked 2026-12-16
+Status: locked 2026-12-16. The app is to become one screen: [watch-app-one-screen.md](watch-app-one-screen.md), locked 2026-12-23, not built.
 Embodiment: greenfield (build)
 Stack: Monkey C, drawn by hand (no component library; screen-grain review, no sync)
 Frames: 454x454 round

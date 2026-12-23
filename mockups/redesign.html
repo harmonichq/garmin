@@ -1,0 +1,237 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Watch app, designed again</title>
+<style>/*FACE*/
+html,body{margin:0;height:100%;background:#17181b;color:#F2EDE2;font-family:Roboto;overflow:hidden}
+body{display:flex;flex-direction:column}
+nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:12px}
+nav button{font:16px Roboto;color:#F2EDE2;background:#2b2d32;border:1px solid #44474e;border-radius:18px;padding:8px 14px;cursor:pointer}
+nav button.on{background:#7AA8E6;color:#0A1526;border-color:#7AA8E6}
+main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:3vw}
+figure{margin:0;width:min(94vw,calc(100vh - 300px));text-align:center}
+figcaption{font-size:18px;line-height:1.45;margin:14px 0 0;height:54px}
+nav.s button{font-size:14px;padding:6px 12px}
+nav.s button:not(.on){color:#C9C3B8}
+svg.w{width:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+text{font-family:Roboto}
+</style>
+<svg width="0" height="0" style="position:absolute"><!--DEFS--><defs><clipPath id="disc"><circle cx="227" cy="227" r="227"/></clipPath></defs></svg>
+<nav></nav>
+<main><figure><svg class="w" id="A" viewBox="0 0 454 454"></svg><figcaption></figcaption></figure></main>
+<nav class="s"></nav>
+<script>
+/*ART*/
+const INK="#F2EDE2",META="#A49C90",BLUE="#7AA8E6",OFF="#6B645B",MEAL="#86BDBD",LOW="#EE6457",HIGH="#EFCF4C",SAGE="#9BD98F",GREEN="#7EC476",ON="#0A1526",ONRED="#1F0A08",ONTEAL="#0B1C1C";
+const T=(x,y,t,px,c,num,a="middle")=>`<text x="${x}" y="${y}" font-size="${px}" fill="${c}" text-anchor="${a}" dominant-baseline="central" ${num?'style="font-family:Yantramanav"':""}>${t}</text>`;
+const cv=document.createElement("canvas").getContext("2d");
+const wide=(t,px,f="Roboto")=>{cv.font=`${px}px ${f}`;return cv.measureText(t).width};
+const I=(n,x,y,s,c)=>`<g transform="translate(${x} ${y}) scale(${s/24})" style="color:${c}">${ART.icons[n]}</g>`;
+const KEYS="123456789+0<",U=h=>(h/100).toFixed(2);
+// The made-up day in each case: the reading, its trend, the line to now, the forecast from now, on board.
+const DAY={v:142,deg:45,iob:80,cob:12,past:[112,118,131,152,176,193,186,164,143,128,121,126,142]},AHEAD={next:[146,141,134,126,121,122,128,136]};
+const CASES={
+ Normal:{...DAY,...AHEAD},
+ High:{v:196,deg:45,iob:110,last:142,cob:34,past:[118,121,120,116,113,116,126,142,160,176,187,193,196],next:[194,188,179,170,164,168,175,182],ask:"bolus",units:30,target:110,needed:64},
+ Low:{v:62,deg:-45,iob:80,cob:0,past:[131,136,133,127,120,114,108,101,94,87,79,70,62],next:[59,57,55,54,58,63,68,72],ask:"carbs",grams:5,low:0},
+ "Heading low":{v:96,deg:-45,iob:110,cob:0,past:[168,178,184,181,172,163,156,150,141,130,118,106,96],next:[80,63,56,54,53,58,65,72],ask:"carbs",grams:5,low:25},
+ "Bolus running":{...DAY,...AHEAD,run:450},
+ "Heading low, bolus running":{v:96,deg:-45,iob:110,cob:0,past:[168,178,184,181,172,163,156,150,141,130,118,106,96],next:[80,63,56,54,53,58,65,72],ask:"carbs",grams:5,low:25,run:450},
+ "Pre-bolus waiting":{v:178,deg:-45,iob:308,cob:0,dots:[.2],last:308,past:[148,152,158,165,171,176,180,183,185,186,185,184,178],next:[171,160,147,132,118,104,94,88],wait:308,below:88,ago:12},
+ "Pump not connected":{...DAY,off:true},
+ "Old reading":{...DAY,old:true,age:18},
+ "No reading":{...DAY,old:true,none:true,age:42},
+ "No answer":{...DAY,...AHEAD,noAnswer:450},
+ "High, 12 U on board":{v:312,deg:90,iob:1260,cob:120,past:[142,150,163,181,204,226,247,262,275,287,296,305,312],next:[318,322,319,309,294,276,255,236]},
+ "Heading low, no answer":{v:96,deg:-45,iob:110,cob:0,past:[168,178,184,181,172,163,156,150,141,130,118,106,96],next:[80,63,56,54,53,58,65,72],ask:"carbs",grams:5,low:25,noAnswer:450},
+ "No trend":{...DAY,...AHEAD,deg:null}};
+// The stories: where each starts, what goes wrong in it, and what it is about.
+const STORIES={
+ "Eat a meal":["Normal","He is about to eat 45 g."],
+ "Change the dose":["Normal","He wants 6.25 U, not the calculated dose."],
+ "Pre-bolus, then eat":["Normal","He is high for a meal that is 15 minutes away."],
+ "Suggested bolus":["High","Harmonic suggests 0.30 U."],
+ "Heading low":["Heading low","Harmonic asks for 5 g."],
+ "Low, and eating":["Low","He is at 62 and boluses for carbs with Correction off."],
+ "Log a snack":["Normal","He ate and wants no insulin for it."],
+ "Stop a bolus":["Bolus running","4.50 U is going out and he wants it stopped."],
+ "Bolus notification":["High","Harmonic is closed, and a bolus is suggested.",{},"pop"],
+ "Carbs notification":["Heading low","Harmonic is closed, and carbs are needed.",{},"pop"],
+ "Not sent":["Normal","The bolus never reached the pump.",{sending:"notsent"}],
+ "No answer":["Normal","The pump does not say if it took the bolus.",{sending:"noanswer"}],
+ "Cancel, no answer":["Bolus running","The pump does not say if it stopped.",{canceling:"cancelnoanswer"}],
+ "Not logged":["Normal","The carbs were not saved.",{logging:"notlogged"}],
+ "No quote":["Normal","The phone does not answer with a dose.",{quoting:"carbs"}]};
+// Other hours, made up: a wave that ends at the reading. No forecast at 12 and 24 hours, as on the phone.
+const HOURS=[1,3,6,12,24];
+const past=(c,h)=>h==3?c.past:Array.from({length:h==1?13:37},(_,i,n=h==1?12:36)=>{const w=i/n,t=h*w;return (h==1?c.past[8]+(c.v-c.past[8])*w:(132+38*Math.sin(t*1.1)+18*Math.sin(t*2.3+1))*(1-w**6)+c.v*w**6)});
+const smooth=p=>{let d=`M${p[0][0]} ${p[0][1]}`;for(let i=0;i<p.length-1;i++){const a=p[Math.max(i-1,0)],b=p[i],c=p[i+1],e=p[Math.min(i+2,p.length-1)];d+=`C${b[0]+(c[0]-a[0])/6} ${b[1]+(c[1]-a[1])/6} ${c[0]-(e[0]-b[0])/6} ${c[1]-(e[1]-b[1])/6} ${c[0]} ${c[1]}`}return d};
+let uid=0;
+function chart(c,h,x0,x1,y0,y1){const all=[...past(c,h),...(c.next||[])],lo=Math.min(45,...all.map(g=>g-5)),hi=Math.max(205,...all.map(g=>g+8)),Y=g=>y1-(g-lo)/(hi-lo)*(y1-y0),fc=c.next&&h<12&&!c.run&&!c.noAnswer&&!c.wait,now=fc?x0+(x1-x0)*h/(h+2):c.old?x1-17-Math.max(26,(x1-17-x0)*c.age/60/h):x1-26,k="z"+uid++;
+ const v=past(c,h),p=v.map((g,i)=>[x0+(now-x0)*i/(v.length-1),Y(g)]),off=t=>(Y(t)-Y(hi))/(Y(lo)-Y(hi)),col=c.old?META:c.v<70?LOW:c.v>180?HIGH:SAGE;
+ let o=`<defs><linearGradient id="${k}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${Y(hi)}" y2="${Y(lo)}"><stop offset="${off(181)}" stop-color="${HIGH}"/><stop offset="${off(179)}" stop-color="${SAGE}"/><stop offset="${off(71)}" stop-color="${SAGE}"/><stop offset="${off(69)}" stop-color="${LOW}"/></linearGradient></defs>`
+ +[180,70].map(g=>`<path d="M${x0} ${Y(g)}H${x1}" stroke="${GREEN}" stroke-opacity=".7" stroke-width="2.5" stroke-dasharray="1 8" stroke-linecap="round"/>`).join("")
+ +T(x0-10,Y(180),"180",31,META,0,"end")+T(x0-10,Y(70),"70",31,META,0,"end")+T(x0,Y(70)+24,h+"h",31,META,0,"start")+`<path d="${smooth(p)}" fill="none" stroke="url(#${k})" stroke-width="6" stroke-linecap="round"/>`;
+ if(fc){const f=[c.v,...c.next],q=f.map((g,i)=>[now+(x1-now)*i/8,Y(g)]),m=f.indexOf(Math.min(...f)),low=f[m]<70,lab=`Lowest ${f[m]}`,ly=c.v<70?Y(70)-34:Math.max(Y(70)+24,Math.min(Y(f[m])+27,y1+18)),lx=Math.min(q[m][0],Math.min(x1,221+Math.sqrt(227**2-(Math.abs(ly-227)+14)**2))-wide(lab,31)/2);
+ // As the phone's chart: the pump's forecast, solid and blue, with dots at 15 and 30 minutes; then Harmonic's, dashed. A ring in a dot's way is a thin line to the label instead.
+ o+=`<path d="${smooth(q.slice(2))}" fill="none" stroke="${META}" stroke-width="4" stroke-dasharray="9 8"/><path d="${smooth(q.slice(0,3))}" fill="none" stroke="${BLUE}" stroke-width="5" stroke-linecap="round"/>`
+ +[1,2].map(i=>`<circle cx="${q[i][0]}" cy="${q[i][1]}" r="5.5" fill="${BLUE}"/>`).join("")
+ +`<g style="paint-order:stroke" stroke="#000" stroke-width="9" stroke-linejoin="round">${`<text x="${lx}" y="${ly}" font-size="31" text-anchor="middle" dominant-baseline="central" fill="${META}">Lowest <tspan fill="${low?LOW:INK}">${f[m]}</tspan></text>`}</g>${m>2?`<circle cx="${q[m][0]}" cy="${q[m][1]}" r="7" fill="#000" stroke="${low?LOW:INK}" stroke-width="3.5"/>`:""}`}
+ if(c.old)o+=`<path d="M${now+14} ${Y(c.v)}H${x1-26}" stroke="${META}" stroke-width="4" stroke-dasharray="1 10" stroke-linecap="round"/><circle cx="${x1-17}" cy="${Y(c.v)}" r="8" fill="#000" stroke="${META}" stroke-width="3.5"/>`;
+ return o+`<circle cx="${now}" cy="${Y(c.v)}" r="9" fill="#fff" stroke="${col}" stroke-width="6"/>`}
+const arrow=(x,y,s,deg,c)=>`<g transform="translate(${x} ${y}) rotate(${-deg}) scale(${s/40})"><path d="M-17 0H15M3 -13L17 0L3 13" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+const WARN="#D7A75C",reading=(c,y,px,beside)=>{if(c.none)return T(227,y+4,"No reading",46,WARN);const s=""+c.v,w=wide(s,px,"Yantramanav"),a=px*.36,g=px*.14,m=beside?wide(c.age+"m",31)+12:0,x=227-(w+g+a+m)/2,k=c.v<70?LOW:c.v>180?HIGH:0;return T(x,y+px*.03,s,px,c.old?META:k||INK,1,"start")+(c.deg==null?"":arrow(x+w+g+a/2,y,a,c.deg,c.old?META:k||SAGE))+(beside?T(x+w+g+a+12,y,c.age+"m",31,c.old?WARN:META,0,"start"):"")};
+// Icon and words side by side, centred as one row: insulin on board, carbs on board.
+const row=(y,parts,px=31)=>{const w=parts.map(p=>px+6+wide(p[1],px)),sum=w.reduce((a,b)=>a+b),sp=sum>225?10:16,tot=sum+sp*(parts.length-1);let x=227-tot/2,o="";parts.forEach((p,i)=>{o+=I(p[0],x+px/2,y-1,px,p[2])+T(x+px+6,y+1,p[1],px,INK,0,"start");x+=w[i]+sp});return o};
+const onboard=(c,y)=>c.ask=="carbs"&&(c.off||c.run||c.noAnswer)?T(227,y,c.off?"Not connected":c.noAnswer?`${U(c.noAnswer)} U, no answer`:`Delivering ${U(c.run)} U`,31,c.run&&!c.off&&!c.noAnswer?BLUE:WARN):c.off?"":row(y,[["drop",U(c.iob)+" U",BLUE],["carbs",c.old?"–":c.cob+" g",MEAL]]);
+// A block: its picture, then an icon over its word, or two lines.
+const block=(id,cx,cy,word,col)=>ART[id]+T(cx,cy+1,word,31,col);
+class Watch{
+ constructor(id){this.el=document.getElementById(id);
+  this.el.onpointerdown=e=>{try{this.el.setPointerCapture(e.pointerId)}catch(_){}this.p0=this.at(e);this.moved=false;this.dead=((this.s=="units"||this.s=="notsent"||this.s=="need")&&performance.now()-this.since<500)};
+  this.el.onpointermove=e=>{if(this.p0)this.move(this.at(e))};
+  this.el.onpointerup=e=>{if(!this.p0)return;const p=this.at(e),q=this.p0;this.p0=null;this.up(p,q)};
+  this.el.onpointercancel=()=>{this.p0=null}}
+ at(e){const r=this.el.getBoundingClientRect();return[(e.clientX-r.x)*454/r.width,(e.clientY-r.y)*454/r.height]}
+ start(name,story){this.carbs=this.typed="";const[,,fail,first]=story||[];this.fail={...fail};this.c={age:3,dots:[.67],last:320,...(CASES[name]||CASES.High)};this.h=3;this.go(first||"home")}
+ go(s){if(this.fail&&this.fail[s]&&!this.failing){const f=this.fail[s];this.show(s);clearTimeout(this.t);this.t=setTimeout(()=>{delete this.fail[s];this.silent=s=="quoting";this.show(f)},1100);return}this.show(s)}
+ show(s){this.s=s;this.since=performance.now();clearTimeout(this.t);const c=this.c;
+  if(s=="home"){this.carbs="";this.typed="";this.silent=false;if(c.run&&this.sentNow){this.sentNow=false;this.t=setTimeout(()=>this.done(),6000)}}
+  const then={quoting:[700,()=>this.quoted()],sending:[1100,()=>this.go("sent")],checking:[1100,()=>this.go("sent")],logging:[1100,()=>this.go("logged")],canceling:[1100,()=>this.go("canceled")],
+   sent:[1600,()=>{c.run=this.dose||450;this.sentNow=true;this.kind=this.job;if(this.job=="Pre-bolus"){c.wait=this.dose;c.ago=0;c.below=Math.max(0,Math.floor((Math.min(c.v,110)-80)*100/34))}else delete c.wait;if(this.job=="Suggested"||this.grams())delete c.ask;delete c.noAnswer;this.meal=this.grams();this.go("home")}],
+   logged:[1600,()=>{c.cob+=this.grams();if(c.ask=="carbs")delete c.ask;this.go("home")}],canceled:[2200,()=>{delete c.run;c.iob+=120;c.last=120;c.dots=[...c.dots,0];this.go("home")}]}[s];
+  if(then)this.t=setTimeout(then[1],then[0]);
+  this.draw()}
+ // The pump is done: the insulin and the meal's carbs are on board, and the bolus is a dot on the chart.
+ done(){const c=this.c;if(!c.run||this.s!="home")return;c.iob+=c.run;c.cob+=this.meal||0;c.last=c.run;c.dots=[...c.dots,0];delete c.run;this.draw()}
+ grams(){return this.carbs.split("+").reduce((a,b)=>a+(+b||0),0)}
+ // The phone's answer, as its Bolus panel adds it up (harmonichq/android PreBoluses.kt, bolus-correction.md); 1 U per 10 g, 1 U per 34 over 110.
+ quote(job){this.job=job;this.corr=!this.c.none;if(job=="Suggested")return this.quoted();this.go("quoting")}
+ quoted(){this.calc=this.work();this.dose=this.calc;this.go("units")}
+ sugar(){return this.c.none?0:Math.round((this.c.v-110)/34*100)}
+ fix(){const b=this.sugar(),i=this.c.none?0:this.c.iob;return b>0?Math.max(0,b-i):b-i}
+ pre(){return Math.min(this.c.below||0,Math.max(0,this.c.iob-Math.max(0,this.sugar())))}
+ work(){const j=this.job;return j=="Suggested"?this.c.units:j=="Pre-bolus"?Math.max(0,this.fix())+Math.max(0,Math.floor((Math.min(this.c.v,110)-80)*100/34)):Math.min(2500,Math.max(0,this.grams()*10+(this.corr?this.fix():0)-(j=="Finish"?this.pre():0)))}
+ // The one line under the reading: what is asked of him, else what the screen says there. Nothing is asked with the pump away or a bolus going out.
+ asks(){const c=this.c;return c.ask=="carbs"||(c.ask&&!c.off&&!c.run&&!c.noAnswer)?c.ask:null}
+ under(c,y){const a=this.asks();
+  if(a=="bolus")return ART.pillTint+T(207,y+1,`Suggested ${U(c.units)} U`,31,INK)+I("cross",362,y,28,INK);if(a)return ART.pillWarn+T(207,y+1,`Carbs needed ${c.grams} g`,31,INK)+I("cross",362,y,28,INK);
+  if(c.run)return T(227,y,`Delivering ${U(c.run)} U`,31,BLUE);
+  if(c.noAnswer)return T(227,y,`${U(c.noAnswer)} U, no answer`,31,WARN);
+  if(c.off)return T(227,y,"Pump not connected",31,WARN);
+  if(c.wait)return ART.pillTint+T(207,y+1,`Pre-bolus, ${c.ago}m ago`,31,INK)+I("cross",362,y,28,INK);
+  return c.none?"":T(227,y,c.age+" min ago",31,c.old?WARN:META)}
+ busy(c){return this.asks()||c.run||c.noAnswer||c.wait||c.off}
+ main(c){const[id,word,col]=c.noAnswer?["xlBlue","Check",ON]:c.run?["xlRed","Cancel",ONRED]:[c.off?"xlDark":"xlBlue",c.wait?"Finish":"Bolus",c.off?OFF:ON];return block(id,143.5,364,word,col)}
+ // Three groups: what is in him now; where it is going; what he can do, with what is asked of him beside the buttons.
+ // Weight by size and brightness, as the font has one weight: the reading, then the values, then their units and names in grey.
+ one(c){const b=this.bar(c,303),r=this.bolus(c),v=c.none?"":""+c.v,px=78,w=wide(v,px,"Yantramanav"),ar=c.none||c.deg==null?0:40,k=c.none||c.old?META:c.v<70?LOW:c.v>180?HIGH:INK;
+  const rows=c.off?[]:[["carbs",c.old?"–":""+c.cob,c.old?"":"g",MEAL],["drop",U(c.iob),"U",BLUE]],vw=t=>wide(t,35,"Yantramanav"),x=rows.length?196-w:227-(w+ar)/2,x2=254;
+  return T(227,28,c.none?"No reading":c.age+"m ago",31,c.old?WARN:META)+T(x,90,v,px,k,1,"start")+(ar?arrow(x+w+25,88,29,c.deg,c.old?META:k==INK?SAGE:k):"")
+   +rows.map((p,i)=>I(p[0],x2+14,(i?109:72)-1,28,p[3])+T(x2+35,(i?109:72)+1,p[1],35,INK,1,"start")+T(x2+42+vw(p[1]),i?109:72,p[2],31,META,0,"start")).join("")
+   +(r?T(227,146,r[0],31,r[1]):"")+chart(c,this.h,84,430,b?180:182,b?246:290)+b+this.main(c)+block("xrSurf",310.5,364,"Log carbs",INK)}
+ // What is asked of him, over the buttons. Nothing asked, no bar, and the chart has the room.
+ bar(c,y){const a=this.asks(),t=a=="bolus"?`Suggested ${U(c.units)} U`:a?`Carbs needed ${c.grams} g`:c.wait&&!c.run&&!c.off&&!c.noAnswer?"Pre-bolus waiting":null;this.by=t?y:null;
+  return t?`<g transform="translate(0 ${y-111})">${a=="carbs"?ART.pillWarn:ART.pillTint}</g>`+T(203,y+1,t,31,INK)+I("cross",363,y,28,INK):""}
+ ago(c){const m=Math.round(Math.min(...c.dots)*60);return m<60?m+"m":Math.floor(m/60)+"h "+m%60+"m"}
+ // The bolus row: one going out, one with no answer, no pump, else the last one.
+ bolus(c){return c.off?["Pump not connected",WARN]:c.noAnswer?[`${U(c.noAnswer)} U, no answer`,WARN]:c.run?[`Delivering ${U(c.run)} U`,BLUE]:c.dots.length&&c.iob>=5?[`Bolus ${U(c.last)} U, ${this.ago(c)} ago`,META]:null}
+ lines(){return this.job=="Finish"?[67,106,145]:this.job=="Bolus"?[81,129]:[]}
+ units(){const j=this.job,s=U(this.dose),w=wide(s,96,"Yantramanav"),px=w>160?96*160/w:96,nw=w*px/96,d=this.dose-this.calc,f=this.fix();
+  const sg=n=>(n<0?"−":n?"+":"")+U(Math.abs(n)),risk=!this.corr&&!this.c.none&&this.c.v<70&&f<0,on=this.corr,Y=this.lines();
+  let o=T(227,j=="Finish"?28:j=="Suggested"?42:34,j=="Suggested"?"Suggested bolus":j,31,META);
+  // What the dose is made of: one kind of line, its mark, its words and its units each in one column.
+  const line=(y,mark,a,v,c=INK)=>mark+T(124,y,a,31,c,0,"start")+T(356,y,v,31,c,0,"end");
+  if(Y.length){const g=this.grams();o+=line(Y[0],I("carbs",102,Y[0]-1,30,MEAL),g+" g",U(g*10))
+    +line(Y[1],on?`<circle cx="102" cy="${Y[1]-1}" r="14" fill="${BLUE}"/><path d="M95.500 ${Y[1]-1}l4.500 5l8.500 -9.500" fill="none" stroke="${ON}" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/>`:`<circle cx="102" cy="${Y[1]-1}" r="12.500" fill="none" stroke="${META}" stroke-width="3"/>`,"Correction",on?sg(f):"Off",on?INK:META)
+    +(Y[2]?line(Y[2],I("clock",102,Y[2]-1,30,BLUE),"Pre-bolus",sg(-this.pre())):"")}
+  else if(j=="Pre-bolus")o+=T(227,105,`${this.c.v}, target 80 mg/dL`,31,INK);
+  else o+=this.why([["Lowest",Math.min(...this.c.next),"mg/dL"],["Target",this.c.target,"mg/dL"]]);
+  return o+`<g transform="translate(0 ${18})">${ART.steps}${T(214,206,s,px,INK,1)}${T(219+nw/2,206+px*.33-12,"U",31,META,0,"start")}</g>`+this.fact(risk,f,d)+(this.can()?ART.deliver:ART.deliverOff)+T(227,353,"Deliver",36,this.can()?ON:OFF)}
+ // Why it is asked: the phone's figures and the phone's words, a name, its number and its unit to a line, each in its own column.
+ why(l){return l.map(([a,v,u,k],i)=>{const y=90+i*40;return T(98,y,a,31,META,0,"start")+T(260,y,v,31,k||INK,0,"end")+T(268,y,u,31,META,0,"start")}).join("")}
+ needs(){const c=this.c,g=+this.carbs,d=g-c.grams,s=g+" g";
+  return T(227,42,"Carbs needed",31,LOW)+this.why([c.low?["Low in",c.low,"min"]:["Now",c.v,"mg/dL",LOW],["Lowest",Math.min(...c.next),"mg/dL",LOW]])
+   +`<g transform="translate(0 18)">${ART.steps}${T(227,206,s,78,INK,1)}</g>`+T(227,288,d?`Adjusted ${d<0?"−":"+"}${Math.abs(d)} g`:"",31,META)+ART.again.teal+T(227,353,"Log carbs",36,ONTEAL)}
+ // Garmin's own notification, as the simulator draws it: it pops up, a tap opens it, a swipe left shows what can be done.
+ note(s){const c=this.c,b=c.ask=="bolus",t=b?`Suggested ${U(c.units)} U`:`Carbs needed ${c.grams} g`,l=b?[`Lowest ${Math.min(...c.next)} mg/dL`,`Still needed ${U(c.needed)} U`]:[c.low?`Low in ${c.low} min`:`Now ${c.v} mg/dL`,`Lowest ${Math.min(...c.next)} mg/dL`],im=(x,y,w)=>`<image href="${ART.icon}" x="${x}" y="${y}" width="${w}" height="${w}"/>`,bg='<rect width="454" height="454" fill="#010E1D"/>';
+  if(s=="pop")return bg+im(177,110,100)+T(227,241,t,40,"#fff");
+  const body=bg+im(195,22,64)+T(227,119,t,40,"#fff")+l.map((x,i)=>T(227,177+i*44,x,36,"#fff")).join("");
+  if(s=="note")return body+'<path d="M454 184H440a10 10 0 0 0 -10 10V264a10 10 0 0 0 10 10H454Z" fill="#2A2F37"/><rect x="436" y="199" width="5" height="60" fill="#fff"/>';
+  const act=(y,w)=>`<path d="M454 ${y}H289a58 58 0 0 0 0 116H454Z" fill="#23272F"/>`+T(255,y+59,w,36,"#fff",0,"start");
+  return body+'<rect x="217" width="237" height="454" fill="#000"/>'+act(128,"Open")+act(268,"Dismiss")}
+ over(){return (this.job=="Bolus"||this.job=="Finish")&&this.dose==2500&&this.grams()*10+(this.corr?this.fix():0)-(this.job=="Finish"?this.pre():0)>2500}
+ can(){return this.dose>=5&&!this.c.off&&!this.over()}
+ // One line under the dose: what is wrong with what it rests on, else the change he made, else its unit.
+ fact(risk,f,d){const c=this.c,say=(t,k)=>T(227,288,t,31,k),A=U(Math.abs(d));
+  if(c.off)return say("Pump not connected",WARN);if(risk)return say(`Below 70, ${U(-f)}${f>-1000?" U":""} not taken off`,LOW);
+  if(this.over())return say("Limit 25 U",WARN);if(c.none)return say("No reading",WARN);if(c.v<70)return say("Below 70",LOW);if(c.old)return say(`Reading ${c.age} min ago`,WARN);
+  return say(this.job=="Suggested"?(d?`${d<0?"−":"+"}${A}, of ${U(c.needed)} U needed`:`of ${U(c.needed)} U needed`):d?`Adjusted ${d<0?"−":"+"}${A} U`:"",META)}
+ draw(){const s=this.s,c=this.c;let b;
+  if(s=="home")b=this.one(c);
+  else if(s=="carbs")b=ART.carbs+(!this.carbs&&!c.wait?this.chip():T(227,28,this.silent?"No answer":c.wait?"Finish":"Bolus",31,this.silent?WARN:META)+T(227,73,(this.carbs||"0")+" g",54,INK,1));
+  else if(s=="log")b=(this.need?ART.logNeed:ART.log)+T(227,28,this.need?(c.low?`Low in ${c.low}m`:"Low now"):"Log carbs",31,this.need?LOW:MEAL)+T(227,73,(this.carbs||"0")+" g",54,INK,1)+(this.grams()?"":'<rect y="376" width="454" height="78" opacity=".55"/>');
+  else if(s=="dose")b=ART.dose+T(227,28,"Units",31,META)+T(227,73,(this.typed||"0")+" U",54,parseFloat(this.typed)>25?LOW:INK,1)+(this.ok()?"":'<rect y="376" width="454" height="78" opacity=".55"/>');
+  else if(s=="units")b=this.units();
+  else if(s=="need")b=this.needs();
+  else if(s=="pop"||s=="note"||s=="acts")b=this.note(s);
+  else b=this.result(s);
+  const lvl=s!="home"?"live":c.old?"old":c.v<70?"low":c.v>180?"high":"live";
+  if(window.say)say(this);this.el.innerHTML=`<g clip-path="url(#disc)"><rect width="454" height="454"/>${ART.glow[lvl]}${b}</g>`}
+ // A request on its way and what came of it, as the shipped app draws them (source/Result.mc).
+ result(s){const g=this.grams()+" g",u=U(s=="canceling"?this.c.run||450:s=="ended"?this.ended:this.dose)+" U",log=s=="logging"||s=="logged"||s=="notlogged",amt=(y,t=log?g:u)=>T(227,y,t,78,INK,1);
+  const mark=(y,k,t)=>`<g transform="translate(0 ${y})">${ART.mark[k]}${t=="x"?I("cross",227,46,56,k=="tick"?ON:ONRED):t=="v"?`<path d="M208 47L222 61L248 33" fill="none" stroke="${k=="teal"?ONTEAL:ON}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`:T(227,49,t,62,"#1F1608")}</g>`;
+  const again=(t,k="blue")=>ART.again[k]+T(227,353,t,36,k=="red"?ONRED:k=="teal"?ONTEAL:ON),wait={quoting:" ",sending:"Sending",checking:"Checking",canceling:"Canceling",logging:"Logging"}[s],col=s=="canceling"?LOW:log?MEAL:BLUE;
+  if(wait)return `<circle cx="227" cy="154" r="52" fill="none" stroke="#2A2F37" stroke-width="9"/><path d="M227 102A52 52 0 0 1 276.500 170" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round"/>`+I(log?"carbs":"drop",227,154,44,col)+(s=="quoting"?(this.job=="Pre-bolus"?"":amt(256,g)):amt(256))+T(227,314,wait,31,META);
+  return {sent:()=>mark(108,"tick","v")+amt(256)+T(227,314,"Sent to pump",31,META),logged:()=>mark(108,"teal","v")+amt(256)+T(227,314,"Logged",31,META),
+   notsent:()=>mark(52,"cross","x")+amt(200)+T(227,258,"Not sent",31,LOW)+again("Try again"),notlogged:()=>mark(52,"cross","x")+amt(200)+T(227,258,"Not logged",31,LOW)+again("Try again","teal"),
+   noanswer:()=>mark(52,"ask","?")+amt(200)+T(227,258,"No answer from pump",31,WARN)+again("Check again"),
+   canceled:()=>mark(108,"cross","x")+T(227,254,"Bolus canceled",42,INK)+T(227,314,`1.20 U of ${U(this.dose)} U delivered`,31,META),
+   cancelnoanswer:()=>mark(52,"ask","!")+T(227,200,"Bolus may still be running",35,INK)+T(227,258,"No answer from pump",31,WARN)+again("Try again","red"),
+   ended:()=>mark(52,"tick","x")+T(227,200,"Pre-bolus ended",42,INK)+T(227,258,u+" given",31,META)+again("Undo")}[s]()}
+ chip(){const no=this.c.none;return T(227,28,"Bolus",31,META)+`<rect x="126" y="48" width="202" height="48" rx="24" fill="${no?"#14120F":"#1B2C46"}" stroke="${no?OFF:BLUE}" stroke-width="1.5"/>`+I("clock",152,72,28,no?OFF:BLUE)+T(174,73,"Pre-bolus",31,no?OFF:INK,0,"start")}
+ ok(){const v=Math.round(parseFloat(this.typed||0)*100);return v>=5&&v<=2500}
+ move(p){const[x,y]=this.p0;if(Math.hypot(p[0]-x,p[1]-y)>16)this.moved=true}
+ up(p,q){const dx=p[0]-q[0];if(this.s=="note"&&dx<-60)return this.go("acts");if(!this.moved)return this.tap(...p);if(dx>80&&dx>Math.abs(p[1]-q[1]))this.back()}
+ back(){if(this.s=="acts")this.go("note");else if(this.s=="need")this.go("home");else if(this.s=="log"&&this.need)this.go("need");else if(this.s=="units")this.go(this.job=="Bolus"||this.job=="Finish"?"carbs":"home");else if(this.s=="dose")this.go("units");else if(this.s=="carbs"||this.s=="log"||this.s=="ended"||this.s=="notsent"||this.s=="notlogged"||this.s=="cancelnoanswer")this.go("home");else if(this.s=="noanswer"){this.c.noAnswer=this.dose;this.go("home")}}
+ key(x,y){if(y<102)return null;return Math.min(3,Math.floor((y-102)/68.5))*3+(x<170?0:x<284?1:2)}
+ cancel(){this.dose=this.c.run;this.go("canceling")}
+ suggest(){this.quote("Suggested")}
+ log(){this.need=false;this.carbs="";this.fresh=false;this.go("log")}
+ // Carbs needed: why, and the grams, before anything is logged.
+ eat(){this.need=true;this.carbs=""+this.c.grams;this.go("need")}
+ end(){this.ended=this.c.wait;delete this.c.wait;this.go("ended")}
+ zoom(){this.h=HOURS[(HOURS.indexOf(this.h)+1)%5];this.draw()}
+ tap(x,y){const s=this.s,c=this.c,IN=(a,b,w,h)=>x>=a&&x<=a+w&&y>=b&&y<=b+h;
+  if(s=="home"){const a=this.asks();
+   if(this.by&&IN(62,this.by-27,330,54)){if(x>=340){if(!a)return this.end();delete c.ask;return this.draw()}return a=="bolus"?this.suggest():a?this.eat():this.go("carbs")}
+   if(y>=331&&y<=400){if(x>=227)return this.log();if(c.run)return this.cancel();if(c.noAnswer){this.dose=c.noAnswer;return this.go("checking")};if(!c.off)this.go("carbs");return}
+   if(y>162&&y<(this.by?this.by-28:328))this.zoom();return}
+  if(s=="pop")return this.go("note");
+  if(s=="acts"){if(x>=231&&y>=128&&y<=244)c.ask=="bolus"?this.suggest():this.eat();else if(x>=231&&y>=268&&y<=384){delete c.ask;this.go("home")}else if(x<217)this.go("note");return}
+  if(s=="note")return;
+  if(s=="need"){if(IN(77,312,300,80)){if(!this.dead)this.go("logging");return}const g=+this.carbs;
+   if(y>=174&&y<=270){if(x<=118)this.carbs=""+Math.max(1,g-1);else if(x>=336)this.carbs=""+Math.min(999,g+1);else{this.fresh=true;return this.go("log")}}return this.draw()}
+  if(s=="notsent"||s=="noanswer"||s=="notlogged"||s=="cancelnoanswer"){if(IN(77,312,300,80)&&!this.dead)this.go({notsent:"sending",noanswer:"checking",notlogged:"logging",cancelnoanswer:"canceling"}[s]);return}
+  if(s=="ended"){if(IN(77,312,300,80)){c.wait=this.ended;this.go("home")}return}
+  if(s=="carbs"||s=="log"){if(s=="carbs"&&!this.carbs&&!c.wait&&!c.none&&IN(116,42,222,60))return this.quote("Pre-bolus");
+   if(y>=376){if(s=="log"){if(this.grams())this.go("logging")}else this.quote(c.wait?"Finish":"Bolus");return}
+   const i=this.key(x,y);if(i==null)return;this.silent=false;const k=KEYS[i];if(this.fresh&&s=="log"&&k!="+"&&k!="<")this.carbs="";this.fresh=false;const t=this.carbs.split("+").pop();
+   if(k=="<")this.carbs=this.carbs.slice(0,-1);else if(this.carbs.length>=7);else if(k=="+"){if(t)this.carbs+=k}else if(!(k=="0"&&!t)&&t.length<3)this.carbs+=k;return this.draw()}
+  if(s=="units"){if(IN(77,312,300,80)){if(this.can()&&!this.dead)this.go("sending");return}
+   if(this.lines().length&&!c.none&&Math.abs(y-this.lines()[1])<=26){this.corr=!this.corr;const typed=this.dose!=this.calc;this.calc=this.work();if(!typed)this.dose=this.calc;return this.draw()}
+   if(y>=156+18&&y<=252+18){if(x<=118)this.dose=Math.max(Math.min(5,this.dose),this.dose-10);else if(x>=336)this.dose=Math.min(2500,this.dose+10);else{this.typed=U(this.dose);this.fresh=true;return this.go("dose")}}return this.draw()}
+  if(s=="dose"){if(y>=376){if(this.ok()){this.dose=Math.round(parseFloat(this.typed)*100);this.go("units")}return}
+   const i=this.key(x,y);if(i==null)return;const k=KEYS[i];
+   if(k=="<")this.typed=this.typed.slice(0,-1);else{let t=this.fresh?"":this.typed;const n=k=="+"?(t.includes(".")?t:(t||"0")+"."):t+k;if(/^\d{0,3}(\.\d{0,2})?$/.test(n))this.typed=n.replace(/^0(?=\d)/,"")}
+   this.fresh=false;this.draw()}}
+}
+const [nav1,nav2]=document.querySelectorAll("nav");let story="";
+// Under the watch: the story, then what this screen says and what to tap.
+window.say=w=>{const c=w.c,a=w.asks(),home=c.run?`${U(c.run)} U is going out. Cancel stops it.`:c.noAnswer?"Whether the pump took the bolus is not known. Check asks it, and never sends again.":a=="bolus"?"Tap Suggested to see the dose, or its X to put it away.":a?"Tap Carbs needed to see why, or its X to put it away.":c.wait?"Finish boluses for the meal. The X stops waiting; the insulin is already given.":c.off?"No bolus until the pump is back. Carbs can still be logged.":c.none?"No reading for over 30 minutes. A bolus is carbs only.":c.old?"The reading is 18 minutes old. The dots run to now.":"Tap Bolus or Log carbs. Tap the chart for other hours.";
+ const t={home,pop:"The watch buzzes and shows this. Tap it.",note:"Swipe left for Open and Dismiss.",acts:"Open goes to the amount. Nothing is sent or logged yet.",need:"Tap the grams to type them, or Log carbs to save them.",carbs:c.wait?"Type the carbs, then Next.":"Type the carbs, then Next. For a pre-bolus, tap it instead.",log:"Log saves the carbs. No insulin.",units:w.job=="Suggested"?"Tap the dose to type it, or Deliver to send. The figures are the phone’s.":"Tap the dose to type it, Correction to leave it out, or Deliver to send.",dose:"Type the units, then Done.",quoting:"The phone works out the dose.",sending:"On its way to the pump.",sent:"The pump has it. This closes itself.",checking:"Asking the pump.",canceling:"Asking the pump to stop.",canceled:"What was given before it stopped. This closes itself.",logging:"Saving the carbs.",logged:"Saved. This closes itself.",notsent:"No insulin was given. Try again sends it.",noanswer:"Check again only asks. It never sends twice.",cancelnoanswer:"Try again asks the pump to stop once more.",notlogged:"Try again saves the carbs.",ended:"Nothing is taken off the next meal. Undo brings it back."}[w.s];
+ w.el.parentNode.querySelector("figcaption").innerHTML=`<b>${story}</b><br>${t||""}`};
+const pick=n=>{const st=STORIES[n]&&!pick.state?STORIES[n]:null;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.textContent==n&&(b.parentNode==nav1)==!!st));story=st?st[1]:n;for(const w of [A]){w.start(st?st[0]:n,st);w.job=null;w.dose=0}};
+Promise.all([document.fonts.load("50px Yantramanav"),document.fonts.load("31px Roboto")]).then(()=>{window.A=new Watch("A");
+ const add=(nav,n,state)=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>{pick.state=state;pick(n);pick.state=false};nav.append(b)};
+ for(const n in STORIES)add(nav1,n,false);for(const n in CASES)add(nav2,n,true);
+ let h={};if(location.hash)h=JSON.parse(decodeURIComponent(location.hash.slice(1)));pick.state=!!h.case;pick(h.case||h.story||"Eat a meal");pick.state=false;
+ const w=A;if(h.job){w.job=h.job;w.carbs=h.carbs||"";w.corr=!w.c.none&&h.corr!==false;w.calc=w.work();w.dose=h.dose??w.calc;w.show("units")}else if(h.s){w.carbs=h.carbs||"";w.job=h.for;w.dose=h.dose;w.show(h.s)}if(location.hash)clearTimeout(w.t);Object.assign(w,h);w.draw()});
+</script>

@@ -51,7 +51,7 @@ its glance, and any watch face or data field built for this watch.
 - The second screen does not repeat the reading's age.
 - No key or button with a long empty stretch.
 - The chart's scale beats an old bolus dot. Drop a dot that would cover a number.
-- The top light follows the reading: blue in range, red low, yellow high, grey old.
+- The top light follows the reading on the home screen: blue in range, red low, yellow high, grey old. In the one-screen design every other screen is blue.
 - No murky green on black, no faces, no microcopy, no invented terms.
 - Colours come from Harmonic's `frontend/ui/tokens.css`.
 
