@@ -2,24 +2,17 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
 
-// Glucose's chart: the line between its target lines, the bolus dots under it, its
-// numbers and its hours. Tapping it steps through 1, 3, 6, 12 and 24 hours.
-// The data field draws the same chart in its own rectangle (place), with only the line,
-// its target lines and the old reading's trail (data field design, Bans); so does the
-// glance, over Garmin's grey card (ground).
+// The chart: the line in its zone colours between its target lines, with the last reading
+// marked and an old one's trail running to now. The data field draws it in its own
+// rectangle (place), and the glance over Garmin's grey card (ground). The home screen's
+// has the forecast, its numbers and its hours too (HomeChart).
 (:glance)
 class Chart {
-    const HOURS = [1, 3, 6, 12, 24];
-    // Where the line runs, in the screen's or the field's pixels: Glucose's by default.
-    var X0 as Number = 34;
-    var X1 as Number = 414;
-    var Y0 as Number = 168;
-    var Y1 as Number = 326;
-    const DOT_Y = 329;
-    // Glucose's chart has its numbers, bolus dots and hours; the field's has none.
-    private var _full as Boolean = true;
-    // A bolus dot left of this would cover the "70" (design: the scale beats an old dot).
-    const DOT_CLEAR_X = 86;
+    // Where the line runs, in the screen's or the field's pixels.
+    var X0 as Number = 0;
+    var X1 as Number = 0;
+    var Y0 as Number = 0;
+    var Y1 as Number = 0;
     // Readings further apart than this are not joined.
     const BREAK = 15 * 60;
 
@@ -32,27 +25,21 @@ class Chart {
     var ground as [Number, Number] or Null = null;
 
     // The field's chart is lit: a glow under its line, shading below it and a round join
-    // at every point, over black. They are most of a chart's time to draw, so Glucose's
-    // and the glance's go without, and show whole in one draw.
+    // at every point, over black. They are most of a chart's time to draw, so the home
+    // screen's and the glance's go without, and show whole in one draw.
     var lit as Boolean = false;
 
-    // The field's chart: the line in this rectangle, and its picture just around it.
+    // The line in this rectangle, and its picture just around it.
     function place(x0 as Number, y0 as Number, x1 as Number, y1 as Number) as Void {
         X0 = x0;
         X1 = x1;
         Y0 = y0;
         Y1 = y1;
-        _full = false;
         PICTURE_Y = y0 - 32;
         PICTURE_H = y1 + 22 - PICTURE_Y;
         PICTURE_W = x1 + 24;
         _picture = null;
         _shadeTop = -1;
-    }
-
-    function next() as Void {
-        var i = HOURS.indexOf(hours);
-        hours = HOURS[(i + 1) % HOURS.size()] as Number;
     }
 
     // The time shown, [start, end]. It ends at the last reading while that is current,
@@ -80,9 +67,9 @@ class Chart {
     }
 
     // The reading's level: worked out once per draw, while one runs.
-    private var _drawing as Status.Level or Null = null;
+    protected var _drawing as Status.Level or Null = null;
 
-    private function levelOf(s as Snapshot) as Status.Level {
+    protected function levelOf(s as Snapshot) as Status.Level {
         var l = _drawing;
         return l != null ? l : new Status(s).level();
     }
@@ -95,23 +82,9 @@ class Chart {
         return Y1 - _oy - (v - sc[0]) * (Y1 - Y0) / (sc[1] - sc[0]).toFloat();
     }
 
-    // Where the bolus dots go: one per bolus in the time shown, except any that would
-    // cover the chart's numbers.
-    function dots(s as Snapshot) as Array<Float> {
-        var sp = span(s);
-        var out = [] as Array<Float>;
-        for (var i = 0; i < s.boluses.size(); i++) {
-            var t = s.boluses[i][0];
-            if (t < sp[0] || t > sp[1]) { continue; }
-            var at = x(t, sp);
-            if (at > DOT_CLEAR_X) { out.add(at); }
-        }
-        return out;
-    }
-
     // Draws the chart from a picture, made again only when what it shows changes: the
-    // readings, the boluses, the hours, the reading's level and, while the reading is
-    // old, the minute (the dotted trail runs to now).
+    // readings, the hours, the reading's level and, while the reading is old, the minute
+    // (the dotted trail runs to now).
     // The picture is held, which locks it in the watch's graphics memory: one that is
     // not held can be dropped when that memory fills, and comes back blank. With no room
     // for it, the chart is drawn straight onto the screen instead.
@@ -119,7 +92,7 @@ class Chart {
         _drawing = level;
         var minute = level == Status.OLD || level == Status.NONE ? s.now / 60 : 0;
         var bmp = _picture;
-        if (bmp == null || s.readings != _readings || s.boluses != _boluses || hours != _hours || level != _level || minute != _minute) {
+        if (bmp == null || s.readings != _readings || hours != _hours || level != _level || minute != _minute) {
             if (bmp == null) {
                 try {
                     var o = {:width => PICTURE_W, :height => PICTURE_H};
@@ -143,7 +116,6 @@ class Chart {
             paint(bdc, s);
             _oy = 0;
             _readings = s.readings;
-            _boluses = s.boluses;
             _hours = hours;
             _level = level;
             _minute = minute;
@@ -152,19 +124,18 @@ class Chart {
         _drawing = null;
     }
 
-    // The picture covers the chart from above its line to the hours under it.
-    private var PICTURE_Y as Number = 136;
-    private var PICTURE_H as Number = 300;
-    private var PICTURE_W as Number = 454;
+    // The part of the screen the picture covers.
+    protected var PICTURE_Y as Number = 0;
+    protected var PICTURE_H as Number = 0;
+    protected var PICTURE_W as Number = 0;
     private var _picture as Graphics.BufferedBitmap or Null = null;   // held: see draw()
-    private var _oy as Number = 0;   // PICTURE_Y while painting the picture
-    private var _readings as Object or Null = null;
-    private var _boluses as Object or Null = null;
+    protected var _oy as Number = 0;   // PICTURE_Y while painting the picture
+    protected var _readings as Object or Null = null;
     private var _hours as Number = 0;
     private var _level as Number = -1;
     private var _minute as Number = 0;
 
-    private function paint(dc as Graphics.Dc, s as Snapshot) as Void {
+    protected function paint(dc as Graphics.Dc, s as Snapshot) as Void {
         var sp = span(s);
         var sc = scale(s);
         var level = levelOf(s);
@@ -177,76 +148,50 @@ class Chart {
         if (lit) { trace(dc, runs, sc, [[20, 0.07], [14, 0.13], [10, 0.22]], true); }
         if (shown && !late) {
             var last = s.readings[n - 1];
-            tint(dc, zoneColour(last[1]), 0.30);
-            dc.fillCircle(x(last[0], sp), y(last[1], sc), 17);
+            halo(dc, x(last[0], sp), y(last[1], sc), zoneColour(last[1]));
         }
         if (lit) { shade(dc, runs); }
-        if (_full) {
-            targetLine(dc, y(180, sc));
-            targetLine(dc, y(70, sc));
-        } else {
-            greenDots(dc, y(180, sc) - 2, X0 - 6, X1 + 6);
-            greenDots(dc, y(70, sc) - 2, X0 - 6, X1 + 6);
-        }
+        targets(dc, sc);
         trace(dc, runs, sc, [[6, 1.0]], lit);
 
-        if (shown) {
-            var last = s.readings[n - 1];
-            var lx = x(last[0], sp);
-            var ly = y(last[1], sc);
-            var c = zoneColour(last[1]);
-            if (late) {
-                var count = (s.now - last[0]) / 60 / 7;
-                var under = ground != null ? cardAt(X1) : 0;
-                Draw.pen(dc, Draw.META);
-                for (var k = 1; k <= count; k++) { dc.fillCircle(lx + (X1 - lx) * k / (count + 1), ly, 3); }
-                dc.fillCircle(X1, ly, 11);
-                Draw.pen(dc, under);
-                dc.fillCircle(X1, ly, 7);
-                if (ground != null) { Draw.pen(dc, cardAt(lx)); }
-                dc.fillCircle(lx, ly, 10.5);
-                Draw.pen(dc, c);
-                dc.fillCircle(lx, ly, 7.5);
-            } else {
-                Draw.pen(dc, c);
-                dc.fillCircle(lx, ly, 12);
-                Draw.pen(dc, 0xFFFFFF);
-                dc.fillCircle(lx, ly, 7);
-            }
-        }
-
-        if (!_full) { return; }
-        var f = Draw.words(31);
-        Draw.textAt(dc, 32, y(180, sc) - 20, "180", f, Draw.META);
-        Draw.textAt(dc, 38, y(70, sc) + 22, "70", f, Draw.META);
-
-        var d = dots(s);
-        for (var i = 0; i < d.size(); i++) {
-            Draw.pen(dc, 0);
-            dc.fillCircle(d[i], DOT_Y - _oy, 11);
-            Draw.pen(dc, Draw.BLUE);
-            dc.fillCircle(d[i], DOT_Y - _oy, 7);
-        }
-        drawHours(dc);
+        if (shown) { mark(dc, s, sp, sc, late); }
     }
 
-    // The hours under the chart, the one shown on a raised key.
-    private function drawHours(dc as Graphics.Dc) as Void {
-        var widths = [34, 36, 34, 49, 51];
-        var f = Draw.words(31);
-        var at = Draw.R - 114;
-        for (var i = 0; i < HOURS.size(); i++) {
-            var h = HOURS[i] as Number;
-            var w = (widths[i] as Number) + (h == hours ? 21 : 0);
-            if (h == hours) {
-                Draw.pen(dc, 0x3A404A);
-                dc.fillRoundedRectangle(at + 2, 384 - _oy, w - 4, 42, 11);
-                dc.setStroke(Draw.hair([0x3A404A, 0x3A404A], 42));
-                dc.setPenWidth(1.5);
-                dc.drawRoundedRectangle(at + 2, 384 - _oy, w - 4, 42, 11);
-            }
-            Draw.text(dc, at + w / 2.0, 406 - _oy, h == hours ? h + "h" : h.toString(), f, h == hours ? Draw.INK : Draw.META);
-            at += w;
+    // The two target lines, at 180 and 70.
+    protected function targets(dc as Graphics.Dc, sc as [Number, Number]) as Void {
+        greenDots(dc, y(180, sc) - 2, X0 - 6, X1 + 6);
+        greenDots(dc, y(70, sc) - 2, X0 - 6, X1 + 6);
+    }
+
+    // The soft light round the last reading.
+    protected function halo(dc as Graphics.Dc, x as Float, y as Float, c as Number) as Void {
+        tint(dc, c, 0.30);
+        dc.fillCircle(x, y, 17);
+    }
+
+    // The last reading's mark, and an old one's trail to a ring at now.
+    protected function mark(dc as Graphics.Dc, s as Snapshot, sp as [Number, Number], sc as [Number, Number], late as Boolean) as Void {
+        var last = s.readings[s.readings.size() - 1];
+        var lx = x(last[0], sp);
+        var ly = y(last[1], sc);
+        var c = zoneColour(last[1]);
+        if (late) {
+            var count = (s.now - last[0]) / 60 / 7;
+            var under = ground != null ? cardAt(X1) : 0;
+            Draw.pen(dc, Draw.META);
+            for (var k = 1; k <= count; k++) { dc.fillCircle(lx + (X1 - lx) * k / (count + 1), ly, 3); }
+            dc.fillCircle(X1, ly, 11);
+            Draw.pen(dc, under);
+            dc.fillCircle(X1, ly, 7);
+            if (ground != null) { Draw.pen(dc, cardAt(lx)); }
+            dc.fillCircle(lx, ly, 10.5);
+            Draw.pen(dc, c);
+            dc.fillCircle(lx, ly, 7.5);
+        } else {
+            Draw.pen(dc, c);
+            dc.fillCircle(lx, ly, 12);
+            Draw.pen(dc, 0xFFFFFF);
+            dc.fillCircle(lx, ly, 7);
         }
     }
 
@@ -363,37 +308,11 @@ class Chart {
         return shade;
     }
 
-    // A dotted target line centred on y: green dots, drawn once into a picture. With no
-    // room for the picture, the dots are drawn one by one.
-    private function targetLine(dc as Graphics.Dc, y as Float) as Void {
-        var b = _dotted;
-        if (b == null) {
-            try {
-                b = Graphics.createBufferedBitmap({:width => 454, :height => 5, :alphaBlending => Graphics.ALPHA_BLENDING_FULL}).get() as Graphics.BufferedBitmap or Null;
-            } catch (e) {
-                b = null;
-            }
-            if (b != null) {
-                var bdc = b.getDc();
-                bdc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
-                bdc.clear();
-                greenDots(bdc, 0, 0, 454);
-                _dotted = b;
-            }
-        }
-        if (b != null) {
-            dc.drawBitmap(0, y - 2, b);
-        } else {
-            greenDots(dc, y - 2, 0, 454);
-        }
-    }
-
-    private function greenDots(dc as Graphics.Dc, y as Numeric, from as Number, to as Number) as Void {
+    // A dotted target line, its 5 px starting at y.
+    protected function greenDots(dc as Graphics.Dc, y as Numeric, from as Number, to as Number) as Void {
         tint(dc, Draw.GREEN, 0.8);
         for (var tx = from + 1; tx < to; tx += 9) { dc.fillRectangle(tx, y + 1, 3, 3); }
     }
-
-    private var _dotted as Graphics.BufferedBitmap or Null = null;
 
     // The line in its zone colours, in layers of [width, strength over black]. round:
     // a round join at every point, half the line's time.
@@ -407,14 +326,14 @@ class Chart {
             var a = layers[l][1] as Float;
             var pens = new Array<Number>[3];
             for (var z = 0; z < 3; z++) { pens[z] = Draw.argb(255, Draw.dim(zones[z] as Number, a)); }
-            dc.setPenWidth(w);
+            dc.setPenWidth(w);   // a circle of radius r is 2r + 1 wide, so (w - 1) / 2 is no wider than the line
             for (var i = 0; i < runs.size(); i++) {
                 var run = runs[i];
                 var was = -1;
                 if (run.size() > 1) {
                     var z0 = run[0][1] < hy ? 0 : run[0][1] > ly ? 2 : 1;
                     dc.setFill(pens[z0]);
-                    dc.fillCircle(run[0][0], run[0][1], w / 2);
+                    dc.fillCircle(run[0][0], run[0][1], (w - 1) / 2);
                 }
                 for (var k = 0; k < run.size() - 1; k++) {
                     var p = run[k];
@@ -427,7 +346,7 @@ class Chart {
                         was = z;
                     }
                     dc.drawLine(p[0], p[1], q[0], q[1]);
-                    if (round || k == run.size() - 2) { dc.fillCircle(q[0], q[1], w / 2); }
+                    if (round || k == run.size() - 2) { dc.fillCircle(q[0], q[1], (w - 1) / 2); }
                 }
             }
         }

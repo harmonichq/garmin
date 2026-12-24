@@ -34,7 +34,7 @@ module Draw {
 
     // The screen's background in one rectangle: black, with the glow's part of it on top.
     // Lets a control be redrawn without the whole screen.
-    function under(dc as Graphics.Dc, level as Status.Level, x as Number, y as Number, w as Number, h as Number) as Void {
+    function uncover(dc as Graphics.Dc, level as Status.Level, x as Number, y as Number, w as Number, h as Number) as Void {
         dc.setClip(x, y, w, h);
         pen(dc, 0);
         dc.fillRectangle(x, y, w, h);
@@ -78,23 +78,18 @@ module Draw {
         for (var i = 0; i < ids.size(); i++) { _bitmaps.remove(ids[i]); }
     }
 
-    // Each screen's pictures, held looks included.
-    function actionsPictures() as Array<ResourceId> {
-        return [Rez.Drawables.B200x104Blue, Rez.Drawables.B200x104BlueHeld, Rez.Drawables.B200x104Red,
-                Rez.Drawables.B200x104RedHeld, Rez.Drawables.B200x104Dark, Rez.Drawables.B200x104Surf,
-                Rez.Drawables.B200x104SurfHeld, Rez.Drawables.B200x104Tint, Rez.Drawables.B200x104TintHeld,
-                Rez.Drawables.Carbs36, Rez.Drawables.Carbs36Held];
-    }
-
+    // Each screen's pictures, held looks included. The home screen's stay loaded.
     function padPictures() as Array<ResourceId> {
         return [Rez.Drawables.Key169, Rez.Drawables.Key169Held, Rez.Drawables.KeyDark169,
                 Rez.Drawables.KeyDark169Held, Rez.Drawables.Key112, Rez.Drawables.Key112Held,
-                Rez.Drawables.BarTeal, Rez.Drawables.BarTealHeld, Rez.Drawables.BarBlue, Rez.Drawables.BarBlueHeld];
+                Rez.Drawables.BarTeal, Rez.Drawables.BarTealHeld, Rez.Drawables.BarTealOff,
+                Rez.Drawables.BarBlue, Rez.Drawables.BarBlueHeld, Rez.Drawables.BarBlueOff];
     }
 
     // The keypad's fonts, loaded ahead with its pictures. A font that cannot load now
     // loads when it is drawn.
     function padFonts() as Void {
+        marksFont(Rez.Fonts.Marks);
         try {
             nums(54);
             nums(46);
@@ -104,24 +99,36 @@ module Draw {
         }
     }
 
-    function unitsPictures() as Array<ResourceId> {
-        return [Rez.Drawables.B88x88Surf, Rez.Drawables.B88x88SurfHeld, Rez.Drawables.B300x92Blue,
-                Rez.Drawables.B300x92BlueHeld];
+    function dosePictures() as Array<ResourceId> {
+        return [Rez.Drawables.B84x84Surf, Rez.Drawables.B84x84SurfHeld, Rez.Drawables.B206x96Dark, Rez.Drawables.B206x96DarkHeld];
     }
 
     function resultPictures() as Array<ResourceId> {
         return [Rez.Drawables.B92x92Teal, Rez.Drawables.B92x92Blue, Rez.Drawables.B92x92Red,
-                Rez.Drawables.B92x92Amber, Rez.Drawables.B300x90Teal, Rez.Drawables.B300x90TealHeld,
-                Rez.Drawables.B300x90Blue, Rez.Drawables.B300x90BlueHeld, Rez.Drawables.B326x90Red,
-                Rez.Drawables.B326x90RedHeld, Rez.Drawables.Carbs44];
+                Rez.Drawables.B92x92Amber, Rez.Drawables.Carbs44];
     }
 
-    // The page dots on the left: Glucose, then Actions.
-    function pages(dc as Graphics.Dc, page as Number) as Void {
-        for (var k = 0; k < 2; k++) {
-            pen(dc, k == page ? INK : DOT_OFF);
-            dc.fillCircle(17, R - 12 + 24 * k, k == page ? 6 : 5);
-        }
+    // The one large button at the foot of a screen: Deliver, Log carbs, Try again.
+    function footPictures() as Array<ResourceId> {
+        return [Rez.Drawables.B300x80Blue, Rez.Drawables.B300x80BlueHeld, Rez.Drawables.B300x80Teal,
+                Rez.Drawables.B300x80TealHeld, Rez.Drawables.B300x80Red, Rez.Drawables.B300x80RedHeld, Rez.Drawables.B300x80Dark];
+    }
+
+    // It, with its word: :blue, :teal or :red, or :dark while it takes no tap.
+    function foot(dc as Graphics.Dc, words as String, look as Symbol, h as Boolean) as Void {
+        var id = look == :blue ? (h ? Rez.Drawables.B300x80BlueHeld : Rez.Drawables.B300x80Blue)
+               : look == :teal ? (h ? Rez.Drawables.B300x80TealHeld : Rez.Drawables.B300x80Teal)
+               : look == :red ? (h ? Rez.Drawables.B300x80RedHeld : Rez.Drawables.B300x80Red) : Rez.Drawables.B300x80Dark;
+        var d = h ? HELD_DROP : 0;
+        button(dc, FOOT_X, FOOT_Y + d, id);
+        text(dc, R, FOOT_Y + 41 + d, words, Draw.words(36), held(look == :blue ? ON_BLUE : look == :teal ? ON_TEAL : look == :red ? ON_RED : OFF, h));
+    }
+
+    const FOOT_X = 77;
+    const FOOT_Y = 312;
+
+    function onFoot(x as Number, y as Number) as Boolean {
+        return x >= FOOT_X && x <= FOOT_X + 300 && y >= FOOT_Y && y <= FOOT_Y + 80;
     }
 
     // A held control (pressed look A, design page 2026-12-17) is darker and 2 px lower:
@@ -136,39 +143,27 @@ module Draw {
         bitmap(dc, x - 10, y - 5, id);
     }
 
-    // Harmonic's cross, size s, stroke in the icon's 24-unit grid.
-    function cross(dc as Graphics.Dc, x as Numeric, y as Numeric, s as Numeric, stroke as Float, c as Number) as Void {
-        var k = s / 24.0;
-        var x0 = x - s / 2.0;
-        var y0 = y - s / 2.0;
-        pen(dc, c);
-        line(dc, x0 + 6 * k, y0 + 6 * k, x0 + 18 * k, y0 + 18 * k, stroke * k);
-        line(dc, x0 + 18 * k, y0 + 6 * k, x0 + 6 * k, y0 + 18 * k, stroke * k);
+    // The marks in Rez.Fonts.Marks after its five arrows, in tools/marks.py's order.
+    enum {
+        TICK = 5,       // after Sent and Logged
+        CROSS,
+        CROSS_SMALL,    // on the home screen's bar
+        CLOCK_28,       // the phone's Pre-bolus icon
+        CLOCK_30,
+        MINUS,
+        PLUS,
+        CHECKED,        // Correction's tick
+        DELETE          // on the delete key
     }
 
-    // Harmonic's clock, the phone's Pre-bolus icon, size s, in its 24-unit grid.
-    function clock(dc as Graphics.Dc, x as Numeric, y as Numeric, s as Numeric, c as Number) as Void {
-        var k = s / 24.0;
-        var x0 = x - s / 2.0;
-        var y0 = y - s / 2.0;
-        pen(dc, c);
-        dc.setPenWidth((2.2 * k + 0.5).toNumber());
-        dc.drawCircle(x, y, 9 * k);
-        line(dc, x0 + 12 * k, y0 + 7 * k, x0 + 12 * k, y0 + 12 * k, 2.2 * k);
-        line(dc, x0 + 12 * k, y0 + 12 * k, x0 + 15 * k, y0 + 14 * k, 2.2 * k);
+    // One of them, centred on (x, y).
+    function sign(dc as Graphics.Dc, x as Numeric, y as Numeric, n as Number, c as Number) as Void {
+        mark(dc, x, y, Rez.Fonts.Marks, n, c);
     }
 
     // Harmonic's carbs glyph, drawn ahead of time at the two sizes the screens use.
-    // The small one darkens on a held Log carbs.
-    function carbs(dc as Graphics.Dc, x as Numeric, y as Numeric, big as Boolean, h as Boolean) as Void {
-        var s = big ? 44 : 36;
-        bitmap(dc, x - s / 2, y - s / 2, big ? Rez.Drawables.Carbs44 : h ? Rez.Drawables.Carbs36Held : Rez.Drawables.Carbs36);
-    }
-
-    // A tick in a lit circle, as after Sent and Logged.
-    function tick(dc as Graphics.Dc, y as Number, c as Number) as Void {
-        pen(dc, c);
-        line(dc, R - 19, y + 47, R - 5, y + 61, 8);
-        line(dc, R - 5, y + 61, R + 21, y + 33, 8);
+    function carbs(dc as Graphics.Dc, x as Numeric, y as Numeric, big as Boolean) as Void {
+        var s = big ? 44 : 28;
+        bitmap(dc, x - s / 2, y - s / 2, big ? Rez.Drawables.Carbs44 : Rez.Drawables.Carbs28);
     }
 }

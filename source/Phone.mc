@@ -1,4 +1,5 @@
 import Toybox.Application;
+import Toybox.Attention;
 import Toybox.Lang;
 import Toybox.Math;
 import Toybox.System;
@@ -18,6 +19,19 @@ class Answer {
     var belowTarget as Number or Null = null;
     var preBolusId as String or Null = null;
     var preBolus as Number or Null = null;
+    // What a quote is made of, in hundredths, as the phone sends it: none from an older
+    // phone, and no correction or reading when the phone has no reading.
+    var forCarbs as Number or Null = null;
+    var correction as Number or Null = null;
+    var reading as Number or Null = null;
+    var readingAt as Number or Null = null;
+    // The dose with Correction off, what it takes off for a Finish's pre-bolus and, below
+    // 70, how much is then not taken off.
+    var offUnits as Number or Null = null;
+    var offPreBolus as Number or Null = null;
+    var notTakenOff as Number or Null = null;
+    // Not sent or Not logged because what was asked is over: replaced, dismissed or old.
+    var gone as Boolean = false;
 
     function initialize(id as String, outcome as String) {
         self.id = id;
@@ -49,6 +63,10 @@ class Phone {
     private var _sent as Array or Null;   // [id, hundredths, carbs, sent at] of the bolus sent
     private var _count as Number = 0;
     private var _askedAt as Number = 0;   // when the watch last sent the phone anything
+    private var _heard as Boolean = false;   // the phone has answered since the app opened
+    private var _openedAt as Number = Time.now().value();
+    private var _asking as String or Null = null;   // the refresh sent as the app opened
+    private var _hidden as Array<String> = [];   // the runs dismissed or logged here
     private var _ended as String or Null = null;   // the pre-bolus the X ended, hidden until Undo
 
     function initialize(link as Link) {
@@ -70,9 +88,14 @@ class Phone {
         _link.close();
     }
 
-    // Asks the phone for its state; the app does this when it starts.
+    // How long the app opens on a saved state before it says the pump is not connected.
+    const OPENING_S = 20;
+
+    // Asks the phone for its state; the app does this when it starts. posts: whether the
+    // watch tells him itself of what Harmonic asks.
     function refresh() as Void {
-        send(newId(), "refresh", {}, null, null);
+        var id = send(newId(), "refresh", {"posts" => Tell.can()}, null, null);
+        if (!_heard) { _asking = id; }
     }
 
     // While the app is open: asks for the state again once ASK_AGAIN_S have passed since
@@ -101,7 +124,23 @@ class Phone {
         // One ended here, or past its lapse, is not shown, so an old state cannot show one.
         if (p != null && !p.id.equals(_ended) && s.now < p.sentAt + PreBolus.LAPSES_AFTER) { s.preBolus = p; }
         keepSent(s);
+        s.heard = _heard;
+        s.opening = !_heard && _stateAt != null && _asking != null && s.now - _openedAt < OPENING_S;
+        s.carbs = t.carbs;
+        // The phone pauses its forecast and suggests no bolus while a bolus runs or a
+        // pre-bolus waits. The watch knows of one it just sent before the phone says so.
+        var idle = Status.allows(s.bolus) && s.preBolus == null;
+        var f = t.forecast;
+        if (idle && f != null && s.now - f.at <= Reading.OLD_AFTER) { s.forecast = f; }
+        var u = t.suggestion;
+        if (idle && (s.pump || s.opening) && u != null && stands(u, s.now)) { s.suggestion = u; }
+        var c = t.carbsNeeded;
+        if (c != null && stands(c, s.now)) { s.carbsNeeded = c; }
         return s;
+    }
+
+    private function stands(a as Asked, now as Number) as Boolean {
+        return now - a.at <= Reading.OLD_AFTER && _hidden.indexOf(a.run) < 0;
     }
 
     // Shows the bolus the watch sent until the phone's state names it.
@@ -118,7 +157,7 @@ class Phone {
         }
     }
 
-    // Both change what Actions shows, so both count as a change (see changed()).
+    // Sending and this both change what the home screen shows, so both count as a change (see changed()).
     private function forget() as Void {
         _sent = null;
         Application.Storage.deleteValue("sent");
@@ -126,8 +165,8 @@ class Phone {
     }
 
     // The last state saved, by the app or by Listener while it was closed, shown until
-    // the phone answers: its readings with their real age, the trend, the last bolus and,
-    // while its last reading is not yet old, insulin on board. Whether
+    // the phone answers: its readings with their real age, the trend, the last bolus, what
+    // was asked and, while its last reading is not yet old, insulin on board. Whether
     // the pump is connected and the bolus it was working on are not taken from it, so
     // Bolus stays dark until the phone answers, as before any state.
     private function restore() as Void {
@@ -174,17 +213,33 @@ class Phone {
         return send(newId(), "quote", {"carbs" => 0, "kind" => "preBolus"}, done, 0);
     }
 
-    // Saved before it is sent, so a restart cannot lose it. more: a pre-bolus's or a
-    // Finish's own fields (system spec: `bolus`), or empty.
+    // more: a pre-bolus's or a Finish's own fields (system spec: `bolus`), or empty.
     function bolus(hundredths as Number, carbs as Number, more as Dictionary, done as Method(answer as Answer) as Void) as String {
+        var m = {"units" => hundredths, "carbs" => carbs};
+        var keys = more.keys();
+        for (var i = 0; i < keys.size(); i++) { m.put(keys[i], more[keys[i]]); }
+        return sendBolus("bolus", m, hundredths, carbs, done);
+    }
+
+    // A suggested bolus, as suggested or adjusted. The phone sends it only while the
+    // suggestion still stands.
+    function deliver(s as Suggestion, hundredths as Number, done as Method(answer as Answer) as Void) as String {
+        return sendBolus("deliver", {"suggestionId" => liveId(s, _state.suggestion), "units" => hundredths}, hundredths, 0, done);
+    }
+
+    // The id to answer with: the latest reading's, while the same run still asks for the
+    // same amount. When that has changed, the one he saw, which the phone refuses.
+    private function liveId(seen as Asked, now as Asked or Null) as String {
+        return now != null && now.run.equals(seen.run) && now.amount == seen.amount ? now.id : seen.id;
+    }
+
+    // Saved before it is sent, so a restart cannot lose it.
+    private function sendBolus(type as String, m as Dictionary, hundredths as Number, carbs as Number, done as Method(answer as Answer) as Void) as String {
         var id = newId();
         _sent = [id, hundredths, carbs, Time.now().value()];
         Application.Storage.setValue("sent", _sent);
         changed();
-        var m = {"units" => hundredths, "carbs" => carbs};
-        var keys = more.keys();
-        for (var i = 0; i < keys.size(); i++) { m.put(keys[i], more[keys[i]]); }
-        return send(id, "bolus", m, done, id);
+        return send(id, type, m, done, id);
     }
 
     // The X: ends the pre-bolus at once. It has no answer; the next state shows it.
@@ -214,6 +269,24 @@ class Phone {
         return send(newId(), "carbs", {"grams" => grams}, done, null);
     }
 
+    // Logs Carbs needed, as asked or adjusted, only while the phone still asks for it.
+    function logNeeded(c as CarbsNeeded, grams as Number, done as Method(answer as Answer) as Void) as String {
+        return send(newId(), "logNeeded", {"carbsNeededId" => liveId(c, _state.carbsNeeded), "grams" => grams}, done, null);
+    }
+
+    // The X on what is asked, and Dismiss on its notification. It has no answer. what:
+    // Tell.BOLUS or Tell.CARBS.
+    function dismiss(what as String, id as String, run as String) as Void {
+        hide(run);
+        send(newId(), "dismiss", {(what.equals(Tell.BOLUS) ? "suggestionId" : "carbsNeededId") => id, "run" => run}, null, null);
+    }
+
+    // Shows this run no more, whatever the phone still sends of it.
+    function hide(run as String) as Void {
+        _hidden.add(run);
+        changed();
+    }
+
     private function send(id as String, type as String, m as Dictionary, done as Method or Null, about) as String {
         var now = Time.now().value();
         _askedAt = now;
@@ -235,8 +308,12 @@ class Phone {
     // is not running. It ends at once in its no-answer screen, except carbs, which waits
     // out WAIT_MS before Not logged, so that Try again cannot log twice (rule 2).
     function unsent(id as String) as Void {
+        if (id.equals(_asking)) {
+            _asking = null;   // no answer is coming to the refresh the app opened with
+            changed();
+        }
         var r = _waiting[id];
-        if (r == null || r[0].equals("carbs")) { return; }
+        if (r == null || r[0].equals("carbs") || r[0].equals("logNeeded")) { return; }
         _waiting.remove(id);
         var a = new Answer(id, r[0].equals("cancel") ? "cancelNoAnswer" : "noAnswer");
         if (r[0].equals("quote")) { a.carbs = r[2] as Number; }
@@ -265,11 +342,24 @@ class Phone {
             _stateAt = s.now;
             _state = s;
             _recent = false;
+            _heard = true;
             keepState(m);
+            tell(s);
             changed();
         } else if (type.equals("quote") || type.equals("result")) {
             answer(m, type.equals("quote"));
         }
+    }
+
+    // With the app open, one buzz for each new run asked, in place of a notification.
+    private function tell(s as Snapshot) as Void {
+        if (!Tell.can()) { return; }   // the phone's own notification tells him
+        var news = Tell.news(s.suggestion, s.carbsNeeded);
+        for (var i = 0; i < news.size(); i++) {
+            Tell.told(news[i]);
+            send(newId(), "posted", {"run" => news[i].run}, null, null);
+        }
+        if (news.size() > 0) { Attention.vibrate([new Attention.VibeProfile(75, 400)]); }
     }
 
     // A quote or result, for the request still waiting with its id.
@@ -293,6 +383,16 @@ class Phone {
             a.belowTarget = State.number(m["belowTarget"]);
             a.preBolusId = pid instanceof String ? pid : null;
             a.preBolus = State.number(m["preBolus"]);
+            a.forCarbs = State.number(m["forCarbs"]);
+            a.correction = State.number(m["correction"]);
+            a.reading = State.number(m["reading"]);
+            a.readingAt = State.number(m["readingAt"]);
+            var off = m["off"];
+            if (off instanceof Dictionary) {
+                a.offUnits = State.number(off["units"]);
+                a.offPreBolus = State.number(off["preBolus"]);
+                a.notTakenOff = State.number(off["notTakenOff"]);
+            }
         } else {
             var outcome = m["outcome"];
             var delivered = State.number(m["delivered"]);
@@ -300,6 +400,7 @@ class Phone {
             if (!(outcome instanceof String) || (m["delivered"] != null && delivered == null)
                 || (m["carbs"] != null && carbs == null)) { return; }
             a.outcome = outcome;
+            a.gone = m["gone"] == true;
             a.delivered = delivered;
             if (carbs != null) { a.carbs = carbs; }
             // A definite Not sent for the saved bolus ends it at once.
@@ -324,7 +425,7 @@ class Phone {
     }
 }
 
-// Whether Actions offers Bolus right now, from the phone's latest state.
+// Whether the home screen offers Bolus right now, from the phone's latest state.
 function bolusOffered() as Boolean {
     return new Status(phone().snapshot()).bolusState() == :none;
 }

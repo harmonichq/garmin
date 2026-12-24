@@ -7,9 +7,18 @@ class Entry {
     const MAX_DIGITS = 3;
 
     private var _text as String = "";
+    private var _fresh as Boolean = false;   // it holds an amount he has not typed over yet
+
+    // The amount on screen, for the first digit to replace.
+    function start(grams as Number) as Void {
+        _text = grams.toString();
+        _fresh = true;
+    }
 
     // key: "0" to "9", "+", or "<" for backspace.
     function press(key as String) as Void {
+        if (_fresh && !key.equals("<") && !key.equals("+")) { _text = ""; }
+        _fresh = false;
         var n = _text.length();
         if (key.equals("<")) {
             if (n > 0) { _text = _text.substring(0, n - 1) as String; }
@@ -30,6 +39,8 @@ class Entry {
     function text() as String {
         return (_text.length() == 0 ? "0" : _text) + " g";
     }
+
+    function empty() as Boolean { return _text.length() == 0; }
 
     function grams() as Number {
         var sum = 0;
@@ -54,34 +65,45 @@ class Entry {
     }
 }
 
-// The units on Bolus's second step, held in whole hundredths: the quote as the phone sent
-// it, adjusted a hundredth at a time.
-class Dose {
-    // The t:slim X2's largest single bolus. The pump's limit is the only one (system spec, rule 6).
-    const MAX_HUNDREDTHS = 2500;
-    // The pump's smallest bolus, 0.05 U: the phone answers notSent under it, and - stops at it.
-    const MIN_HUNDREDTHS = 5;
+// The units typed on a keypad, as "6.25".
+class UnitsEntry {
+    private var _text as String = "";
+    private var _fresh as Boolean = false;   // it holds the dose he has not typed over yet
 
-    private var _hundredths as Number;
-
-    function initialize(hundredths as Number) {
-        _hundredths = clamp(hundredths);
+    // The dose on screen, in hundredths, for the first key to replace.
+    function start(hundredths as Number) as Void {
+        _text = Status.hundredths(hundredths);
+        _fresh = true;
     }
 
-    function plus() as Void { _hundredths = clamp(_hundredths + 1); }
-
-    function minus() as Void {
-        if (_hundredths > MIN_HUNDREDTHS) { _hundredths -= 1; }
+    // key: "0" to "9", "+" for the decimal point, whose place it has, or "<" for backspace.
+    function press(key as String) as Void {
+        if (key.equals("<")) {
+            if (_text.length() > 0) { _text = _text.substring(0, _text.length() - 1) as String; }
+            _fresh = false;
+            return;
+        }
+        if (_fresh) { _text = ""; }
+        _fresh = false;
+        var dot = _text.find(".");
+        if (key.equals("+")) {
+            if (dot == null) { _text = (_text.length() == 0 ? "0" : _text) + "."; }
+            return;
+        }
+        if (dot == null ? _text.length() >= 3 : _text.length() - dot > 2) { return; }
+        _text = (_text.equals("0") ? "" : _text) + key;
     }
 
-    function hundredths() as Number { return _hundredths; }
+    function typed() as Boolean { return !_fresh; }
 
-    function text() as String { return Status.hundredths(_hundredths); }
+    function text() as String { return (_text.length() == 0 ? "0" : _text) + " U"; }
 
-    // Deliver does nothing under the pump's smallest bolus.
-    function deliverable() as Boolean { return _hundredths >= MIN_HUNDREDTHS; }
-
-    private function clamp(t as Number) as Number {
-        return t < 0 ? 0 : t > MAX_HUNDREDTHS ? MAX_HUNDREDTHS : t;
+    function hundredths() as Number {
+        var dot = _text.find(".");
+        var whole = dot == null ? _text : _text.substring(0, dot) as String;
+        var part = dot == null ? "" : _text.substring(dot + 1, _text.length()) as String;
+        while (part.length() < 2) { part += "0"; }
+        var n = whole.toNumber();
+        return (n == null ? 0 : n * 100) + (part.toNumber() as Number);
     }
 }

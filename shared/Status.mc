@@ -1,7 +1,7 @@
 import Toybox.Lang;
 
-// What the screens say about the reading, insulin on board and the last bolus.
-(:glance)
+// What the screens say about the reading, insulin and carbs on board and the last bolus.
+(:background :glance)
 class Status {
     enum Level { IN_RANGE, LOW, HIGH, OLD, NONE }
 
@@ -57,6 +57,14 @@ class Status {
         // A waiting pre-bolus lapses then.
         var p = _s.preBolus;
         if (p != null) { next = min(next, p.sentAt + PreBolus.LAPSES_AFTER - _s.now); }
+        // So does what the phone asked or forecast.
+        var f = _s.forecast;
+        if (f != null) { next = min(next, f.at + Reading.OLD_AFTER + 1 - _s.now); }
+        var u = _s.suggestion;
+        if (u != null) { next = min(next, u.at + Reading.OLD_AFTER + 1 - _s.now); }
+        var c = _s.carbsNeeded;
+        if (c != null) { next = min(next, c.at + Reading.OLD_AFTER + 1 - _s.now); }
+        if (_s.opening) { next = min(next, 5); }   // and the wait for the phone ends
         return next < 1 ? 1 : next;
     }
 
@@ -91,8 +99,8 @@ class Status {
         return "Bolus " + thousandths(last[1]) + " U, " + ago(since) + " ago";
     }
 
-    // The bolus the phone is working on, as Actions shows it. Bolus is offered only when
-    // no bolus could still be going out: none, not sent, canceled, or sent and finished.
+    // The bolus the phone is working on, as the home screen shows it. Bolus is offered only
+    // when no bolus could still be going out: none, not sent, canceled, or sent and finished.
     // A bolus still going out shows the same with the pump connected or not.
     function bolusState() as Symbol {
         var b = _s.bolus;
@@ -103,6 +111,10 @@ class Status {
         return _s.pump ? :none : :off;
     }
 
+    // The pump is not connected, as far as the phone has said: not while the watch still
+    // waits for its first answer.
+    function pumpAway() as Boolean { return !_s.pump && !_s.opening; }
+
     // Whether this bolus, or none, leaves room for a new one. Any outcome this watch does
     // not know does not.
     static function allows(b as Bolus or Null) as Boolean {
@@ -111,15 +123,14 @@ class Status {
         return o.equals("notSent") || o.equals("canceled") || (o.equals("sent") && !b.running);
     }
 
-    // Actions' second line: the bolus in progress, the pre-bolus waiting, or the last bolus.
-    function bolusLine() as String or Null {
-        var state = bolusState();
-        if (state == :running) { return hundredths((_s.bolus as Bolus).hundredths) + " U bolus sent"; }
-        if (state == :noAnswer) { return hundredths((_s.bolus as Bolus).hundredths) + " U bolus, no answer"; }
-        var p = _s.preBolus;
-        if (p != null) { return "Pre-bolus " + hundredths(p.hundredths) + " U, " + ago(_s.now - p.sentAt) + " ago"; }
-        return lastBolusText();
+    // Carbs on board, or "–" with none, or with their reading old.
+    function carbsText() as String {
+        var c = _s.carbs;
+        return c == null || _s.now - c[0] > Reading.OLD_AFTER ? "–" : c[1].toString();
     }
+
+    // Glucose the phone worked out: under 40 it is not a number to read.
+    static function glucose(v as Number) as String { return v < 40 ? "<40" : v.toString(); }
 
     // "40m", or "4h 48m" from an hour.
     static function ago(s as Number) as String {

@@ -18,11 +18,17 @@ class MadeUp {
     var answerMs as Number = 1500;           // how long the made-up phone takes; 0 never answers
     var namesBolus as Boolean = true;        // false: the state leaves the bolus out, checks still answer
 
-    var fails as Boolean = false;
+    var fails as Boolean = false;            // no send is delivered: phone not connected, or Garmin Connect not running
+    var older as Boolean = false;            // a phone from before the one-screen watch app
+    var correction as Number = 0;            // a quote's Correction, in hundredths
+    var needsGone as Boolean = false;        // what it asked is over by the time he answers
+    var forecast as Dictionary or Null = null;      // the state's own fields, as sent
+    var suggestion as Dictionary or Null = null;
+    var carbsNeeded as Dictionary or Null = null;
     // The pre-bolus waiting, [id, sent at, hundredths], or null. A pre-bolus quote is
     // 3.08 U to a target of 80 with 1.20 U below target; a Finish takes off 3.08 U.
     var preBolus as Array or Null = null;
-    const PRE_UNITS = 308;            // no send is delivered: phone not connected, or Garmin Connect not running
+    const PRE_UNITS = 308;
 
     // Every request the made-up phone was sent, oldest first: [kind, id or bolus id, ...].
     var asked as Array<Array> = [];
@@ -41,6 +47,7 @@ class MadeUp {
     private var _queue as Array<Array> = [];   // [id, what, unsent, carbs, bolus id], answered oldest first
     private var _cached as Array<[Number, Number]> = [];
     private var _cachedAt as Number = 0;
+    private var _cachedFor as String = "";
     private var _ended as Array or Null = null;   // the pre-bolus the X ended
     private var _kinds as Dictionary<String, String> = {};   // a bolus's id: "preBolus" or "finish"
 
@@ -91,6 +98,35 @@ class MadeUp {
         if (_heard != null) { push(); }
     }
 
+    // Suggests 0.30 U of 0.64 U needed, from the last reading. suggest() again with the
+    // same run is the next reading's.
+    function suggest(id as String, run as String, units as Number) as Void {
+        suggestion = {"id" => id, "run" => run, "units" => units, "needed" => 64, "lowest" => 164, "target" => 110, "at" => lastAt(), "quiet" => false};
+    }
+
+    // Asks for carbs: low in lowIn minutes, or now at 0.
+    function need(id as String, run as String, grams as Number, lowIn as Number) as Void {
+        carbsNeeded = {"id" => id, "run" => run, "grams" => grams, "lowIn" => lowIn, "lowest" => lowIn == 0 ? 54 : 53, "at" => lastAt()};
+    }
+
+    // A forecast to 2 hours, as in the design's pictures: down to `low` at 75 minutes.
+    function forecasts(low as Number) as Void {
+        var readings = state()["readings"] as Array<[Number, Number]>;
+        var v = readings[readings.size() - 1][1];
+        var line = new Array<Number>[24];
+        for (var i = 0; i < 24; i++) {
+            var k = i < 15 ? (i + 1) / 15.0 : 1 - (i - 14) / 26.0;
+            line[i] = (v + (low - v) * k * (2 - k)).toNumber();
+        }
+        line[14] = low;
+        forecast = {"at" => lastAt(), "line" => line, "lowest" => low, "lowestAt" => lastAt() + 75 * 60};
+    }
+
+    private function lastAt() as Number {
+        var readings = state()["readings"] as Array<[Number, Number]>;
+        return readings[readings.size() - 1][0];
+    }
+
     // The made-up phone's state, as the spec shapes it.
     function state() as Dictionary {
         var s = new Snapshot();
@@ -104,9 +140,10 @@ class MadeUp {
             // A new reading every five minutes, the last one 3 to 8 minutes old.
             last = s.now - 180 - (s.now - _start) % 300;
         }
-        if (last != _cachedAt) {
+        if (last != _cachedAt || !reading.equals(_cachedFor)) {
             _cached = readings(last);
             _cachedAt = last;
+            _cachedFor = reading;
         }
         s.readings = _cached;
         s.trend = reading.equals("inRange") || reading.equals("high") ? "fortyFiveUp" : "fortyFiveDown";
@@ -136,6 +173,13 @@ class MadeUp {
         }
         var pb = preBolus;
         if (pb != null) { out.put("preBolus", {"id" => pb[0], "sentAt" => pb[1], "units" => pb[2]}); }
+        if (!older) {
+            out.put("features", 1);
+            out.put("carbsOnBoard", {"grams" => 12, "at" => last});
+            if (forecast != null) { out.put("forecast", forecast); }
+            if (suggestion != null) { out.put("suggestion", suggestion); }
+            if (carbsNeeded != null) { out.put("carbsNeeded", carbsNeeded); }
+        }
         return out;
     }
 
@@ -157,10 +201,14 @@ class MadeUp {
             } else {
                 preBolus = _ended;
             }
-        } else if (type.equals("bolus")) {
+        } else if (type.equals("bolus") || type.equals("deliver")) {
             var hundredths = message["units"] as Number;
-            var carbs = message["carbs"] as Number;
-            asked.add(["bolus", id, hundredths, carbs]);
+            var carbs = type.equals("bolus") ? message["carbs"] as Number : 0;
+            asked.add([type, id, hundredths, carbs]);
+            if (type.equals("deliver") && (needsGone || !live(suggestion, message["suggestionId"]))) {
+                later(id, :goneBolus, unsent, 0, null);
+                return;
+            }
             var kind = message["kind"];
             if (kind instanceof String) { _kinds.put(id, kind); }
             if (!fails) { _bolus = new Bolus(id, hundredths, carbs, "sending"); }
@@ -177,7 +225,16 @@ class MadeUp {
         } else if (type.equals("carbs")) {
             asked.add(["carbs", message["grams"]]);
             later(id, :carbs, unsent, 0, null);
+        } else if (type.equals("logNeeded")) {
+            asked.add(["logNeeded", message["grams"]]);
+            later(id, needsGone || !live(carbsNeeded, message["carbsNeededId"]) ? :goneCarbs : :carbs, unsent, 0, null);
+        } else if (type.equals("dismiss") || type.equals("posted")) {
+            asked.add([type, message["run"]]);
         }
+    }
+
+    private function live(asks as Dictionary or Null, id as Object or Null) as Boolean {
+        return asks != null && asks["id"].equals(id);
     }
 
     private function later(id as String, what as Symbol, unsent as Method, carbs as Number, bolusId as String or Null) as Void {
@@ -205,28 +262,61 @@ class MadeUp {
         var b = _bolus;
         if (b == null && q[4] != null && _last != null && (_last as Bolus).id.equals(q[4])) { b = _last; }
         if (what == :preQuote) {
-            deliver({"v" => 2, "type" => "quote", "id" => a.id, "units" => PRE_UNITS, "carbs" => 0, "kind" => "preBolus",
-                     "target" => 80, "belowTarget" => 120});
+            var pre = {"v" => 2, "type" => "quote", "id" => a.id, "units" => PRE_UNITS, "carbs" => 0, "kind" => "preBolus",
+                       "target" => 80, "belowTarget" => 120};
+            if (!older) {
+                // All correction, so there is no dose with it off.
+                var rs = state()["readings"] as Array<[Number, Number]>;
+                pre.put("forCarbs", 0);
+                pre.put("correction", PRE_UNITS - 120);
+                pre.put("reading", rs[rs.size() - 1][1]);
+                pre.put("readingAt", rs[rs.size() - 1][0]);
+            }
+            deliver(pre);
             if (answerMs > 0 && _queue.size() > 0) { wait(); }
             return;
         } else if (what == :quote) {
             var carbs = q[3] as Number;
-            var m = {"v" => 2, "type" => "quote", "id" => a.id, "units" => carbs * 10, "carbs" => carbs};
+            var plain = carbs * 10;
+            var r = reading.equals("none") ? 0 : correction;
+            var whole = plain + r;
+            var m = {"v" => 2, "type" => "quote", "id" => a.id, "carbs" => carbs};
             var pb = preBolus;
+            var parts = {} as Dictionary;
             if (pb != null) {
-                var off = carbs * 10 < (pb[2] as Number) ? carbs * 10 : pb[2] as Number;
-                m.put("units", carbs * 10 - off);
+                var off = plain < (pb[2] as Number) ? plain : pb[2] as Number;
+                whole -= off;
+                plain -= off;
                 m.put("kind", "finish");
                 m.put("preBolusId", pb[0]);
                 m.put("preBolus", off);
+                parts.put("preBolus", off);
+            }
+            m.put("units", whole < 0 ? 0 : whole > 2500 ? 2500 : whole);
+            if (!older) {
+                m.put("forCarbs", carbs * 10);
+                if (!reading.equals("none")) {
+                    var rs = state()["readings"] as Array<[Number, Number]>;
+                    var last = rs[rs.size() - 1];
+                    m.put("correction", r);
+                    m.put("reading", last[1]);
+                    m.put("readingAt", last[0]);
+                    parts.put("units", plain > 2500 ? 2500 : plain);
+                    if (last[1] < 70 && r < 0) { parts.put("notTakenOff", -r); }
+                    m.put("off", parts);
+                }
             }
             deliver(m);
             if (answerMs > 0 && _queue.size() > 0) { wait(); }
             return;
         } else if (what == :carbs) {
             a.outcome = logOutcome;
+        } else if (what == :goneBolus || what == :goneCarbs) {
+            a.outcome = what == :goneBolus ? "notSent" : "notLogged";
+            a.gone = true;
         } else if (b == null) {
-            a.outcome = "noAnswer";
+            // A bolus the phone never heard of can no longer be sent: a check finds it Not sent.
+            a.outcome = what == :check ? "notSent" : "noAnswer";
         } else if (what == :cancel) {
             a.outcome = cancelOutcome;
             b.outcome = cancelOutcome;
@@ -253,6 +343,7 @@ class MadeUp {
         }
         var r = {"v" => 2, "type" => "result", "id" => a.id, "outcome" => a.outcome};
         if (a.delivered != null) { r.put("delivered", a.delivered); }
+        if (a.gone) { r.put("gone", true); }
         if (b != null) { r.put("carbs", b.carbs); }
         deliver(r);
         push();

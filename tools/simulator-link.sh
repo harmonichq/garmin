@@ -133,7 +133,9 @@ cmd_up() {
     build_watch "$ROOT/bin/harmonic.prg"
     start_emulator
     adb_emu install -r "$APK" >/dev/null
-    adb_emu shell am force-stop "$APP_ID"
+    # Cleared, so Harmonic's own watch link, from an earlier install in this emulator's image,
+    # does not start beside the simulator's and stop it. The emulator keeps nothing (-read-only).
+    adb_emu shell pm clear "$APP_ID" >/dev/null
     adb_emu logcat -c
     adb_emu shell am start -n "$LINK_ACTIVITY" >/dev/null
     # The phone must listen before the simulator connects (Garmin's order).

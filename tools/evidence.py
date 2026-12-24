@@ -1,85 +1,153 @@
-"""Takes a simulator picture of every screen state in the design, beside the design's own.
+"""Takes a simulator picture of every screen state of the one-screen watch app
+(docs/design/watch-app-one-screen.md), in one run.
 
-For each state it builds the app, with the tests' made-up phone at the far end of the
-link, and a Start module that opens straight onto that state (the made-up phone never answers and results never close, so the screen holds
-still), runs it in the Connect IQ simulator, which must already be open, and captures
-the simulator's window. Pictures go to docs/evidence/w1/: the simulator's as <state>.png,
-the design's as design/<state>.png.
+It builds the app with the tests' made-up phone at the far end of the link and a Start
+module that shows each state in turn, held still: the made-up phone never answers and
+results never close. The app names each state on its console as it shows; this captures the
+simulator's window then. The Connect IQ simulator must already be open.
+
+Pictures go to docs/evidence/w7/, or to the folder EVIDENCE_OUT names: <state>.png, and
+all.png with every one of them.
 
 Usage: python3 tools/evidence.py DEVELOPER_KEY [state ...]
 """
-import os, re, subprocess, sys, tempfile, time
+import os, subprocess, sys, tempfile, time
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SDK = open(os.path.expanduser("~/Library/Application Support/Garmin/ConnectIQ/current-sdk.cfg")).read().strip()
-# Pictures go to docs/evidence/w1/, or to the folder EVIDENCE_OUT names (#31's in w6).
-OUT = os.environ.get("EVIDENCE_OUT") or os.path.join(ROOT, "docs", "evidence", "w1")
+OUT = os.environ.get("EVIDENCE_OUT") or os.path.join(ROOT, "docs", "evidence", "w7")
 GEN = os.path.join(ROOT, "bin", "evidence")
+HOLD_MS = 1700   # how long each state shows
 
-HEAD = ("import Toybox.Lang;\nimport Toybox.WatchUi;\n\nmodule Start {\n    var made as MadeUp or Null = null;\n\n"
-        "    function link() as Link {\n        made = new MadeUp();\n        return made as MadeUp;\n    }\n\n"
-        "    function views() as [WatchUi.Views, WatchUi.InputDelegates] {\n        $.closeAfterMs = 0;\n        var phone = made as MadeUp;\n        phone.answerMs = 0;\n")
-TAIL = "    }\n}\n"
+HEAD = """import Toybox.Application;
+import Toybox.Lang;
+import Toybox.System;
+import Toybox.Timer;
+import Toybox.WatchUi;
+
+module Start {
+    var show as Show or Null = null;
+
+    function link() as Link { return new MadeUp(); }
+
+    function views() as [WatchUi.Views, WatchUi.InputDelegates] {
+        $.closeAfterMs = 0;
+        show = new Show();
+        return (show as Show).at(0);
+    }
+
+    // A quote with its parts, in hundredths.
+    function quote(units as Number, carbs as Number, correction as Number or Null, off as Number, m as MadeUp) as Answer {
+        var q = new Answer("q", "");
+        q.hundredths = units;
+        q.forCarbs = carbs;
+        var last = new Status(phone().snapshot());
+        if (correction != null) {
+            q.correction = correction;
+            q.offUnits = off;
+            q.reading = last.value();
+            q.readingAt = phone().snapshot().now - (last.age() as Number);
+        }
+        q.target = 80;
+        return q;
+    }
+
+    function typed(keys as String) as Entry {
+        var e = new Entry();
+        var c = keys.toCharArray();
+        for (var i = 0; i < c.size(); i++) { e.press(c[i].toString()); }
+        return e;
+    }
+}
+
+class Show {
+    private var _k as Number = 0;
+    private var _timer as Timer.Timer = new Timer.Timer();
+    private var _phone as MadeUp or Null = null;
+
+    function initialize() { _timer.start(method(:next), HOLD_MS, true); }
+
+    function next() as Void {
+        _k += 1;
+        if (_k >= COUNT) { _timer.stop(); return; }
+        var v = at(_k);
+        WatchUi.switchToView(v[0], v[1], WatchUi.SLIDE_IMMEDIATE);
+    }
+
+    function nothing(message as Object or Null) as Void {}
+
+    function at(k as Number) as [WatchUi.Views, WatchUi.InputDelegates] {
+        Application.Storage.clearValues();
+        // The made-up phone and the watch's end of it hold each other: let the last go.
+        if (_phone != null) { (_phone as MadeUp).listen(method(:nothing)); }
+        var m = new MadeUp();
+        _phone = m;
+        m.answerMs = 0;
+        app().phone = new Phone(m);
+        phone().onChange = new Lang.Method(WatchUi, :requestUpdate) as Method() as Void;
+        chart().hours = 3;
+        switch (k) {
+"""
 
 
-def reading(r): return f'        phone.reading = "{r}";\n'
-def glucose(r, extra=""): return reading(r) + extra + "        phone.push();\n        return [new GlucoseView(), new PageDelegate(0, null)];\n"
-def actions(r, extra=""): return reading(r) + extra + "        phone.push();\n        var v = new ActionsView();\n        return [v, new PageDelegate(1, v)];\n"
-def typed(n): return "        var e = new Entry();\n" + "".join(f'        e.press("{c}");\n' for c in n)
-def pad(kind, n): return typed(n) + f"        var v = new PadView(:{kind}, e);\n        return [v, new PadDelegate(v)];\n"
-def result(kind, grams=45, extra=""):
-    return f'        var a = new Ask(:{kind});\n        a.hundredths = 450;\n        a.grams = {grams};\n' + extra + "        var v = new ResultView(a);\n        return [v, new ResultDelegate(v)];\n"
+def home(body, forecast=121):
+    f = f"m.forecasts({forecast}); " if forecast else ""
+    return body.format(f=f) + " m.push(); var v = new HomeView(); return [v, new HomeDelegate(v)];"
+def reading(r): return f'm.reading = "{r}"; {{f}}'
+def pad(kind, keys="", dose="null"): return f'm.push(); var v = new PadView(:{kind}, Start.typed("{keys}"), {dose}); return [v, new PadDelegate(v)];'
+def dose(job, keys, quote, before="", after=""):
+    return f'{before} m.push(); var q = Start.quote({quote}, m); {after} var v = new DoseView(Dose.quoted(:{job}, Start.typed("{keys}"), q)); return [v, new DoseDelegate(v)];'
+def asked(what, before): return f"{before} m.push(); var v = new DoseView(Dose.of(phone().snapshot().{what} as Asked)); return [v, new DoseDelegate(v)];"
+def result(kind, extra=""):
+    return f"m.push(); var a = new Ask(:{kind}); a.hundredths = 625; a.grams = 45; {extra} var v = new ResultView(a); return [v, new ResultDelegate(v)];"
 
 
-def quoted(pre):
-    return (f"        var q = new Ask(:quoted);\n        q.pre = {pre};\n        q.target = 80;\n        q.belowTarget = 120;\n"
-            "        q.preBolusId = \"p\";\n        q.takenOff = 308;\n")
-def units(e, h, q="new Ask(:quoted)"): return f"        var v = new UnitsView({e}, new Dose({h}), {q});\n        return [v, new UnitsDelegate(v)];\n"
-
-
+NEED = 'm.reading = "low"; m.need("c", "r", 5, {n});'
 STATES = {
-    "glucose-in-range": glucose("inRange"),
-    "glucose-24-hours": glucose("inRange", "        app().chart.hours = 24;\n"),
-    "glucose-low": glucose("low"),
-    "glucose-high": glucose("high"),
-    "glucose-old-reading": glucose("old"),
-    "glucose-no-reading": glucose("none"),
-    "actions": actions("inRange"),
-    "actions-low": actions("low"),
-    "actions-high": actions("high"),
-    "actions-old-reading": actions("old"),
-    "actions-no-reading": actions("none"),
-    "actions-bolus-running": actions("inRange", '        phone.startBolus(500, 50, "sent");\n'),
-    "actions-no-answer-yet": actions("inRange", '        phone.startBolus(450, 45, "noAnswer");\n'),
-    "actions-pump-not-connected": actions("inRange", "        phone.pumpConnected = false;\n"),
-    "actions-pump-not-connected-no-answer": actions("inRange", '        phone.pumpConnected = false;\n        phone.startBolus(450, 45, "noAnswer");\n'),
-    "actions-pump-not-connected-bolus-running": actions("inRange", '        phone.pumpConnected = false;\n        phone.startBolus(450, 45, "sent");\n'),
+    "home": home("{f}"),
+    "home-suggested": home(reading("high") + 'm.suggest("s", "r", 30);', 164),
+    "home-carbs-needed": home('{f}m.need("c", "r", 5, 25);', 53),
+    "home-low": home(reading("low") + 'm.need("c", "r", 5, 0);', 54),
+    "home-low-under-40": home(reading("low"), 38),
+    "home-bolus-running": home('m.startBolus(450, 45, "sent");', None),
+    "home-pre-bolus-waiting": home("m.startPreBolus(308, 720);", None),
+    "home-pump-not-connected": home("m.pumpConnected = false;", None),
+    "home-old-reading": home(reading("old"), None),
+    "home-no-reading": home(reading("none"), None),
+    "home-no-answer": home('m.startBolus(450, 45, "noAnswer");', None),
+    "home-1-hour": home("chart().hours = 1; {f}"),
+    "home-24-hours": home("chart().hours = 24; {f}"),
+    "home-older-phone": home("m.older = true;", None),
+    "bolus-carbs-empty": pad("bolus"),
     "bolus-carbs": pad("bolus", "45"),
-    "bolus-quote-waiting": result("quoting"),
-    "bolus-units": typed("45") + units("e", 450),
-    "bolus-units-no-carbs": typed("") + units("e", 0),
-    "bolus-sending": result("sending"),
-    "bolus-sent": result("sent"),
-    "bolus-not-sent": result("notSent"),
-    "bolus-no-answer": result("noAnswer"),
-    "bolus-checking": result("checking"),
-    "bolus-canceling": result("canceling"),
-    "bolus-canceled": result("canceled", 45, "        a.delivered = 1200;\n"),
-    "bolus-cancel-no-answer": result("cancelNoAnswer"),
-    "log-carbs": pad("log", "20"),
-    "log-carbs-logging": result("logging", 20),
-    "log-carbs-logged": result("logged", 20),
-    "log-carbs-not-logged": result("notLogged", 20),
-    # Pre-bolus (#31): its quote is 3.08 U to a target of 80; a Finish takes 3.08 U off.
-    "actions-pre-bolus-waiting": actions("inRange", "        phone.startPreBolus(308, 12 * 60);\n"),
-    "actions-pre-bolus-waiting-pump-not-connected": actions("inRange", "        phone.pumpConnected = false;\n        phone.startPreBolus(308, 12 * 60);\n"),
-    "pre-bolus-quote-waiting": result("quoting", 0, "        a.pre = :preBolus;\n"),
-    "pre-bolus-units": quoted(":preBolus") + "        var e = null;\n" + units("e", 308, "q"),
-    "pre-bolus-ended": result("ended", 0, "        a.hundredths = 308;\n"),
-    "finish-carbs": pad("finish", "45"),
-    "finish-units": quoted(":finish") + typed("45") + units("e", 292, "q"),
+    "log-carbs-empty": pad("log"),
+    "bolus": dose("bolus", "45", "464, 450, 14, 450"),
+    "bolus-correction-off-low": dose("bolus", "45", "229, 450, -221, 450", 'm.reading = "low";', "q.notTakenOff = 221;").replace("return [v", "v.dose.toggle(); return [v"),
+    "bolus-no-reading": dose("bolus", "45", "450, 450, null, 0", 'm.reading = "none";'),
+    "bolus-limit": dose("bolus", "300", "2500, 3000, 14, 2500"),
+    "finish": dose("finish", "45", "362, 450, 0, 142", "", "q.preBolusId = \"p\"; q.preBolus = 88; q.offPreBolus = 308;"),
+    "pre-bolus": dose("preBolus", "", "231, 0, null, 0", "", "q.forCarbs = null;"),
+    "suggested": asked("suggestion", 'm.reading = "high"; m.suggest("s", "r", 30);'),
+    "carbs-needed": asked("carbsNeeded", 'm.need("c", "r", 5, 25);'),
+    "carbs-needed-now": asked("carbsNeeded", 'm.reading = "low"; m.need("c", "r", 5, 0);'),
+    "carbs-needed-typed": 'm.need("c", "r", 5, 25); m.push(); var v = new PadView(:needed, null, Dose.of(phone().snapshot().carbsNeeded as Asked)); return [v, new PadDelegate(v)];',
+    "units": dose("bolus", "45", "625, 450, 14, 450").replace("var v = new DoseView(", "var v = new PadView(:units, null, ").replace("DoseDelegate", "PadDelegate"),
+    "quote-waiting": result("quoting"),
+    "sending": result("sending"),
+    "sent": result("sent"),
+    "not-sent": result("notSent"),
+    "not-sent-over": result("notSent", "a.over = true;"),
+    "no-answer": result("noAnswer"),
+    "checking": result("checking"),
+    "canceling": result("canceling"),
+    "canceled": result("canceled", "a.delivered = 1200;"),
+    "cancel-no-answer": result("cancelNoAnswer"),
+    "logging": result("logging"),
+    "logged": result("logged"),
+    "not-logged": result("notLogged"),
+    "pre-bolus-ended": result("ended", "a.hundredths = 308;"),
 }
 
 # The simulator's device window (by its title: the simulator has other, untitled ones), on screen or not (another Space, or covered), so a
@@ -90,8 +158,11 @@ WINDOW = ('import CoreGraphics; let l = CGWindowListCopyWindowInfo(.optionAll, k
           '(b["Height"] as? Double ?? 0) > 400 { print(w["kCGWindowNumber"]!); break } }')
 
 
-def capture(path):
-    wid = subprocess.run(["swift", "-e", WINDOW], capture_output=True, text=True, check=True).stdout.strip()
+def window():
+    return subprocess.run(["swift", "-e", WINDOW], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def capture(wid, path):
     with tempfile.TemporaryDirectory() as d:
         raw = os.path.join(d, "w.png")
         subprocess.run(["screencapture", "-x", "-o", "-l", wid, raw], check=True)
@@ -111,22 +182,41 @@ def capture(path):
 def main():
     key, names = sys.argv[1], sys.argv[2:] or list(STATES)
     os.makedirs(GEN, exist_ok=True)
-    os.makedirs(os.path.join(OUT, "design") if "EVIDENCE_OUT" not in os.environ else OUT, exist_ok=True)
+    os.makedirs(OUT, exist_ok=True)
     jungle = os.path.join(ROOT, "bin", "evidence.jungle")
     open(jungle, "w").write(f"project.manifest = {ROOT}/manifest.xml\nbase.sourcePath = {ROOT}/source;{ROOT}/shared;{ROOT}/test;{GEN}\nbase.resourcePath = {ROOT}/resources\n")
+    cases = "".join(f'            case {i}: {{ System.println("SHOWN {n} " + System.getSystemStats().usedMemory); {STATES[n]} }}\n' for i, n in enumerate(names))
+    start = HEAD.replace("HOLD_MS", str(HOLD_MS)).replace("COUNT", str(len(names))) + cases + "        }\n        return [new WatchUi.View(), new WatchUi.BehaviorDelegate()];\n    }\n}\n"
+    open(os.path.join(GEN, "Start.mc"), "w").write(start)
     prg = os.path.join(ROOT, "bin", "evidence.prg")
-    for name in names:
-        open(os.path.join(GEN, "Start.mc"), "w").write(HEAD + STATES[name] + TAIL)
-        b = subprocess.run([f"{SDK}/bin/monkeyc", "-f", jungle, "-d", "venu445mm", "-t", "-o", prg, "-y", key], capture_output=True, text=True)
-        if "BUILD SUCCESSFUL" not in b.stdout:
-            sys.exit(f"{name}: build failed\n{b.stdout}{b.stderr}")
-        run = subprocess.Popen([f"{SDK}/bin/monkeydo", prg, "venu445mm"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(5)
-        capture(os.path.join(OUT, f"{name}.png"))
-        run.terminate()
-        print(name)
-    if "EVIDENCE_OUT" not in os.environ:
-        subprocess.run([sys.executable, os.path.join(HERE, "design_refs.py"), os.path.join(OUT, "design")], check=True, capture_output=True)
+    b = subprocess.run([f"{SDK}/bin/monkeyc", "-f", jungle, "-d", "venu445mm", "-t", "-o", prg, "-y", key], capture_output=True, text=True)
+    if "BUILD SUCCESSFUL" not in b.stdout + b.stderr:
+        sys.exit(f"build failed\n{b.stdout}{b.stderr}")
+    wid = window()
+    # The console goes to a file: monkeydo holds back what it writes to a pipe.
+    log = os.path.join(ROOT, "bin", "evidence.log")
+    with open(log, "w") as out:
+        run = subprocess.Popen([f"{SDK}/bin/monkeydo", prg, "venu445mm"], stdout=out, stderr=subprocess.STDOUT)
+    taken, start = 0, time.time()
+    while taken < len(names):
+        if time.time() - start > 60 + len(names) * HOLD_MS / 1000:
+            sys.exit("the app stopped naming its screens; is Settings > Glance Launch Mode on Launch in Normal Mode?")
+        shown = [l.split()[1] for l in open(log) if l.startswith("SHOWN ")]
+        if len(shown) == taken:
+            time.sleep(0.05)
+            continue
+        if len(shown) > taken + 1:
+            sys.exit(f"{names[taken]} was missed")
+        time.sleep(0.8)
+        capture(wid, os.path.join(OUT, f"{names[taken]}.png"))
+        print(names[taken], flush=True)
+        taken += 1
+    run.terminate()
+    per = 6
+    sheet = Image.new("RGB", (per * 470 + 16, -(-len(names) // per) * 470 + 16), (24, 26, 30))
+    for i, n in enumerate(names):
+        sheet.paste(Image.open(os.path.join(OUT, f"{n}.png")), (16 + i % per * 470, 16 + i // per * 470))
+    sheet.save(os.path.join(OUT, "all.png"))
 
 
 if __name__ == "__main__":

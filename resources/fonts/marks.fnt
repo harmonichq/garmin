@@ -1,0 +1,18 @@
+info face="marks" size=52 bold=0 italic=0 charset="" unicode=1 stretchH=100 smooth=1 aa=1 padding=0,0,0,0 spacing=0,0 outline=0
+common lineHeight=52 base=52 scaleW=260 scaleH=156 pages=1 packed=0 alphaChnl=1 redChnl=0 greenChnl=0 blueChnl=0
+page id=0 file="marks.png"
+chars count=14
+char id=65 x=0 y=0 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=66 x=52 y=0 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=67 x=104 y=0 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=68 x=156 y=0 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=69 x=208 y=0 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=70 x=0 y=52 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=71 x=52 y=52 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=72 x=104 y=52 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=73 x=156 y=52 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=74 x=208 y=52 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=75 x=0 y=104 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=76 x=52 y=104 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=77 x=104 y=104 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15
+char id=78 x=156 y=104 width=52 height=52 xoffset=0 yoffset=0 xadvance=52 page=0 chnl=15

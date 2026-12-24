@@ -26,7 +26,8 @@ LIT = {
     "Amber": (0xF2CB86, 0xC08A35),
     "Teal": (0xB5E0DF, 0x5E9F9F),
     "Surf": (0x4A4F58, 0x1D1F23),
-    "Tint": (0x2E4A72, 0x15233A),   # a waiting pre-bolus's block
+    "Tint": (0x2E4A72, 0x15233A),   # Suggested and Pre-bolus waiting
+    "Warn": (0x6A2F2A, 0x32140F),   # Carbs needed
     "Dark": (0x23262A, 0x131416),
     "Key": (0x454A53, 0x25282D),
     "KeyDark": (0x2A2D33, 0x17191C),
@@ -39,20 +40,23 @@ GLOW_H = 196  # the glow's circles end at y 195
 # Raised buttons: (width, height, radius, colours). Each is baked with its shadow, 10 px
 # wider on each side and drawn 10 px left and 5 px up of the button.
 BUTTONS = [
-    (200, 104, 30, ["Blue", "Red", "Dark", "Surf", "Tint"]),   # Actions: the three blocks
-    (88, 88, 44, ["Surf"]),                   # Units: minus and plus
-    (300, 92, 46, ["Blue"]),                  # Units: Deliver
+    (159, 56, 28, ["Blue", "Red", "Dark", "Surf"]),   # Home: Bolus (Finish, Cancel, Check) and Log carbs
+    (330, 46, 23, ["Tint", "Warn"]),          # Home: what is asked of him, over the two buttons
+    (84, 84, 42, ["Surf"]),                   # Dose: minus and plus
+    (206, 96, 26, ["Dark"]),                  # Dose: the amount, tapped to type it
+    (300, 80, 40, ["Blue", "Teal", "Red", "Dark"]),   # Dose: Deliver, Log carbs; results: Try again and the like
     (92, 92, 46, ["Teal", "Blue", "Red", "Amber"]),   # Results: the lit circle
-    (300, 90, 45, ["Teal", "Blue"]),          # Results: Try again, Check again
-    (326, 90, 45, ["Red"]),                   # Results: Try again after a cancel
 ]
 
 # A held control is its own picture darkened to this, drawn 2 px lower (pressed look A,
 # design page, 2026-12-17). Each control here gets a "<id>Held" picture.
 HELD = 0.72
-HELD_IDS = ["B200x104Blue", "B200x104Red", "B200x104Surf", "B200x104Tint", "B88x88Surf", "B300x92Blue",
-            "B300x90Teal", "B300x90Blue", "B326x90Red", "Key169", "KeyDark169", "Key112",
-            "BarTeal", "BarBlue", "Carbs36"]
+HELD_IDS = ["B159x56Blue", "B159x56Red", "B159x56Surf", "B330x46Tint", "B330x46Warn", "B84x84Surf", "B206x96Dark",
+            "B300x80Blue", "B300x80Teal", "B300x80Red", "Key169", "KeyDark169", "Key112", "BarTeal", "BarBlue"]
+
+# The keypad's bar while it takes no tap, darkened to this.
+OFF = 0.45
+OFF_IDS = ["BarTeal", "BarBlue"]
 
 # Flat slabs: (id, width, height, radius, colours, edge strength, edge inset, edge width).
 SLABS = [
@@ -148,10 +152,10 @@ def slab(w, h, r, lit, edge, inset, pen):
     return img
 
 
-def held(img):
-    """The held look: every colour darkened, the coverage kept."""
+def darker(img, k):
+    """Every colour darkened to k, the coverage kept."""
     r, g, b, a = img.convert("RGBA").split()
-    dark = Image.merge("RGB", (r, g, b)).point(lambda v: int(v * HELD))
+    dark = Image.merge("RGB", (r, g, b)).point(lambda v: int(v * k))
     out = dark.convert("RGBA")
     out.putalpha(a)
     return out
@@ -167,11 +171,11 @@ def main():
             made.append((f"B{w}x{h}{lit}", button(w, h, r, lit)))
     for name, w, h, r, lit, edge, inset, pen in SLABS:
         made.append((name, slab(w, h, r, lit, edge, inset, pen)))
-    # Log carbs' glyph darkens with its button; tools/icons.py draws the glyph itself.
     shapes = dict(made)
-    shapes["Carbs36"] = Image.open(os.path.join(OUT, "carbs36.png"))
     for name in HELD_IDS:
-        made.append((name + "Held", held(shapes[name])))
+        made.append((name + "Held", darker(shapes[name], HELD)))
+    for name in OFF_IDS:
+        made.append((name + "Off", darker(shapes[name], OFF)))
     xml = ["<drawables>", "    <!-- Written by tools/lit.py. Do not edit by hand. -->"]
     for name, img in made:
         f = f"lit/{name}.png"

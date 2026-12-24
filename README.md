@@ -37,7 +37,7 @@ HARMONIC_KEY=<developer_key.der> tools/simulator-link.sh test
 
 ## Sideload on the Venu 4 45mm
 
-For when Harmonic's phone app (A6) exists. The watch app's id, `0e4c31d8-1388-4543-941f-87c46f1ca7c0`
+The watch app's id, `0e4c31d8-1388-4543-941f-87c46f1ca7c0`
 in `manifest.xml`, is the one the phone app must name to reach it.
 
 1. Build the app for the watch, signed with your own Connect IQ developer key (the `.der` file
@@ -61,9 +61,10 @@ To remove it, delete `harmonic.prg` from `GARMIN/APPS` the same way.
 
 ## Screen pictures
 
-With the simulator open, this captures every screen state beside its design picture into
-`docs/evidence/w1/` (about 20 seconds a state; name states to capture only those):
+With the simulator open, and its **Settings > Glance Launch Mode** on **Launch in Normal Mode**, this
+takes a picture of every screen into `docs/evidence/w7/` in one run (about 2 seconds a screen; name
+screens to take only those):
 
 ```bash
-python3 tools/evidence.py <developer_key.der> [state ...]
+python3 tools/evidence.py <developer_key.der> [screen ...]
 ```

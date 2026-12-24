@@ -112,7 +112,7 @@ module Tests {
         return ok;
     }
 
-    // The last bolus on Actions
+    // The last bolus
 
     (:test)
     function lastBolusShown(logger as Logger) as Boolean {
@@ -145,24 +145,30 @@ module Tests {
         s.bolus = new Bolus("a", 500, 0, "sent");
         s.bolus.running = true;
         ok &= check(logger, "running state", new Status(s).bolusState(), :running);
-        ok &= check(logger, "running line", new Status(s).bolusLine(), "5.00 U bolus sent");
+        ok &= check(logger, "running line", line(s), "Delivering 5.00 U");
         s.bolus.running = false;
         ok &= check(logger, "sent and finished offers Bolus", new Status(s).bolusState(), :none);
-        ok &= check(logger, "finished shows the last bolus", new Status(s).bolusLine(), "Bolus 3.20 U, 40m ago");
+        ok &= check(logger, "finished shows the last bolus", line(s), "Bolus 3.20 U, 40m ago");
         s.bolus = new Bolus("b", 450, 45, "noAnswer");
         ok &= check(logger, "no answer state", new Status(s).bolusState(), :noAnswer);
-        ok &= check(logger, "no answer line", new Status(s).bolusLine(), "4.50 U bolus, no answer");
+        ok &= check(logger, "no answer line", line(s), "4.50 U, no answer");
         s.pump = false;
         ok &= check(logger, "pump not connected keeps Check again", new Status(s).bolusState(), :noAnswer);
         s.pump = true;
         s.bolus = null;
         s.pump = false;
         ok &= check(logger, "pump not connected", new Status(s).bolusState(), :off);
-        ok &= check(logger, "pump not connected keeps the last bolus", new Status(s).bolusLine(), "Bolus 3.20 U, 40m ago");
+        ok &= check(logger, "pump not connected takes the last bolus's line", line(s), "Pump not connected");
         return ok;
     }
 
-    // With the pump not connected, a bolus still going out keeps its line and Cancel bolus.
+    // The home screen's line under the reading.
+    function line(s as Snapshot) as String or Null {
+        var l = HomeView.bolusLine(s);
+        return l == null ? null : l[0];
+    }
+
+    // With the pump not connected, a bolus still going out keeps Cancel.
     (:test)
     function pumpOffKeepsCancel(logger as Logger) as Boolean {
         var ok = true;
@@ -173,7 +179,7 @@ module Tests {
             s.bolus = new Bolus("a", 500, 0, names[i] as String);
             s.bolus.running = true;
             ok &= check(logger, names[i] as String, new Status(s).bolusState(), :running);
-            ok &= check(logger, names[i] + " line", new Status(s).bolusLine(), "5.00 U bolus sent");
+            ok &= check(logger, names[i] + " line", line(s), "Pump not connected");
         }
         return ok;
     }
@@ -198,7 +204,7 @@ module Tests {
 
     (:test)
     function chartHoursStep(logger as Logger) as Boolean {
-        var c = new Chart();
+        var c = new HomeChart();
         var seen = [c.hours];
         for (var i = 0; i < 5; i++) {
             c.next();
@@ -229,22 +235,6 @@ module Tests {
         ok &= check(logger, "usual", c.scale(snap(142, MIN, 0, [])).toString(), [45, 215].toString());
         ok &= check(logger, "high reading widens the top", c.scale(snap(300, MIN, 0, [])).toString(), [45, 305].toString());
         ok &= check(logger, "40 widens the bottom", c.scale(snap(40, MIN, 0, [])).toString(), [35, 215].toString());
-        return ok;
-    }
-
-    (:test)
-    function chartBolusDots(logger as Logger) as Boolean {
-        var ok = true;
-        var c = new Chart();
-        c.hours = 24;
-        // With the chart ending now: 1280 min ago sits left of the "70", 900 and 40 do not,
-        // and 25 hours ago is off the chart.
-        var s = snap(64, 25 * MIN, 2400, [[NOW - 25 * 60 * MIN, 1000], [NOW - 1280 * MIN, 4000], [NOW - 900 * MIN, 6500], [NOW - 40 * MIN, 3200]] as Array<[Number, Number]>);
-        var d = c.dots(s);
-        ok &= check(logger, "kept", d.size(), 2);
-        ok &= check(logger, "first kept is 900 min ago", (d[0] + 0.5).toNumber(), (34 + 380 * (1440 - 900) / 1440.0 + 0.5).toNumber());
-        c.hours = 3;
-        ok &= check(logger, "3 hours keeps only the recent one", c.dots(s).size(), 1);
         return ok;
     }
 
@@ -295,38 +285,47 @@ module Tests {
         return ok;
     }
 
+    // A plain bolus's dose of this many hundredths, as an older phone quotes it.
+    function dose(carbs as String, hundredths as Number) as Dose {
+        var a = new Answer("q", "");
+        a.hundredths = hundredths;
+        return Dose.quoted(:bolus, typed(carbs), a);
+    }
+
     (:test)
-    function unitsAdjust(logger as Logger) as Boolean {
-        var ok = true;
-        var d = new Dose(670);
-        ok &= check(logger, "the quote as sent", d.text(), "6.70");
+    function doseAdjusts(logger as Logger) as Boolean {
+        var s = new Snapshot();
+        var d = dose("", 671);
+        var ok = check(logger, "the quote as sent", d.amount(), 671);
         d.plus();
-        ok &= check(logger, "plus a hundredth", d.text(), "6.71");
-        ok &= check(logger, "held in hundredths", d.hundredths(), 671);
+        ok &= check(logger, "plus 0.10 U", d.amount(), 681);
         d.minus();
         d.minus();
-        ok &= check(logger, "minus a hundredth", d.text(), "6.69");
-        d = new Dose(6);
+        ok &= check(logger, "minus 0.10 U", d.amount(), 661);
+        d = dose("", 12);
         d.minus();
         d.minus();
-        ok &= check(logger, "minus stops at the pump's 0.05 U", d.text(), "0.05");
-        ok &= check(logger, "0.05 U can be delivered", d.deliverable(), true);
-        d = new Dose(3);
-        ok &= check(logger, "a quote under 0.05 U as sent", d.text(), "0.03");
-        ok &= check(logger, "under 0.05 U cannot be delivered", d.deliverable(), false);
+        ok &= check(logger, "minus stops at the pump's 0.05 U", d.amount(), 5);
+        ok &= check(logger, "0.05 U can be delivered", d.ready(s), true);
+        d = dose("", 3);
+        ok &= check(logger, "under 0.05 U cannot", d.ready(s), false);
         d.minus();
-        ok &= check(logger, "minus does nothing under 0.05 U", d.text(), "0.03");
+        ok &= check(logger, "minus does nothing under 0.05 U", d.amount(), 3);
+        ok &= check(logger, "nor can a zero quote", dose("", 0).ready(s), false);
+        d = dose("", 2495);
         d.plus();
         d.plus();
-        ok &= check(logger, "plus steps up to 0.05 U", d.text(), "0.05");
-        ok &= check(logger, "a zero quote", new Dose(0).deliverable(), false);
-        d = new Dose(2499);
-        d.plus();
-        d.plus();
-        ok &= check(logger, "never above the pump's 25 U", d.text(), "25.00");
-        ok &= check(logger, "a big quote is held to 25 U", new Dose(3100).text(), "25.00");
+        ok &= check(logger, "never above the pump's 25 U", d.amount(), 2500);
+        ok &= check(logger, "which can be delivered", d.ready(s), true);
+        d = dose("400", 3100);
+        ok &= check(logger, "a bigger quote is held to 25 U", d.amount(), 2500);
+        ok &= check(logger, "and is not delivered", d.ready(s), false);
+        ok &= check(logger, "saying so", (d.fact(s) as Array)[0], "Limit 25 U");
+        d.minus();
+        ok &= check(logger, "until he changes it", d.ready(s), true);
         return ok;
     }
+
 
     // Requests, through the screens that send them. The watch's phone talks to the
     // made-up phone over the link; it never answers by itself here, and answerNext()
@@ -341,6 +340,8 @@ module Tests {
     function quiet() as MadeUp {
         Application.Storage.deleteValue("bolus");
         Application.Storage.deleteValue("sent");
+        Application.Storage.deleteValue("told-bolus");
+        Application.Storage.deleteValue("told-carbs");
         forget();
         var p = new MadeUp();
         p.answerMs = 0;
@@ -358,19 +359,19 @@ module Tests {
     (:test)
     function quoteInHundredths(logger as Logger) as Boolean {
         var p = quiet();
-        var d = new PadDelegate(new PadView(:bolus, typed("45")));
+        var d = new PadDelegate(new PadView(:bolus, typed("45"), null));
         d.tap(227, 410);
         var v = d.opened as ResultView;
         v.onShow();
         p.answerNext();
-        var u = v.next as UnitsView;
-        var ok = check(logger, "quote shown as sent", u.dose.text(), "4.50");
-        var ud = new UnitsDelegate(u);
-        ud.tap(382, 194);
-        ud.tap(227, 356);
+        var u = v.next as DoseView;
+        var ok = check(logger, "quote shown as sent", u.dose.amount(), 450);
+        var ud = new DoseDelegate(u);
+        ud.tap(382, 222);
+        ud.tap(227, 352);
         var b = p.asked[1] as Array;
         ok &= check(logger, "asked", kinds(p), "quote bolus ");
-        ok &= check(logger, "bolus sent in hundredths", b[2], 451);
+        ok &= check(logger, "bolus sent in hundredths", b[2], 460);
         ok &= check(logger, "with its carbs", b[3], 45);
         return ok;
     }
@@ -378,10 +379,10 @@ module Tests {
     (:test)
     function correctionWithoutCarbs(logger as Logger) as Boolean {
         var p = quiet();
-        var d = new PadDelegate(new PadView(:bolus, typed("")));
+        var d = new PadDelegate(new PadView(:bolus, typed(""), null));
         d.tap(227, 410);
         var ok = check(logger, "Next asks for 0 g", (p.asked[0] as Array)[2], 0);
-        var l = new PadDelegate(new PadView(:log, typed("")));
+        var l = new PadDelegate(new PadView(:log, typed(""), null));
         l.tap(227, 410);
         ok &= check(logger, "Log still needs carbs", p.asked.size(), 1);
         return ok;
@@ -407,7 +408,7 @@ module Tests {
         p.answerNext();
         ok &= check(logger, "a late quote is ignored", a.kind, :quoteNoAnswer);
 
-        var d = new PadDelegate(new PadView(:bolus, typed("45")));
+        var d = new PadDelegate(new PadView(:bolus, typed("45"), null));
         d.tap(227, 410);
         var v = d.opened as ResultView;
         v.onShow();
@@ -420,7 +421,7 @@ module Tests {
     (:test)
     function quoteWaitEnds(logger as Logger) as Boolean {
         quiet();
-        var d = new PadDelegate(new PadView(:bolus, typed("45")));
+        var d = new PadDelegate(new PadView(:bolus, typed("45"), null));
         d.tap(227, 410);
         var v = d.opened as ResultView;
         var ok = check(logger, "Next shows a wait", v.ask.waiting(), true);
@@ -438,14 +439,14 @@ module Tests {
     function bolusRechecked(logger as Logger) as Boolean {
         var p = quiet();
         p.startBolus(500, 50, "sent");
-        var u = new UnitsDelegate(new UnitsView(typed("45"), new Dose(450), new Ask(:quoted)));
-        u.tap(227, 356);
+        var u = new DoseDelegate(new DoseView(dose("45", 450)));
+        u.tap(227, 352);
         var ok = check(logger, "Deliver sends nothing", kinds(p), "");
         var a = new Ask(:notSent);
         a.hundredths = 450;
         a.retry();
         ok &= check(logger, "Try again sends nothing", kinds(p), "");
-        ok &= check(logger, "and goes back to Actions", a.kind, :gone);
+        ok &= check(logger, "and goes back home", a.kind, :gone);
         return ok;
     }
 
@@ -461,7 +462,7 @@ module Tests {
         var s = restarted.snapshot();
         var ok = check(logger, "the bolus is still there", s.bolus != null && (s.bolus as Bolus).id.equals(a.bolusId), true);
         ok &= check(logger, "with its carbs", (s.bolus as Bolus).carbs, 30);
-        ok &= check(logger, "Actions shows Check again", new Status(s).bolusState(), :noAnswer);
+        ok &= check(logger, "the home screen shows Check", new Status(s).bolusState(), :noAnswer);
         Application.Storage.setValue("sent", ["old", 450, 30, s.now - 71]);
         ok &= check(logger, "forgotten 70 s after sending", new Phone(new MadeUp()).snapshot().bolus, null);
         return ok;
@@ -476,7 +477,7 @@ module Tests {
         var s = new Phone(new MadeUp()).snapshot();
         var ok = check(logger, "still there", s.bolus != null && (s.bolus as Bolus).id.equals("v1"), true);
         ok &= check(logger, "4.5 U is 450 hundredths", (s.bolus as Bolus).hundredths, 450);
-        ok &= check(logger, "Actions shows Check again", new Status(s).bolusState(), :noAnswer);
+        ok &= check(logger, "the home screen shows Check", new Status(s).bolusState(), :noAnswer);
         ok &= check(logger, "the old entry is gone", Application.Storage.getValue("bolus"), null);
         ok &= check(logger, "kept after another restart", new Phone(new MadeUp()).snapshot().bolus != null, true);
         return ok;
@@ -828,8 +829,8 @@ module Tests {
     function checkAgainKeepsCarbs(logger as Logger) as Boolean {
         var p = quiet();
         p.startBolus(450, 30, "noAnswer");
-        var a = new ActionsView();
-        new PageDelegate(1, a).tap(122, 252);
+        var a = new HomeView();
+        new HomeDelegate(a).tap(143, 364);
         return check(logger, "check carries the bolus's carbs", (a.opened as Ask).grams, 30);
     }
 
@@ -837,38 +838,36 @@ module Tests {
     function oneRequestPerScreen(logger as Logger) as Boolean {
         var p = quiet();
         var ok = true;
-        var pad = new PadDelegate(new PadView(:bolus, typed("45")));
+        var pad = new PadDelegate(new PadView(:bolus, typed("45"), null));
         pad.tap(227, 410);
         pad.tap(227, 410);
         ok &= check(logger, "Next twice", kinds(p), "quote ");
-        var units = new UnitsDelegate(new UnitsView(typed("45"), new Dose(450), new Ask(:quoted)));
-        units.tap(227, 356);
-        units.tap(227, 356);
+        var units = new DoseDelegate(new DoseView(dose("45", 450)));
+        units.tap(227, 352);
+        units.tap(227, 352);
         ok &= check(logger, "Deliver twice", kinds(p), "quote bolus ");
-        var log = new PadDelegate(new PadView(:log, typed("20")));
+        var log = new PadDelegate(new PadView(:log, typed("20"), null));
         log.tap(227, 410);
         log.tap(227, 410);
         ok &= check(logger, "Log twice", kinds(p), "quote bolus carbs ");
         p = quiet();
-
-        p = quiet();
         p.startBolus(450, 45, "sent");
-        var actions = new PageDelegate(1, new ActionsView());
-        actions.tap(122, 252);
-        actions.tap(122, 252);
-        ok &= check(logger, "Cancel bolus twice", kinds(p), "cancel ");
+        var actions = new HomeDelegate(new HomeView());
+        actions.tap(143, 364);
+        actions.tap(143, 364);
+        ok &= check(logger, "Cancel twice", kinds(p), "cancel ");
         p = quiet();
         p.startBolus(450, 45, "noAnswer");
-        actions = new PageDelegate(1, new ActionsView());
-        actions.tap(122, 252);
-        actions.tap(122, 252);
-        ok &= check(logger, "Check again twice", kinds(p), "check ");
+        actions = new HomeDelegate(new HomeView());
+        actions.tap(143, 364);
+        actions.tap(143, 364);
+        ok &= check(logger, "Check twice", kinds(p), "check ");
         p = quiet();
-        var view = new ActionsView();
-        actions = new PageDelegate(1, view);
-        actions.tap(122, 252);
+        var view = new HomeView();
+        actions = new HomeDelegate(view);
+        actions.tap(143, 364);
         var pad1 = view.opened;
-        actions.tap(122, 252);
+        actions.tap(143, 364);
         ok &= check(logger, "Bolus twice opens one keypad", pad1 instanceof PadView && view.opened == pad1, true);
         ok &= check(logger, "and asks nothing", p.asked.size(), 0);
 
@@ -885,37 +884,13 @@ module Tests {
         return ok;
     }
 
-    // Swiping turns between Glucose and Actions, one slide at a time, and taps reach
-    // the page turned to.
-    (:test)
-    function pagesTurn(logger as Logger) as Boolean {
-        quiet();
-        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
-        var v = new PagesView();
-        var d = new PagesDelegate(v);
-        v.onUpdate(bdc);
-        d.onNextPage();
-        var ok = check(logger, "next is Actions", v.page, 1);
-        ok &= check(logger, "sliding", v.sliding(), true);
-        d.onPreviousPage();
-        ok &= check(logger, "no second turn mid-slide", v.page, 1);
-        v.slid();
-        ok &= check(logger, "slide over", v.sliding(), false);
-        d.onPreviousPage();
-        ok &= check(logger, "back to Glucose", v.page, 0);
-        v.slid();
-        v.onHide();
-        return ok;
-    }
-
-    // At start Glucose shows the reading first, then the chart's line, then the whole
-    // chart, each asking for the next at once; it never leaves the chart for later again.
+    // At start the home screen shows the reading first, then the whole chart, asking for the next at once; it never leaves the chart for later again.
     (:test)
     function readingBeforeChart(logger as Logger) as Boolean {
         quiet();
         app().chart = null;
         var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
-        var g = new GlucoseView();
+        var g = new HomeView();
         var now = Time.now().value();
         g.onUpdate(bdc);
         var ok = check(logger, "first draw asks to be drawn again at once", g.until <= now + 1, true);
@@ -929,38 +904,10 @@ module Tests {
         return ok;
     }
 
-    // A swipe starts with nothing left to draw: once Glucose settles and the work ahead
-    // has drawn Actions, the slide starts at once, and the page shows again as a copy.
+    // Sending a bolus, and letting a saved one go, each change what the home screen
+    // shows, so each counts as a change.
     (:test)
-    function swipeStartsDrawn(logger as Logger) as Boolean {
-        quiet();
-        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
-        var v = new PagesView();
-        var d = new PagesDelegate(v);
-        v.onUpdate(bdc);
-        v.onUpdate(bdc);   // with the chart
-        v.ahead();         // Actions, drawn ahead
-        v.ahead();         // the keypad-to-be's pictures, loaded ahead
-        var t0 = System.getTimer();
-        d.onNextPage();
-        var t = System.getTimer() - t0;
-        var ok = check(logger, "sliding", v.sliding(), true);
-        logger.debug("Swipe start: " + t + " ms");
-        ok &= check(logger, "the swipe starts under 30 ms", t < 30, true);
-        v.slid();
-        t0 = System.getTimer();
-        v.onUpdate(bdc);
-        t = System.getTimer() - t0;
-        logger.debug("Actions after the slide: " + t + " ms");
-        ok &= check(logger, "Actions shows again as a copy, under 30 ms", t < 30, true);
-        v.onHide();
-        return ok;
-    }
-
-    // Sending a bolus, and letting a saved one go, each change what Actions shows, so
-    // each counts as a change: Actions' picture is drawn again, never left as it was.
-    (:test)
-    function sendsRedrawActions(logger as Logger) as Boolean {
+    function sendsAreChanges(logger as Logger) as Boolean {
         quiet();
         var before = phone().version;
         var a = new Ask(:sending);
@@ -983,7 +930,7 @@ module Tests {
     function heldKeyOverStillKeypad(logger as Logger) as Boolean {
         quiet();
         var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
-        var pv = new PadView(:bolus, new Entry());
+        var pv = new PadView(:bolus, new Entry(), null);
         pv.onUpdate(bdc);
         pv.held = 4;
         var t0 = System.getTimer();
@@ -1008,25 +955,26 @@ module Tests {
         quiet();
         var ok = true;
         var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
-        var view = new ActionsView();
-        var actions = new PageDelegate(1, view);
+        var view = new HomeView();
+        var home = new HomeDelegate(view);
         view.onUpdate(bdc);
-        actions.touch(227, 365);
+        view.onUpdate(bdc);
+        home.touch(310, 364);
         ok &= check(logger, "Log carbs held", view.held, :log);
         ok &= check(logger, "not yet opened", view.opened, null);
         var t0 = System.getTimer();
         view.onUpdate(bdc);
         var t = System.getTimer() - t0;
         view.onHide();
-        logger.debug("Actions with Log carbs held: " + t + " ms");
-        ok &= check(logger, "held Actions under 150 ms", t < 150, true);
-        actions.flash.done();
+        logger.debug("Home with Log carbs held: " + t + " ms");
+        ok &= check(logger, "held home under 150 ms", t < 150, true);
+        home.flash.done();
         ok &= check(logger, "then normal", view.held, null);
         ok &= check(logger, "and Log carbs opened", view.opened instanceof PadView, true);
-        actions.touch(227, 180);
+        home.touch(227, 90);
         ok &= check(logger, "a tap on no button shows nothing held", view.held, null);
 
-        var pv = new PadView(:log, new Entry());
+        var pv = new PadView(:log, new Entry(), null);
         var pad = new PadDelegate(pv);
         pad.touch(227, 180);
         ok &= check(logger, "key 5 held", pv.held, 4);
@@ -1042,16 +990,16 @@ module Tests {
         pad.flash.done();
         ok &= check(logger, "Log acted", pad.opened != null, true);
 
-        var uv = new UnitsView(typed("45"), new Dose(450), new Ask(:quoted));
-        var units = new UnitsDelegate(uv);
-        units.touch(72, 194);
+        var uv = new DoseView(dose("45", 450));
+        var units = new DoseDelegate(uv);
+        units.touch(72, 222);
         ok &= check(logger, "minus held", uv.held, :minus);
-        units.touch(382, 194);
+        units.touch(382, 222);
         ok &= check(logger, "plus held", uv.held, :plus);
         units.flash.done();
-        ok &= check(logger, "minus then plus", uv.dose.text(), "4.50");
-        units.touch(227, 356);
-        ok &= check(logger, "Deliver held", uv.held, :deliver);
+        ok &= check(logger, "minus then plus", uv.dose.amount(), 450);
+        units.touch(227, 352);
+        ok &= check(logger, "Deliver held", uv.held, :foot);
 
         var rv = new ResultView(new Ask(:notSent));
         var r = new ResultDelegate(rv);
@@ -1062,32 +1010,6 @@ module Tests {
         var sent = new ResultView(new Ask(:sent));
         new ResultDelegate(sent).touch(227, 356);
         ok &= check(logger, "Sent to pump has no button", sent.held, false);
-        return ok;
-    }
-
-    // Swiping back and forth many times leaves Glucose's chart drawn from its picture:
-    // a redraw at 24 hours stays under 150 ms, which only the picture is fast enough for.
-    (:test)
-    function swipesKeepTheChart(logger as Logger) as Boolean {
-        quiet();
-        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
-        chart().hours = 24;
-        var v = new PagesView();
-        var d = new PagesDelegate(v);
-        v.onUpdate(bdc);
-        for (var i = 0; i < 30; i++) {
-            if (i % 2 == 0) { d.onNextPage(); } else { d.onPreviousPage(); }
-            v.slid();
-            v.onUpdate(bdc);
-        }
-        var ok = check(logger, "back on Glucose", v.page, 0);
-        var t0 = System.getTimer();
-        v.glucose.onUpdate(bdc);
-        var t = System.getTimer() - t0;
-        logger.debug("Glucose at 24 hours after 30 swipes: " + t + " ms");
-        ok &= check(logger, "chart from its picture, under 150 ms", t < 150, true);
-        v.onHide();
-        chart().hours = 3;
         return ok;
     }
 
@@ -1330,7 +1252,7 @@ module Tests {
         ok &= check(logger, "from 3 hours before the last", g.readings[36][0] - g.readings[0][0], 3 * 3600);
         app().phone = new Phone(new MadeUp());
         ok &= check(logger, "the app opens on 3 hours", phone().snapshot().readings.size(), 37);
-        var d = new PageDelegate(0, new ActionsView());
+        var d = new HomeDelegate(new HomeView());
         d.tap(227, 250);
         ok &= check(logger, "a tap for more hours reads the day", phone().snapshot().readings.size(), day);
         ok &= check(logger, "and shows 6 hours", chart().hours, 6);
@@ -1504,7 +1426,7 @@ module Tests {
         ok &= check(logger, "other carbs: ignored", a.kind, :quoting);
         p.deliver({"v" => 2, "type" => "quote", "id" => id, "units" => 450, "carbs" => 45});
         ok &= check(logger, "quoted", a.kind, :quoted);
-        ok &= check(logger, "in hundredths", a.hundredths, 450);
+        ok &= check(logger, "in hundredths", (a.quote as Answer).hundredths, 450);
         return ok;
     }
 
@@ -1664,8 +1586,8 @@ module Tests {
         return ok;
     }
 
-    // A page draws fast enough to swipe, and the keypad to type: after its first draw,
-    // each redraw of Glucose, Actions (no-state screen) and the Log carbs keypad takes
+    // A page draws fast enough, and the keypad to type: after its first draw,
+    // each redraw of the home screen (with no state) and the Log carbs keypad takes
     // under 150 ms in the simulator.
     (:test)
     function screensDrawFast(logger as Logger) as Boolean {
@@ -1673,40 +1595,33 @@ module Tests {
         forget();
         app().phone = new Phone(new MadeUp());
         var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
-        var g = new GlucoseView();
-        var a = new ActionsView();
+        var g = new HomeView();
         g.onUpdate(bdc);
         g.onUpdate(bdc);   // the first draw leaves the chart for this one
-        a.onUpdate(bdc);
         var t0 = System.getTimer();
         g.onUpdate(bdc);
         var tg = System.getTimer() - t0;
-        t0 = System.getTimer();
-        a.onUpdate(bdc);
-        var ta = System.getTimer() - t0;
         g.onHide();
-        a.onHide();
         // A key press on the Log carbs keypad redraws it with the new carbs.
-        var pad = new PadView(:log, new Entry());
+        var pad = new PadView(:log, new Entry(), null);
         pad.onUpdate(bdc);
         pad.entry.press("4");
         t0 = System.getTimer();
         pad.onUpdate(bdc);
         var tp = System.getTimer() - t0;
-        logger.debug("Glucose " + tg + " ms, Actions " + ta + " ms, keypad " + tp + " ms");
-        var ok = check(logger, "Glucose under 150 ms", tg < 150, true);
-        ok &= check(logger, "Actions under 150 ms", ta < 150, true);
+        logger.debug("Home " + tg + " ms, keypad " + tp + " ms");
+        var ok = check(logger, "home under 150 ms", tg < 150, true);
         ok &= check(logger, "keypad under 150 ms", tp < 150, true);
         return ok;
     }
 
-    // Glucose with a day of readings redraws fast enough to swipe, at 3 and at 24 hours:
+    // The home screen with a day of readings redraws fast, at 3 and at 24 hours:
     // after its first draw, each redraw takes under 150 ms in the simulator.
     (:test)
     function chartRedrawsFast(logger as Logger) as Boolean {
         quiet();
         var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
-        var g = new GlucoseView();
+        var g = new HomeView();
         var ok = check(logger, "a day of readings", phone().snapshot().readings.size() >= 288, true);
         var spans = [3, 24];
         g.onUpdate(bdc);   // the reading alone: the chart comes on the next draw
@@ -1716,7 +1631,7 @@ module Tests {
             var t0 = System.getTimer();
             g.onUpdate(bdc);
             var t = System.getTimer() - t0;
-            logger.debug("Glucose at " + spans[i] + " hours: " + t + " ms");
+            logger.debug("Home at " + spans[i] + " hours: " + t + " ms");
             ok &= check(logger, spans[i] + " hours under 150 ms", t < 150, true);
         }
         g.onHide();
@@ -1724,7 +1639,7 @@ module Tests {
         return ok;
     }
 
-    // Glucose opens fast (see readingBeforeChart): in the simulator the reading's draw
+    // The home screen opens fast (see readingBeforeChart): in the simulator the reading's draw
     // takes under 40 ms and the chart's under 150 ms, and the draw after only copies
     // the chart's picture.
     (:test)
@@ -1733,7 +1648,7 @@ module Tests {
         app().phone = new Phone(new MadeUp());
         app().chart = null;
         var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
-        var g = new GlucoseView();
+        var g = new HomeView();
         var t0 = System.getTimer();
         g.onUpdate(bdc);
         var tReading = System.getTimer() - t0;
@@ -1744,7 +1659,7 @@ module Tests {
         g.onUpdate(bdc);
         var tAgain = System.getTimer() - t0;
         g.onHide();
-        logger.debug("Glucose opening: reading " + tReading + " ms, chart " + tChart + " ms, redraw " + tAgain + " ms");
+        logger.debug("Home opening: reading " + tReading + " ms, chart " + tChart + " ms, redraw " + tAgain + " ms");
         var ok = check(logger, "the reading under 40 ms", tReading < 40, true);
         ok &= check(logger, "the chart under 150 ms", tChart < 150, true);
         ok &= check(logger, "the chart is not drawn a second time", tAgain < tChart, true);
@@ -1811,25 +1726,25 @@ module Tests {
 
     // Pre-bolus (design: Pre-bolus, Finish, the X)
 
-    // Pre-bolus asks the phone for a pre-bolus quote, shows its units with the target,
-    // and Deliver sends a pre-bolus with the quote's target and Below target.
+    // Pre-bolus, on the Bolus keypad until a number is typed, asks the phone for a
+    // pre-bolus quote; Deliver sends a pre-bolus with the quote's target and Below target.
     (:test)
     function preBolusQuotesAndSends(logger as Logger) as Boolean {
         var p = quiet();
-        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
-        var view = new ActionsView();
-        new PageDelegate(1, view).tap(332, 252);
-        var q = view.opened as Ask;
-        var ok = check(logger, "asks a pre-bolus quote", kinds(p), "preBolusQuote ");
+        var pad = new PadDelegate(new PadView(:bolus, typed("4"), null));
+        pad.tap(227, 72);
+        var ok = check(logger, "gone once a number is typed", pad.opened, null);
+        pad = new PadDelegate(new PadView(:bolus, new Entry(), null));
+        pad.tap(227, 72);
+        var r = pad.opened as ResultView;
+        ok &= check(logger, "asks a pre-bolus quote", kinds(p), "preBolusQuote ");
         ok &= check(logger, "with no carbs", (p.sent[p.sent.size() - 1] as Dictionary)["carbs"], 0);
+        r.onShow();
         p.answerNext();
-        ok &= check(logger, "quoted", q.kind, :quoted);
-        ok &= check(logger, "its units", q.hundredths, 308);
-        ok &= check(logger, "its target", q.target, 80);
-        var uv = new UnitsView(null, new Dose(q.hundredths), q);
-        uv.onUpdate(bdc);
-        uv.onHide();
-        new UnitsDelegate(uv).tap(227, 356);
+        var dv = r.next as DoseView;
+        ok &= check(logger, "a pre-bolus", dv.dose.job, :preBolus);
+        ok &= check(logger, "its units", dv.dose.amount(), 308);
+        new DoseDelegate(dv).tap(227, 352);
         var m = p.sent[p.sent.size() - 1] as Dictionary;
         ok &= check(logger, "Deliver sends a bolus", m["type"], "bolus");
         ok &= check(logger, "named a pre-bolus", m["kind"], "preBolus");
@@ -1842,35 +1757,26 @@ module Tests {
         return ok;
     }
 
-    // Once its bolus has gone in, Actions' line names the waiting pre-bolus.
-    (:test)
-    function actionsNamesThePreBolus(logger as Logger) as Boolean {
-        var p = quiet();
-        p.startPreBolus(308, 12 * 60);
-        return check(logger, "the line", new Status(p.snapshot()).bolusLine(), "Pre-bolus 3.08 U, 12m ago");
-    }
-
     // While a pre-bolus waits, Bolus reads Finish and opens the Finish keypad; its quote
     // takes the pre-bolus off, and Deliver names the Finish.
     (:test)
     function finishTakesThePreBolusOff(logger as Logger) as Boolean {
         var p = quiet();
         p.startPreBolus(308, 12 * 60);
-        var view = new ActionsView();
-        new PageDelegate(1, view).tap(122, 252);
+        var view = new HomeView();
+        new HomeDelegate(view).tap(143, 364);
         var ok = check(logger, "Finish opens its keypad", (view.opened as PadView).kind, :finish);
-        var pad = new PadDelegate(new PadView(:finish, typed("60")));
+        var pad = new PadDelegate(new PadView(:finish, typed("60"), null));
         pad.tap(227, 410);
         var r = pad.opened as ResultView;
         ok &= check(logger, "Next asks a quote", kinds(p), "quote ");
+        r.onShow();
         p.answerNext();
-        var q = r.ask;
-        ok &= check(logger, "the quote is a Finish", q.pre, :finish);
-        ok &= check(logger, "taking off the pre-bolus", q.takenOff, 308);
-        ok &= check(logger, "its units already less it", q.hundredths, 292);
-        var uv = new UnitsView(typed("60"), new Dose(q.hundredths), q);
-        var ud = new UnitsDelegate(uv);
-        ud.tap(227, 356);
+        var d = (r.next as DoseView).dose;
+        ok &= check(logger, "the quote is a Finish", d.job, :finish);
+        ok &= check(logger, "taking off the pre-bolus", d.takenOff(), 308);
+        ok &= check(logger, "its units already less it", d.amount(), 292);
+        new DoseDelegate(r.next as DoseView).tap(227, 352);
         var m = p.sent[p.sent.size() - 1] as Dictionary;
         ok &= check(logger, "Deliver names the Finish", m["kind"], "finish");
         ok &= check(logger, "and its pre-bolus", m["preBolusId"], (p.preBolus as Array)[0]);
@@ -1880,14 +1786,14 @@ module Tests {
         return ok;
     }
 
-    // The X ends a waiting pre-bolus at once; Undo brings it back. Neither waits for the phone.
+    // The X on Pre-bolus waiting ends it at once; Undo brings it back. Neither waits for the phone.
     (:test)
     function xEndsAndUndoBringsBack(logger as Logger) as Boolean {
         var p = quiet();
         p.startPreBolus(308, 5 * 60);
         var id = (p.preBolus as Array)[0];
-        var view = new ActionsView();
-        new PageDelegate(1, view).tap(332, 252);
+        var view = new HomeView();
+        new HomeDelegate(view).tap(363, 303);
         var e = view.opened as Ask;
         var ok = check(logger, "X sent", kinds(p), "endPreBolus ");
         ok &= check(logger, "for that pre-bolus", (p.asked[0] as Array)[1], id);
@@ -1896,7 +1802,7 @@ module Tests {
         ok &= check(logger, "it no longer shows", phone().snapshot().preBolus, null);
         e.retry();
         ok &= check(logger, "Undo sent", kinds(p), "endPreBolus undoEndPreBolus ");
-        ok &= check(logger, "back to Actions", e.kind, :gone);
+        ok &= check(logger, "back home", e.kind, :gone);
         ok &= check(logger, "it waits again", p.snapshot().preBolus != null, true);
         return ok;
     }
@@ -1910,25 +1816,6 @@ module Tests {
         p.startPreBolus(308, 30 * 60);
         ok &= check(logger, "at 30 minutes", p.snapshot().preBolus, null);
         return ok;
-    }
-
-    // Actions draws each pre-bolus look under 150 ms: waiting, and with the pump not connected.
-    (:test)
-    function preBolusActionsDraw(logger as Logger) as Boolean {
-        var p = quiet();
-        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
-        var a = new ActionsView();
-        p.startPreBolus(308, 12 * 60);
-        a.onUpdate(bdc);
-        var t0 = System.getTimer();
-        a.onUpdate(bdc);
-        var t = System.getTimer() - t0;
-        p.pumpConnected = false;
-        p.push();
-        a.onUpdate(bdc);
-        a.onHide();
-        logger.debug("Actions with a pre-bolus waiting: " + t + " ms");
-        return check(logger, "under 150 ms", t < 150, true);
     }
 }
 

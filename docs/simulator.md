@@ -46,7 +46,17 @@ Timings slow by about five times on a second test run in the same simulator, for
 
    The script starts the emulator (`emulator-5620`), installs Harmonic, and opens its watch simulator screen. It forwards port 7381 to the emulator and starts the simulator.
 3. Pick **adb Connection > Start** in the simulator's menu bar when the script asks. Garmin's docs call the menu "Connection"; SDK 9.3.1 calls it "adb Connection". The script waits for Harmonic to log `Simulator connected`, then runs the watch app.
-4. Drive the watch in the simulator: swipe up to Actions, Bolus, type carbs, Next, Deliver, Cancel bolus.
+4. Drive the watch in the simulator: Bolus, type carbs, Next, Deliver, Cancel.
+
+   To have Harmonic suggest a bolus or ask for carbs, from a reading taken at once (`bolus`, `carbs` or `nothing`):
+
+   ```bash
+   adb -s emulator-5620 shell am start -f 0x10008000 -n com.harmonichq.android/com.harmonichq.watch.simulator.WatchSimulatorActivity --es asks bolus
+   ```
+
+   Without `-f 0x10008000` nothing happens: the screen is already open, and Harmonic reads `asks` only when it opens.
+   To see what a silent phone does, pause Harmonic with `adb -s emulator-5620 shell run-as com.harmonichq.android kill -STOP <its pid>`, and resume it with `-CONT`. Messages sent while it is paused arrive together, and only the first was read (2026-12-23).
+
 5. Read the phone's side:
 
    ```bash
@@ -62,7 +72,7 @@ Timings slow by about five times on a second test run in the same simulator, for
 * In tethered mode Harmonic listens on port 7381 inside the emulator. `adb forward tcp:7381 tcp:7381` joins it to the Mac, and **adb Connection > Start** makes the simulator connect to it.
 * The tethered SDK labels every message from the simulator with an empty app id. Harmonic listens under that id in simulator mode. Under the watch app's own id it heard nothing.
 * The tethered SDK holds each message about 7 seconds ("Simulating BLE"), so every answer on the watch takes 7 to 15 seconds.
-* The simulated pump delivers 0.05 U a second, so a 1.30 U bolus runs 26 seconds. Tap Cancel bolus as soon as it shows.
+* The simulated pump delivers 0.05 U a second, so a 1.30 U bolus runs 26 seconds. Tap Cancel as soon as it shows.
 
 ## When the simulator goes quiet
 
@@ -73,6 +83,14 @@ Timings slow by about five times on a second test run in the same simulator, for
 **Fix.** Quit the simulator by pid and start again in Garmin's order: Harmonic first, then the port forward, then the simulator, then **adb Connection > Start**, then `monkeydo`. `up` always goes in that order and restarts Harmonic itself. Never reinstall or stop Harmonic while the simulator is connected; run `down` first.
 
 **Check first.** Run `tools/simulator-link.sh status`. It shows every simulator process, who holds port 1234 (the simulator's) and port 7381 (the adb forward), and the emulator lock. A port held by a process that should be gone (a leftover `simulator` or `adb`) is the next cause to rule out: quit it by pid if you started it.
+
+**Also seen on 2026-12-23.** After a test program crashed, the simulator showed only Garmin's "IQ!" and ran nothing more until it was restarted.
+
+**The picture freezes while the phone's log goes on.** Seen three times on 2026-12-23, always linked: twice as a tap changed the screen, once as the app opened. A `sample` of the simulator showed its main thread and two others each waiting for a lock, the same way every time. The app's own code had finished drawing. Theory: a race inside the simulator between a phone message and a screen change; the made-up phone never froze it, and the same tap worked once it fell about two seconds after a message. Run `down` and `up` again.
+
+**The closed app cannot hear the phone here.** The simulator unloads an app when it closes. To run the closed app's part, build a throwaway copy that keeps the background listener registered while it is open.
+
+**The glance shows instead of the app.** Set **Settings > Glance Launch Mode > Launch in Normal Mode** in the simulator's menu bar.
 
 ## Why the dialogs came before
 
