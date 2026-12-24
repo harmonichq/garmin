@@ -142,6 +142,10 @@ Not covered by the lock, and not yet seen by Connor.
 - With a phone from before harmonichq/android#316 there is no Correction row, forecast or anything asked, and carbs on board show "–".
 - Open on a notification goes to what stands now, with today's amount. With nothing standing it goes to the home screen.
 
+Changed on 2026-12-23, after Connor saw the build (passed on by the coordinator):
+- The app's icon is the phone app's: its dark H on light blue. Connor called the white "+g" ugly.
+- The arrow, tick, cross, clock, minus and plus have lines of one even width. Connor did not like that they looked like dots joined by lines. `tools/marks.py` draws them.
+
 ## What the build needed first
 - From the phone, new in the watch's messages: the forecast's two lines and its lowest point, carbs on board, the suggested bolus with what is needed and the target, Carbs needed with Low in, and what a dose is made of (carbs, Correction, pre-bolus).
 - The phone must stop its own suggestion notifications being copied to the watch.

@@ -84,7 +84,7 @@ class FieldView extends WatchUi.DataField {
         }
         if (l.chart != null) { _chart.draw(dc, s, level); }
         var iob = st.iobText();
-        if (l.iobY != null && iob != null) { Draw.iconLineAt(dc, w / 2.0, l.iobY as Number, :drop, iob, Draw.INK, Draw.MEAL); }
+        if (l.iobY != null && iob != null) { Draw.dropLineAt(dc, w / 2.0, l.iobY as Number, iob, Draw.INK, Draw.MEAL); }
     }
 
     // The reading and its arrow, centred in the row; an old reading with no age line has
@@ -111,7 +111,7 @@ class FieldView extends WatchUi.DataField {
         var x = l.rowX + (l.rowW - rw) / 2.0;
         var c = old ? Draw.OLD : level == Status.LOW ? Draw.LOW : level == Status.HIGH ? Draw.HIGH : Draw.INK;
         Draw.textAt(dc, x, cy + p * 0.04, s, f, c);
-        if (deg != null) { Draw.arrow(dc, x + nw + g + a / 2, cy, a, deg as Number, old ? Draw.OLD : Chart.zoneColour(v)); }
+        if (deg != null) { Draw.arrow(dc, x + nw + g + a / 2, cy, Rez.Fonts.Arrows, Cell.SIZES.indexOf(p), deg as Number, old ? Draw.OLD : Chart.zoneColour(v)); }
         if (short != null) { Draw.textAt(dc, x + rw - sw, cy + 2, short, sf, Draw.WARN); }
     }
 

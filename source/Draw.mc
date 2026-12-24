@@ -89,6 +89,7 @@ module Draw {
     // The keypad's fonts, loaded ahead with its pictures. A font that cannot load now
     // loads when it is drawn.
     function padFonts() as Void {
+        marksFont(Rez.Fonts.Marks);
         try {
             nums(54);
             nums(46);
@@ -142,38 +143,27 @@ module Draw {
         bitmap(dc, x - 10, y - 5, id);
     }
 
-    // Harmonic's cross, size s, stroke in the icon's 24-unit grid.
-    function cross(dc as Graphics.Dc, x as Numeric, y as Numeric, s as Numeric, stroke as Float, c as Number) as Void {
-        var k = s / 24.0;
-        var x0 = x - s / 2.0;
-        var y0 = y - s / 2.0;
-        pen(dc, c);
-        line(dc, x0 + 6 * k, y0 + 6 * k, x0 + 18 * k, y0 + 18 * k, stroke * k);
-        line(dc, x0 + 18 * k, y0 + 6 * k, x0 + 6 * k, y0 + 18 * k, stroke * k);
+    // The marks in Rez.Fonts.Marks after its five arrows, in tools/marks.py's order.
+    enum {
+        TICK = 5,       // after Sent and Logged
+        CROSS,
+        CROSS_SMALL,    // on the home screen's bar
+        CLOCK_28,       // the phone's Pre-bolus icon
+        CLOCK_30,
+        MINUS,
+        PLUS,
+        CHECKED,        // Correction's tick
+        DELETE          // on the delete key
     }
 
-    // Harmonic's clock, the phone's Pre-bolus icon, size s, in its 24-unit grid.
-    function clock(dc as Graphics.Dc, x as Numeric, y as Numeric, s as Numeric, c as Number) as Void {
-        var k = s / 24.0;
-        var x0 = x - s / 2.0;
-        var y0 = y - s / 2.0;
-        pen(dc, c);
-        dc.setPenWidth((2.2 * k + 0.5).toNumber());
-        dc.drawCircle(x, y, 9 * k);
-        line(dc, x0 + 12 * k, y0 + 7 * k, x0 + 12 * k, y0 + 12 * k, 2.2 * k);
-        line(dc, x0 + 12 * k, y0 + 12 * k, x0 + 15 * k, y0 + 14 * k, 2.2 * k);
+    // One of them, centred on (x, y).
+    function sign(dc as Graphics.Dc, x as Numeric, y as Numeric, n as Number, c as Number) as Void {
+        mark(dc, x, y, Rez.Fonts.Marks, n, c);
     }
 
     // Harmonic's carbs glyph, drawn ahead of time at the two sizes the screens use.
     function carbs(dc as Graphics.Dc, x as Numeric, y as Numeric, big as Boolean) as Void {
         var s = big ? 44 : 28;
         bitmap(dc, x - s / 2, y - s / 2, big ? Rez.Drawables.Carbs44 : Rez.Drawables.Carbs28);
-    }
-
-    // A tick in a lit circle, as after Sent and Logged.
-    function tick(dc as Graphics.Dc, y as Number, c as Number) as Void {
-        pen(dc, c);
-        line(dc, R - 19, y + 47, R - 5, y + 61, 8);
-        line(dc, R - 5, y + 61, R + 21, y + 33, 8);
     }
 }

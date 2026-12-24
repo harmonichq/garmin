@@ -130,7 +130,9 @@ class HomeChart extends Chart {
             var to = [x(t, sp), y(f.line[i], sc)] as [Float, Float];
             if (i < Forecast.PUMPS) {
                 Draw.pen(dc, Draw.BLUE);
-                Draw.line(dc, from[0], from[1], to[0], to[1], 5);
+                dc.setPenWidth(5);
+                dc.drawLine(from[0], from[1], to[0], to[1]);
+                dc.fillCircle(to[0], to[1], 2);
                 if (i % 3 == 2) { dots.add(to); }
             } else {
                 Draw.pen(dc, Draw.META);

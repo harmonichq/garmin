@@ -326,14 +326,14 @@ class Chart {
             var a = layers[l][1] as Float;
             var pens = new Array<Number>[3];
             for (var z = 0; z < 3; z++) { pens[z] = Draw.argb(255, Draw.dim(zones[z] as Number, a)); }
-            dc.setPenWidth(w);
+            dc.setPenWidth(w);   // a circle of radius r is 2r + 1 wide, so (w - 1) / 2 is no wider than the line
             for (var i = 0; i < runs.size(); i++) {
                 var run = runs[i];
                 var was = -1;
                 if (run.size() > 1) {
                     var z0 = run[0][1] < hy ? 0 : run[0][1] > ly ? 2 : 1;
                     dc.setFill(pens[z0]);
-                    dc.fillCircle(run[0][0], run[0][1], w / 2);
+                    dc.fillCircle(run[0][0], run[0][1], (w - 1) / 2);
                 }
                 for (var k = 0; k < run.size() - 1; k++) {
                     var p = run[k];
@@ -346,7 +346,7 @@ class Chart {
                         was = z;
                     }
                     dc.drawLine(p[0], p[1], q[0], q[1]);
-                    if (round || k == run.size() - 2) { dc.fillCircle(q[0], q[1], w / 2); }
+                    if (round || k == run.size() - 2) { dc.fillCircle(q[0], q[1], (w - 1) / 2); }
                 }
             }
         }

@@ -1,0 +1,4 @@
+<!-- The trend arrow at the field's five sizes, drawn by tools/marks.py. -->
+<fonts>
+    <font id="Arrows" filename="arrows.fnt" antialias="true"/>
+</fonts>

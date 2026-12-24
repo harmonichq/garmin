@@ -89,7 +89,7 @@ class HomeView extends WatchUi.View {
         var x = st.pumpAway() ? Draw.R - (w + (deg == null ? 0 : 40)) / 2 : 196 - w;
         var c = old ? Draw.META : level == Status.LOW ? Draw.LOW : level == Status.HIGH ? Draw.HIGH : Draw.INK;
         Draw.textAt(dc, x, 90, words, f, c);
-        if (deg != null) { Draw.arrow(dc, x + w + 25, 88, 29.0, deg as Number, old ? Draw.META : Chart.zoneColour(v)); }
+        if (deg != null) { Draw.arrow(dc, x + w + 25, 88, Rez.Fonts.Marks, 0, deg as Number, old ? Draw.META : Chart.zoneColour(v)); }
     }
 
     // Carbs and insulin on board, their numbers over their units in brightness.
@@ -129,7 +129,7 @@ class HomeView extends WatchUi.View {
                                                  : h ? Rez.Drawables.B330x46TintHeld : Rez.Drawables.B330x46Tint);
         var c = Draw.held(Draw.INK, h);
         Draw.text(dc, 203, BAR_Y + 1 + d, asked instanceof PreBolus ? "Pre-bolus waiting" : Tell.title(asked as Asked), Draw.words(31), c);
-        Draw.cross(dc, 363, BAR_Y + d, 28, 2.4, c);
+        Draw.sign(dc, 363, BAR_Y + d, Draw.CROSS_SMALL, c);
     }
 
     private function buttons(dc as Graphics.Dc, s as Snapshot, st as Status) as Void {

@@ -140,7 +140,7 @@ class PadView extends WatchUi.View {
             dc.fillRoundedRectangle(126, 48 + d, 202, 48, 24);
             Draw.pen(dc, Draw.held(on ? 0x1B2C46 : 0x14120F, h));
             dc.fillRoundedRectangle(128, 50 + d, 198, 44, 22);
-            Draw.clock(dc, 152, 72 + d, 28, Draw.held(on ? Draw.BLUE : Draw.OFF, h));
+            Draw.sign(dc, 152, 72 + d, Draw.CLOCK_28, Draw.held(on ? Draw.BLUE : Draw.OFF, h));
             Draw.textAt(dc, 174, 73 + d, "Pre-bolus", f, Draw.held(on ? Draw.INK : Draw.OFF, h));
             return;
         }
@@ -169,9 +169,7 @@ class PadView extends WatchUi.View {
             var by = y + 33;
             Draw.pen(dc, Draw.held(Draw.INK, h));
             dc.fillPolygon([[cx - 21, by], [cx - 9, by - 13], [cx + 19, by - 13], [cx + 19, by + 13], [cx - 9, by + 13]]);
-            Draw.pen(dc, Draw.held(0x17191C, h));
-            Draw.line(dc, cx, by - 5, cx + 10, by + 5, 3);
-            Draw.line(dc, cx + 10, by - 5, cx, by + 5, 3);
+            Draw.sign(dc, cx + 5, by, Draw.DELETE, Draw.held(0x17191C, h));
         } else if (kind == :units && t.equals("+")) {
             Draw.pen(dc, Draw.held(Draw.INK, h));
             dc.fillCircle(cx, y + 35, 5);

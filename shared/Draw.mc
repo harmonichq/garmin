@@ -1,6 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.WatchUi;
 
 // Harmonic's look in Garmin's manner: sizes, positions and colours from mockups/draw4.py.
 // This half is shared by the watch app and the data field; the app's pictures and
@@ -97,34 +98,37 @@ module Draw {
         dc.drawText(x, y, f, s, Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    // A line with round ends.
-    function line(dc as Graphics.Dc, x1 as Numeric, y1 as Numeric, x2 as Numeric, y2 as Numeric, w as Numeric) as Void {
-        dc.setPenWidth(w);
-        dc.drawLine(x1, y1, x2, y2);
-        dc.fillCircle(x1, y1, w / 2.0);
-        dc.fillCircle(x2, y2, w / 2.0);
+    // One of Harmonic's line marks, centred on (x, y): glyph n of a font from tools/marks.py,
+    // which draws each at its own size with smooth ends. With the watch's picture memory
+    // full it is left out until the next draw.
+    function mark(dc as Graphics.Dc, x as Numeric, y as Numeric, id as ResourceId, n as Number, c as Number) as Void {
+        var f = marksFont(id);
+        if (f == null) { return; }
+        var half = dc.getFontHeight(f) / 2;
+        pen(dc, c);
+        dc.drawText(Math.round(x).toNumber() - half, Math.round(y).toNumber() - half, f, (65 + n).toChar().toString(), Graphics.TEXT_JUSTIFY_LEFT);
     }
 
-    // Harmonic's trend arrow, size s, pointing deg degrees above level.
-    function arrow(dc as Graphics.Dc, x as Numeric, y as Numeric, s as Float, deg as Number, c as Number) as Void {
-        var k = s / 40.0;
-        var a = Math.toRadians(deg);
-        var cs = Math.cos(a) * k;
-        var sn = Math.sin(a) * k;
-        // The path M-17 0H15 M3 -13L17 0L3 13, turned and scaled.
-        var px = [-17, 15, 3, 17, 3];
-        var py = [0, 0, -13, 0, 13];
-        var qx = new Array<Float>[5];
-        var qy = new Array<Float>[5];
-        for (var i = 0; i < 5; i++) {
-            qx[i] = x + px[i] * cs + py[i] * sn;
-            qy[i] = y - px[i] * sn + py[i] * cs;
+    // A font of marks, kept once loaded. Null when it cannot load now.
+    function marksFont(id as ResourceId) as WatchUi.FontResource or Null {
+        var f = _marks[id];
+        if (f == null) {
+            try {
+                f = (WatchUi.loadResource(id) as Graphics.FontReference).get() as WatchUi.FontResource or Null;
+            } catch (e) {
+                f = null;
+            }
+            if (f != null) { _marks[id] = f; }
         }
-        pen(dc, c);
-        var w = 6 * k;
-        line(dc, qx[0], qy[0], qx[1], qy[1], w);
-        line(dc, qx[2], qy[2], qx[3], qy[3], w);
-        line(dc, qx[3], qy[3], qx[4], qy[4], w);
+        return f;
+    }
+
+    var _marks as Dictionary<ResourceId, WatchUi.FontResource> = {};
+
+    // Harmonic's trend arrow, pointing deg degrees above level (Status.arrow). size: which
+    // of the font's arrow sizes, from 0.
+    function arrow(dc as Graphics.Dc, x as Numeric, y as Numeric, id as ResourceId, size as Number, deg as Number, c as Number) as Void {
+        mark(dc, x, y, id, size * 5 + (90 - deg) / 45, c);
     }
 
     // Harmonic's drop, size s, centred on (x, y).
@@ -137,31 +141,13 @@ module Draw {
         dc.fillPolygon([[x0 + 12 * k, y0 + 2.69 * k], [x0 + 17.66 * k, y0 + 8.35 * k], [x0 + 12 * k, y0 + 14 * k], [x0 + 6.34 * k, y0 + 8.35 * k]]);
     }
 
-    // Harmonic's broken link, for the pump not connected.
-    function unlink(dc as Graphics.Dc, x as Numeric, y as Numeric, s as Numeric, stroke as Float, c as Number) as Void {
-        var k = s / 24.0;
-        var x0 = x - s / 2.0;
-        var y0 = y - s / 2.0;
-        var w = stroke * k;
-        pen(dc, c);
-        dc.setPenWidth(w);
-        dc.drawArc(x0 + 7 * k, y0 + 12 * k, 4 * k, Graphics.ARC_COUNTER_CLOCKWISE, 90, 270);
-        dc.drawArc(x0 + 17 * k, y0 + 12 * k, 4 * k, Graphics.ARC_CLOCKWISE, 90, 270);
-        line(dc, x0 + 9 * k, y0 + 8 * k, x0 + 7 * k, y0 + 8 * k, w);
-        line(dc, x0 + 7 * k, y0 + 16 * k, x0 + 9 * k, y0 + 16 * k, w);
-        line(dc, x0 + 15 * k, y0 + 8 * k, x0 + 17 * k, y0 + 8 * k, w);
-        line(dc, x0 + 17 * k, y0 + 16 * k, x0 + 15 * k, y0 + 16 * k, w);
-        line(dc, x0 + 8.5 * k, y0 + 20 * k, x0 + 15.5 * k, y0 + 4 * k, w);
-    }
-
-    // Icon and words centred together as one, on cx, as draw4's centred().
-    function iconLineAt(dc as Graphics.Dc, cx as Numeric, y as Numeric, icon as Symbol, words as String, c as Number, ic as Number) as Void {
+    // The drop and words centred together as one, on cx, as draw4's centred().
+    function dropLineAt(dc as Graphics.Dc, cx as Numeric, y as Numeric, words as String, c as Number, ic as Number) as Void {
         var f = Draw.words(31);
         var s = 31 * 1.02;
         var w = dc.getTextWidthInPixels(words, f);
         var x = cx - (s + 8 + w) / 2;
-        if (icon == :drop) { drop(dc, x + s / 2, y - 1, s, ic); }
-        else { unlink(dc, x + s / 2, y - 1, s, 1.8, ic); }
+        drop(dc, x + s / 2, y - 1, s, ic);
         textAt(dc, x + s + 8, y + 1, words, f, c);
     }
 }

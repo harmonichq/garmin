@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-from evidence import capture, SDK
+from evidence import capture, window, SDK
 
 OUT = os.path.join(ROOT, "docs", "evidence", "w5")
 GEN = os.path.join(ROOT, "bin", "field-evidence")
@@ -103,10 +103,10 @@ def take(prg, out):
             time.sleep(2)
             wait_on_screen()
             try:
-                capture(out)
+                capture(window(), out)
                 if not shows_field(out): continue
                 time.sleep(2)
-                capture(out)
+                capture(window(), out)
                 return True
             except subprocess.CalledProcessError:
                 pass   # the window went away between finding and capturing it

@@ -267,9 +267,7 @@ class DoseView extends WatchUi.View {
             if (on) {
                 Draw.pen(dc, Draw.BLUE);
                 dc.fillCircle(102, cy, 14);
-                Draw.pen(dc, Draw.ON_BLUE);
-                Draw.line(dc, 95.5, cy, 100, cy + 5, 3.5);
-                Draw.line(dc, 100, cy + 5, 108.5, cy - 4.5, 3.5);
+                Draw.sign(dc, 102, cy, Draw.CHECKED, Draw.ON_BLUE);
             } else {
                 Draw.pen(dc, Draw.META);
                 dc.setPenWidth(3);
@@ -278,7 +276,7 @@ class DoseView extends WatchUi.View {
             row(dc, y[1], "Correction", on ? signed(q.correction as Number) : "Off", on ? Draw.INK : Draw.META);
         }
         if (dose.job == :finish) {
-            Draw.clock(dc, 102, y[2] - 1, 30, Draw.BLUE);
+            Draw.sign(dc, 102, y[2] - 1, Draw.CLOCK_30, Draw.BLUE);
             row(dc, y[2], "Pre-bolus", signed(-dose.takenOff()), Draw.INK);
         }
     }
@@ -301,9 +299,7 @@ class DoseView extends WatchUi.View {
             var h = held == (k == 0 ? :minus : :plus);
             var y = 222 + (h ? Draw.HELD_DROP : 0);
             Draw.button(dc, x - 42, y - 42, h ? Rez.Drawables.B84x84SurfHeld : Rez.Drawables.B84x84Surf);
-            Draw.pen(dc, Draw.held(Draw.INK, h));
-            Draw.line(dc, x - 14, y, x + 14, y, 5);
-            if (k == 1) { Draw.line(dc, x, y - 14, x, y + 14, 5); }
+            Draw.sign(dc, x, y, k == 0 ? Draw.MINUS : Draw.PLUS, Draw.held(Draw.INK, h));
         }
         var h = held == :type;
         var d = h ? Draw.HELD_DROP : 0;

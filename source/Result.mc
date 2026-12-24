@@ -126,7 +126,7 @@ class ResultView extends WatchUi.View {
             dc.drawArc(Draw.R, 154, 52, Graphics.ARC_CLOCKWISE, _turn, _turn - 108);
             for (var k = 0; k < 2; k++) {
                 var a = Math.toRadians(_turn - 108 * k);
-                dc.fillCircle(Draw.R + 52 * Math.cos(a), 154 - 52 * Math.sin(a), 4.5);
+                dc.fillCircle(Draw.R + 52 * Math.cos(a), 154 - 52 * Math.sin(a), 4);
             }
             if (kind == :logging) { Draw.carbs(dc, Draw.R, 154, true); }
             else { Draw.drop(dc, Draw.R, 154, 44, c); }
@@ -138,7 +138,7 @@ class ResultView extends WatchUi.View {
         } else if (kind == :sent || kind == :logged) {
             var teal = kind == :logged;
             Draw.button(dc, Draw.R - 46, 108, teal ? Rez.Drawables.B92x92Teal : Rez.Drawables.B92x92Blue);
-            Draw.tick(dc, 108, teal ? Draw.ON_TEAL : Draw.ON_BLUE);
+            Draw.sign(dc, Draw.R + 1, 155, Draw.TICK, teal ? Draw.ON_TEAL : Draw.ON_BLUE);
             Draw.text(dc, Draw.R, 256, amount, big, Draw.INK);
             Draw.text(dc, Draw.R, 314, teal ? "Logged" : "Sent to pump", Draw.words(31), Draw.META);
         } else if (kind == :notSent || kind == :notLogged) {
@@ -161,7 +161,7 @@ class ResultView extends WatchUi.View {
             }
         } else if (kind == :ended) {
             Draw.button(dc, Draw.R - 46, 52, Rez.Drawables.B92x92Blue);
-            Draw.cross(dc, Draw.R, 98, 56, 2.4, Draw.ON_BLUE);
+            Draw.sign(dc, Draw.R, 98, Draw.CROSS, Draw.ON_BLUE);
             Draw.text(dc, Draw.R, 200, "Pre-bolus ended", Draw.words(42), Draw.INK);
             Draw.text(dc, Draw.R, 258, amount + " given", Draw.words(31), Draw.META);
             Draw.foot(dc, "Undo", :blue, held);
@@ -177,7 +177,7 @@ class ResultView extends WatchUi.View {
     private function mark(dc as Graphics.Dc, y as Number, what as Symbol) as Void {
         if (what == :cross) {
             Draw.button(dc, Draw.R - 46, y, Rez.Drawables.B92x92Red);
-            Draw.cross(dc, Draw.R, y + 46, 56, 2.6, Draw.ON_RED);
+            Draw.sign(dc, Draw.R, y + 46, Draw.CROSS, Draw.ON_RED);
         } else {
             Draw.button(dc, Draw.R - 46, y, Rez.Drawables.B92x92Amber);
             Draw.text(dc, Draw.R, y + 49, what == :question ? "?" : "!", Draw.words(62), Draw.ON_AMBER);

@@ -18,7 +18,7 @@ function drawReading(dc as Graphics.Dc, x as Number, y as Number, px as Number, 
     var old = level == Status.OLD;
     Draw.textAt(dc, x, y, s, f, old ? Draw.OLD : level == Status.LOW ? Draw.LOW : level == Status.HIGH ? Draw.HIGH : Draw.INK);
     if (deg != null) {
-        Draw.arrow(dc, x + dc.getTextWidthInPixels(s, f) + size * 0.16 + a / 2, y, a, deg as Number, old ? Draw.OLD : Chart.zoneColour(v));
+        Draw.arrow(dc, x + dc.getTextWidthInPixels(s, f) + size * 0.16 + a / 2, y, Rez.Fonts.Glance, 0, deg as Number, old ? Draw.OLD : Chart.zoneColour(v));
     }
 }
 

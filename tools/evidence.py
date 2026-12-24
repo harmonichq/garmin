@@ -158,6 +158,10 @@ WINDOW = ('import CoreGraphics; let l = CGWindowListCopyWindowInfo(.optionAll, k
           '(b["Height"] as? Double ?? 0) > 400 { print(w["kCGWindowNumber"]!); break } }')
 
 
+def window():
+    return subprocess.run(["swift", "-e", WINDOW], capture_output=True, text=True, check=True).stdout.strip()
+
+
 def capture(wid, path):
     with tempfile.TemporaryDirectory() as d:
         raw = os.path.join(d, "w.png")
@@ -188,7 +192,7 @@ def main():
     b = subprocess.run([f"{SDK}/bin/monkeyc", "-f", jungle, "-d", "venu445mm", "-t", "-o", prg, "-y", key], capture_output=True, text=True)
     if "BUILD SUCCESSFUL" not in b.stdout + b.stderr:
         sys.exit(f"build failed\n{b.stdout}{b.stderr}")
-    wid = subprocess.run(["swift", "-e", WINDOW], capture_output=True, text=True, check=True).stdout.strip()
+    wid = window()
     # The console goes to a file: monkeydo holds back what it writes to a pipe.
     log = os.path.join(ROOT, "bin", "evidence.log")
     with open(log, "w") as out:

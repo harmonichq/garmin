@@ -1,0 +1,5 @@
+<!-- Harmonic's line marks, drawn by tools/marks.py. -->
+<fonts>
+    <font id="Marks" filename="marks.fnt" antialias="true"/>
+    <font id="Glance" filename="glance.fnt" antialias="true" scope="glance"/>
+</fonts>
