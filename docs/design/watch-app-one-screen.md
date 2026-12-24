@@ -146,4 +146,4 @@ Not covered by the lock, and not yet seen by Connor.
 - From the phone, new in the watch's messages: the forecast's two lines and its lowest point, carbs on board, the suggested bolus with what is needed and the target, Carbs needed with Low in, and what a dose is made of (carbs, Correction, pre-bolus).
 - The phone must stop its own suggestion notifications being copied to the watch.
 - On the watch: the Notifications permission, and the background listener posting the notification.
-- To check on the real watch: a message from the phone posts the notification with the app closed, and Open starts the app on the dose.
+- In the simulator, a message from the phone posted the notification and Open went to the dose (2026-12-23, in a throwaway copy, because the simulator unloads a closed app). To check on the real watch: the same with the app really closed.

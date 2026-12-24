@@ -91,7 +91,7 @@ Notifications, one buzz for each `run`:
 - Open shows what the last state names then, and sends nothing. With nothing standing it goes home. Garmin gives an app no way to take a notification down, so one that is over stays until he clears it.
 - Dismiss on the notification reaches the app when the watch next runs it, and is sent then.
 - The phone keeps the last `posts` it heard, over restarts. While it is true, the phone's own notification stays on the phone. If no `posted` for that `run` has arrived about 30 seconds after it started (for one that started quiet, after `quiet` went), the phone's notification goes to the watch after all, Deliver included. A lost `posted` can cost a second buzz; a denied permission, an older watch app or a watch out of range never costs him the alert.
-- To check on the real watch: the background listener sending `posted`. Garmin's compiler allows it, and the listener must wait for the message to go before it ends.
+- The background listener's `posted` reached Harmonic in the simulator on 2026-12-23, from a throwaway copy that kept the listener registered. The listener waits for the message to go before it ends. To check on the real watch: the same with the app really closed.
 
 Which works with which:
 | | Phone before #316 | Phone with #316 |
