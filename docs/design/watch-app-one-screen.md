@@ -14,7 +14,7 @@ Connor looks at his wrist and decides whether to bolus, eat or do nothing. That 
 - **Dose:** what the dose is made of, the dose, − and +, Deliver. The same screen for Bolus, Pre-bolus, Finish and Suggested.
 - **Suggested bolus**, on that screen, says why in the phone's words: Lowest and Target, names, numbers and units each in a column, and under the dose "of 0.64 U needed". An adjusted dose keeps it: "+0.10, of 0.64 U needed".
 - **Carbs needed** has the same screen in grams: Low in (or Now, when he is low), Lowest, the grams, − and + by 1 g, Log carbs. Nothing stands under the grams until he adjusts them. A tap on the grams opens the keypad.
-- **Notification:** Garmin draws it. It pops up with the amount, a tap shows the reasons, a swipe left shows Open and Dismiss. Open goes to the amount; nothing is sent or logged by it.
+- **Notification:** the phone's own, copied by Garmin Connect, so it stays in the watch's Notification Center. Garmin draws it. A suggested bolus has Deliver, Open and Dismiss; Carbs needed has Open and Dismiss. Open goes to the amount, after Garmin's prompt; nothing is sent or logged by it. (Changed 2026-12-25, #42. Until then the app posted its own, with Open and Dismiss.)
 - **Units keypad:** the dose typed.
 - **Waiting and result screens**, as shipped, in one set of positions.
 
@@ -119,6 +119,7 @@ Fixed after these scores and not scored again: insulin moved next to the last bo
 Left: the chart is flatter while something is asked of him; "Log carbs" has less room in its button than "Bolus", because the two are one size; on board is not named, as the marks are the phone's.
 
 ### The notification, tried in the Connect IQ simulator
+This was for the app's own notification, which #42 took away.
 2026-12-23, SDK 9.3.1, a throwaway app that is not in this repo.
 - The closed app posted a notification from its background event.
 - Open on it was kept, and the app got the kind and the amount when it started, so it can open on the dose. With the app already open it gets them at once.
@@ -142,11 +143,17 @@ Not covered by the lock, and not yet seen by Connor.
 - With a phone from before harmonichq/android#316 there is no Correction row, forecast or anything asked, and carbs on board show "–".
 - Open on a notification goes to what stands now, with today's amount. With nothing standing it goes to the home screen.
 
+Changed on 2026-12-25 (#42), after Connor found that the app's notification was gone later and showed Open, Dismiss, Dismiss:
+- The app posts no notification and does not vibrate. The phone's is copied to the watch in its place, with Open added.
+- In the simulator the app's own closed after 30 seconds, and Garmin added a Dismiss to it. Garmin's API has no option for either.
+- The simulator has no Notification Center and cannot open the app from the phone, so the new one is only proven on the watch.
+
 Changed on 2026-12-23, after Connor saw the build (passed on by the coordinator):
 - The app's icon is the phone app's: its dark H on light blue. Connor called the white "+g" ugly.
 - The arrow, tick, cross, clock, minus and plus have lines of one even width. Connor did not like that they looked like dots joined by lines. `tools/marks.py` draws them.
 
 ## What the build needed first
+The notification lines here are from before #42.
 - From the phone, new in the watch's messages: the forecast's two lines and its lowest point, carbs on board, the suggested bolus with what is needed and the target, Carbs needed with Low in, and what a dose is made of (carbs, Correction, pre-bolus).
 - The phone must stop its own suggestion notifications being copied to the watch.
 - On the watch: the Notifications permission, and the background listener posting the notification.

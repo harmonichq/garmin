@@ -29,8 +29,10 @@ class HomeView extends WatchUi.View {
 
     function initialize() { View.initialize(); }
 
-    // Back from a screen a tap opened, which let its pictures go.
+    // Back from a screen opened here, which let its pictures go. What Open asked for
+    // meanwhile is not opened late, over whatever stands by now: its bar shows it.
     function onShow() as Void {
+        if (opened != null) { app().wanted = null; }
         opened = null;
         _loaded = false;
     }
@@ -128,7 +130,7 @@ class HomeView extends WatchUi.View {
         Draw.button(dc, 62, BAR_Y - 23 + d, warn ? (h ? Rez.Drawables.B330x46WarnHeld : Rez.Drawables.B330x46Warn)
                                                  : h ? Rez.Drawables.B330x46TintHeld : Rez.Drawables.B330x46Tint);
         var c = Draw.held(Draw.INK, h);
-        Draw.text(dc, 203, BAR_Y + 1 + d, asked instanceof PreBolus ? "Pre-bolus waiting" : Tell.title(asked as Asked), Draw.words(31), c);
+        Draw.text(dc, 203, BAR_Y + 1 + d, asked instanceof PreBolus ? "Pre-bolus waiting" : Asks.title(asked as Asked), Draw.words(31), c);
         Draw.sign(dc, 363, BAR_Y + d, Draw.CROSS_SMALL, c);
     }
 
@@ -162,7 +164,7 @@ class HomeView extends WatchUi.View {
         t.start(method(:ahead), app().wanted != null || ms < AHEAD_MS ? AHEAD_MS : ms, false);
     }
 
-    // Once the screen has settled: what a notification's Open asked for, else the
+    // Once the screen has settled: what the notification's Open asked for, else the
     // keypad's pictures, loaded ahead of a tap. Then it waits until the reading's age, or
     // anything else here, next changes, and draws it.
     function ahead() as Void {
@@ -186,7 +188,7 @@ class HomeView extends WatchUi.View {
         app().wanted = null;
         if (what == null || opened != null) { return; }
         var s = phone().snapshot();
-        var a = what.equals(Tell.BOLUS) ? s.suggestion : s.carbsNeeded;
+        var a = what.equals(Asks.BOLUS) ? s.suggestion : s.carbsNeeded;
         if (a != null) { opened = openDose(Dose.of(a), true); }
     }
 }
@@ -276,7 +278,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
             _view.opened = e;
             openResult(e, true);
         } else {
-            phone().dismiss(Tell.what(asked as Asked), (asked as Asked).id, (asked as Asked).run);
+            phone().dismiss(Asks.what(asked as Asked), (asked as Asked).id, (asked as Asked).run);
         }
     }
 }

@@ -1,5 +1,4 @@
 import Toybox.Application;
-import Toybox.Attention;
 import Toybox.Lang;
 import Toybox.Math;
 import Toybox.System;
@@ -91,10 +90,10 @@ class Phone {
     // How long the app opens on a saved state before it says the pump is not connected.
     const OPENING_S = 20;
 
-    // Asks the phone for its state; the app does this when it starts. posts: whether the
-    // watch tells him itself of what Harmonic asks.
+    // Asks the phone for its state; the app does this when it starts. posts: the app posts
+    // no notification, so the phone lets its own be copied here.
     function refresh() as Void {
-        var id = send(newId(), "refresh", {"posts" => Tell.can()}, null, null);
+        var id = send(newId(), "refresh", {"posts" => false}, null, null);
         if (!_heard) { _asking = id; }
     }
 
@@ -274,11 +273,10 @@ class Phone {
         return send(newId(), "logNeeded", {"carbsNeededId" => liveId(c, _state.carbsNeeded), "grams" => grams}, done, null);
     }
 
-    // The X on what is asked, and Dismiss on its notification. It has no answer. what:
-    // Tell.BOLUS or Tell.CARBS.
+    // The X on what is asked. It has no answer. what: Asks.BOLUS or Asks.CARBS.
     function dismiss(what as String, id as String, run as String) as Void {
         hide(run);
-        send(newId(), "dismiss", {(what.equals(Tell.BOLUS) ? "suggestionId" : "carbsNeededId") => id, "run" => run}, null, null);
+        send(newId(), "dismiss", {(what.equals(Asks.BOLUS) ? "suggestionId" : "carbsNeededId") => id, "run" => run}, null, null);
     }
 
     // Shows this run no more, whatever the phone still sends of it.
@@ -344,22 +342,12 @@ class Phone {
             _recent = false;
             _heard = true;
             keepState(m);
-            tell(s);
+            var open = m["open"];
+            if (Asks.BOLUS.equals(open) || Asks.CARBS.equals(open)) { app().wanted = open as String; }
             changed();
         } else if (type.equals("quote") || type.equals("result")) {
             answer(m, type.equals("quote"));
         }
-    }
-
-    // With the app open, one buzz for each new run asked, in place of a notification.
-    private function tell(s as Snapshot) as Void {
-        if (!Tell.can()) { return; }   // the phone's own notification tells him
-        var news = Tell.news(s.suggestion, s.carbsNeeded);
-        for (var i = 0; i < news.size(); i++) {
-            Tell.told(news[i]);
-            send(newId(), "posted", {"run" => news[i].run}, null, null);
-        }
-        if (news.size() > 0) { Attention.vibrate([new Attention.VibeProfile(75, 400)]); }
     }
 
     // A quote or result, for the request still waiting with its id.
