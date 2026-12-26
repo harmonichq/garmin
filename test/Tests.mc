@@ -340,8 +340,6 @@ module Tests {
     function quiet() as MadeUp {
         Application.Storage.deleteValue("bolus");
         Application.Storage.deleteValue("sent");
-        Application.Storage.deleteValue("told-bolus");
-        Application.Storage.deleteValue("told-carbs");
         forget();
         var p = new MadeUp();
         p.answerMs = 0;

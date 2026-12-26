@@ -1,7 +1,6 @@
 import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
-import Toybox.Notifications;
 import Toybox.Test;
 import Toybox.Time;
 
@@ -504,73 +503,71 @@ module HomeTests {
         return check(logger, "nothing sent", p.sent.size(), n);
     }
 
-    // He is told of a run once, not while it is quiet, and the phone hears of it.
+    // The phone's notification tells him, so the app says it posts none, and sends
+    // nothing about a new one.
     (:test)
-    function toldOnce(logger as Logger) as Boolean {
+    function phoneTellsHim(logger as Logger) as Boolean {
         var p = Tests.quiet();
         phone().refresh();
-        var ok = check(logger, "the watch tells him itself", last(p)["posts"], true);
-        p.suggest("s1", "r1", 30);
-        (p.suggestion as Dictionary).put("quiet", true);
-        p.push();
-        ok &= check(logger, "quiet: not told", last(p)["type"], "refresh");
-        (p.suggestion as Dictionary).put("quiet", false);
-        p.push();
-        ok &= check(logger, "then told", last(p)["type"], "posted");
-        ok &= check(logger, "of that run", last(p)["run"], "r1");
+        var ok = check(logger, "the phone's is copied", last(p)["posts"], false);
         var n = p.sent.size();
-        p.suggest("s2", "r1", 30);
-        p.push();
-        ok &= check(logger, "once", p.sent.size(), n);
-        ok &= check(logger, "nor by the closed app", Tell.post(p.state()).size(), 0);
+        p.suggest("s1", "r1", 30);
         p.need("c1", "r2", 5, 25);
         p.push();
-        ok &= check(logger, "each kind on its own", last(p)["run"], "r2");
+        ok &= check(logger, "nothing sent", p.sent.size(), n);
         return ok;
     }
 
-    // A notification's words.
+    // The words of what is asked.
     (:test)
-    function notificationWords(logger as Logger) as Boolean {
-        var s = new Suggestion("s", "r", 0, 30, 164, 64, 110);
-        var c = new CarbsNeeded("c", "r", 0, 5, 38, 25);
-        var ok = check(logger, "suggested", Tell.title(s), "Suggested 0.30 U");
-        ok &= check(logger, "why", Tell.why(s, 196), "Lowest 164 mg/dL\nStill needed 0.64 U");
-        ok &= check(logger, "carbs", Tell.title(c), "Carbs needed 5 g");
-        ok &= check(logger, "low in", Tell.why(c, 96), "Low in 25 min\nLowest <40 mg/dL");
-        c = new CarbsNeeded("c", "r", 0, 5, 54, 0);
-        ok &= check(logger, "low now", Tell.why(c, 62), "Now 62 mg/dL\nLowest 54 mg/dL");
+    function askedWords(logger as Logger) as Boolean {
+        var ok = check(logger, "suggested", Asks.title(new Suggestion("s", "r", 0, 30, 164, 64, 110)), "Suggested 0.30 U");
+        ok &= check(logger, "carbs", Asks.title(new CarbsNeeded("c", "r", 0, 5, 38, 25)), "Carbs needed 5 g");
         return ok;
     }
 
-    function choose(what as String, id as String, run as String, action as String) as Void {
-        var m = new Notifications.NotificationMessage();
-        m.type = Notifications.NOTIFICATION_MESSAGE_TYPE_SELECTED;
-        m.data = {"what" => what, "id" => id, "run" => run};
-        m.action = action;
-        app().chosen(m);
-    }
-
-    // Open on a notification shows what stands now; with nothing standing, home. Dismiss
-    // puts it away. Neither sends or logs anything.
+    // Open on the phone's notification shows what stands now; with nothing standing, home.
+    // It sends or logs nothing, and a saved state does not open it again.
     (:test)
-    function notificationChoices(logger as Logger) as Boolean {
+    function opensWhatIsAsked(logger as Logger) as Boolean {
         var p = Tests.quiet();
+        app().wanted = null;
         p.suggest("s2", "r1", 45);
         p.push();
+        var ok = check(logger, "a state alone opens nothing", app().wanted, null);
         var n = p.sent.size();
-        choose(Tell.BOLUS, "s1", "r1", "open");
+        p.open = "suggestion";
+        p.push();
         var v = new HomeView();
         v.openWanted();
-        var ok = check(logger, "Open shows today's amount", (v.opened as DoseView).dose.amount(), 45);
+        ok &= check(logger, "Open shows today's amount", (v.opened as DoseView).dose.amount(), 45);
         ok &= check(logger, "and sends nothing", p.sent.size(), n);
-        choose(Tell.CARBS, "c1", "r2", "open");
+        app().phone = new Phone(p);
+        ok &= check(logger, "once, not from the saved state", app().wanted, null);
+        p.open = "carbsNeeded";
+        p.push();
         v = new HomeView();
         v.openWanted();
         ok &= check(logger, "nothing standing: home", v.opened, null);
-        choose(Tell.BOLUS, "s1", "r1", Tell.DISMISS);
-        ok &= check(logger, "Dismiss is sent", last(p)["type"], "dismiss");
-        ok &= check(logger, "and it is gone", phone().snapshot().suggestion, null);
+        p.need("c1", "r2", 5, 25);
+        p.open = "carbsNeeded";
+        p.push();
+        v = new HomeView();
+        v.openWanted();
+        ok &= check(logger, "Open shows the carbs", (v.opened as DoseView).dose.amount(), 5);
+        p.open = "carbsNeeded";
+        p.push();
+        ok &= check(logger, "asked with a screen open: kept", (v.opened as DoseView).dose.amount(), 5);
+        v.onShow();
+        ok &= check(logger, "and not opened again after Back", app().wanted, null);
+        p.open = "carbsNeeded";
+        p.push();
+        v.onShow();
+        ok &= check(logger, "asked before home shows: opened", app().wanted, "carbsNeeded");
+        app().wanted = null;
+        p.open = "other";
+        p.push();
+        ok &= check(logger, "a word it does not know opens nothing", app().wanted, null);
         return ok;
     }
 

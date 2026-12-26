@@ -24,6 +24,8 @@ class MadeUp {
     var needsGone as Boolean = false;        // what it asked is over by the time he answers
     var forecast as Dictionary or Null = null;      // the state's own fields, as sent
     var suggestion as Dictionary or Null = null;
+    // What Open on the phone's notification asked for: the next state pushed names it, once.
+    var open as String or Null = null;
     var carbsNeeded as Dictionary or Null = null;
     // The pre-bolus waiting, [id, sent at, hundredths], or null. A pre-bolus quote is
     // 3.08 U to a target of 80 with 1.20 U below target; a Finish takes off 3.08 U.
@@ -68,7 +70,10 @@ class MadeUp {
 
     // Sends the made-up phone's state to the watch.
     function push() as Void {
-        deliver(state());
+        var m = state();
+        if (open != null) { m.put("open", open); }
+        open = null;
+        deliver(m);
     }
 
     // Sends the state, then gives what the watch now shows.
@@ -228,7 +233,7 @@ class MadeUp {
         } else if (type.equals("logNeeded")) {
             asked.add(["logNeeded", message["grams"]]);
             later(id, needsGone || !live(carbsNeeded, message["carbsNeededId"]) ? :goneCarbs : :carbs, unsent, 0, null);
-        } else if (type.equals("dismiss") || type.equals("posted")) {
+        } else if (type.equals("dismiss")) {
             asked.add([type, message["run"]]);
         }
     }

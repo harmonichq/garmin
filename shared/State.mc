@@ -30,7 +30,7 @@ const RECENT_S = 3 * 3600;
 const ASK_AGAIN_S = 300;
 
 // The bolus the phone is working on (system spec: `state.bolus`). Units are in hundredths.
-(:background :glance)
+(:glance)
 class Bolus {
     var id as String;
     var hundredths as Number;
@@ -50,7 +50,7 @@ class Bolus {
 
 // A pre-bolus the pump took and that is not yet finished, ended or lapsed (system spec:
 // `state.preBolus`). Units are in hundredths; sentAt is Unix seconds.
-(:background :glance)
+(:glance)
 class PreBolus {
     // It lapses this long after Sent to pump (design: Pre-bolus waiting).
     static const LAPSES_AFTER = 30 * 60;
@@ -69,7 +69,7 @@ class PreBolus {
 // Where the reading is forecast to go (system spec: `state.forecast`): mg/dL, 5 minutes
 // apart, the first 5 minutes after the reading at `at`. The first PUMPS are the pump's
 // forecast, the rest Harmonic's.
-(:background :glance)
+(:glance)
 class Forecast {
     static const STEP = 300;
     static const PUMPS = 6;
@@ -90,14 +90,13 @@ class Forecast {
 
 // What Harmonic asks of him (system spec: `state.suggestion` and `state.carbsNeeded`): a
 // new id at every reading, one run for as long as it goes on. at is its reading's time.
-(:background :glance)
+(:glance)
 class Asked {
     var id as String;
     var run as String;
     var at as Number;
     var amount as Number;   // hundredths of a unit suggested, or grams needed
     var lowest as Number;   // mg/dL
-    var quiet as Boolean = false;   // shown, and he is not told of it
 
     function initialize(id as String, run as String, at as Number, amount as Number, lowest as Number) {
         self.id = id;
@@ -108,7 +107,7 @@ class Asked {
     }
 }
 
-(:background :glance)
+(:glance)
 class Suggestion extends Asked {
     var needed as Number;   // hundredths
     var target as Number;   // mg/dL
@@ -120,7 +119,7 @@ class Suggestion extends Asked {
     }
 }
 
-(:background :glance)
+(:glance)
 class CarbsNeeded extends Asked {
     var lowIn as Number;   // minutes from at; 0 is low now
 
@@ -137,7 +136,7 @@ class CarbsNeeded extends Asked {
 }
 
 // What the phone last sent (system spec: `state`). Times are Unix seconds.
-(:background :glance)
+(:glance)
 class Snapshot {
     var now as Number = 0;
     var readings as Array<[Number, Number]> = [];   // [time, mg/dL], oldest first
@@ -246,9 +245,7 @@ module State {
         var target = number(x["target"]);
         if (!(id instanceof String) || !(run instanceof String) || at == null || units == null
             || needed == null || lowest == null || target == null) { return null; }
-        var s = new Suggestion(id, run, at, units, lowest, needed, target);
-        s.quiet = x["quiet"] == true;
-        return s;
+        return new Suggestion(id, run, at, units, lowest, needed, target);
     }
 
     // A state message's Carbs needed, likewise.

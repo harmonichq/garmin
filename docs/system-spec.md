@@ -63,6 +63,7 @@ New in `state`:
 - `carbsOnBoard`: `grams` and `at`, the time of its reading. The watch shows "–" once `at` is over 10 minutes old, or with none.
 - `suggestion`: `id`, `run`, `units`, `needed`, `lowest`, `target`, `at` (its reading's time), and `quiet` (true while Control-IQ's Sleep is on: it shows, and does not notify).
 - `carbsNeeded`: `id`, `run`, `grams`, `lowIn` (minutes from `at`; 0 is low now), `lowest`, `at`.
+- `open`: `suggestion` or `carbsNeeded`. In one state only, after he pressed Open on that notification (see Notifications). The watch app opens on it. A saved state's `open` is ignored.
 - `id` is new at every reading. `run` stays while the suggestion goes on. A dismissed one is left out.
 - The watch hides a `forecast`, `suggestion` or `carbsNeeded` 10 minutes after its `at`, by its own clock, so a saved state cannot show an old one. A `lowest` or a value under 40 shows as "<40".
 
@@ -76,8 +77,8 @@ New from the watch:
 - `deliver`: `suggestionId`, `units`: a suggested bolus, as suggested or adjusted. Answered by a `result`, and its request `id` is the bolus's for `check`, `cancel` and `state.bolus`. It is a type of its own, not a `kind` of `bolus`, so a phone that does not know it sends nothing.
 - `logNeeded`: `carbsNeededId`, `grams`: Log carbs on Carbs needed, as asked or adjusted. Answered `logged` or `notLogged`.
 - `dismiss`: `suggestionId` or `carbsNeededId`, and `run`. No answer; the next `state` shows it gone. The phone dismisses what is live if the `id` or the `run` is its own, so a reading that arrives as he taps does not undo it. The watch hides that `run` at once.
-- `refresh` adds `posts`: true when the watch app has the Notifications permission and will post its own, false when it will not. The data field leaves it out, and a `refresh` without it changes nothing.
-- `posted`: `run`. Sent once the watch has told him of that run. No answer.
+- `refresh` adds `posts`: false, as the watch app posts no notification of its own. The data field leaves it out, and a `refresh` without it changes nothing. A watch app with #39 and without #42 says true when it has the Notifications permission.
+- `posted`: `run`. Only from a watch app with #39 and without #42, once it has told him of that run. No answer.
 
 Rules for these:
 - **The phone decides.** `deliver` is sent only while its `suggestionId` is the live one: not replaced, not dismissed, not old, no bolus running, no pre-bolus waiting, and every check a `bolus` has. Adjusted `units` pass the same checks. `logNeeded` is logged only while its `carbsNeededId` is the live one. Otherwise nothing is sent or logged, and the answer is `notSent` or `notLogged` with `gone` (true). Rules 1 to 5 below hold for both, the 60 seconds included.
@@ -86,18 +87,19 @@ Rules for these:
 - A `suggestion` or `carbsNeeded` from a saved state can be opened, but Deliver and Log carbs are dark until the phone answers, as Bolus is (rule 14).
 - The phone sends `state` when any of these fields changes, by rule 13. When a `run` starts or ends, or `quiet` changes, it goes out whether or not the watch app is open.
 
-Notifications, one buzz for each `run`:
-- With the app closed, the watch posts one notification for a `run` it has not told him of, unless it is `quiet`; a quiet one is posted when `quiet` goes. With the app open it vibrates once instead. Then it sends `posted`.
-- Open shows what the last state names then, and sends nothing. With nothing standing it goes home. Garmin gives an app no way to take a notification down, so one that is over stays until he clears it.
-- Dismiss on the notification reaches the app when the watch next runs it, and is sent then.
-- The phone keeps the last `posts` it heard, over restarts. While it is true, the phone's own notification stays on the phone. If no `posted` for that `run` has arrived about 30 seconds after it started (for one that started quiet, after `quiet` went), the phone's notification goes to the watch after all, Deliver included. A lost `posted` can cost a second buzz; a denied permission, an older watch app or a watch out of range never costs him the alert.
-- The background listener's `posted` reached Harmonic in the simulator on 2026-12-23, from a throwaway copy that kept the listener registered. The listener waits for the message to go before it ends. To check on the real watch: the same with the app really closed.
+Notifications, one buzz for each `run` (#42):
+- The phone's own notification tells him. Garmin Connect copies it to the watch, where it stays in the Notification Center. The watch app posts none and does not vibrate, open or closed. Its own closed after 30 seconds, and nothing in Garmin's API keeps one.
+- On the watch it has Deliver (a suggested bolus only), Open and Dismiss. Deliver sends the amount the notification shows, by the rules above, once. Dismiss is the phone's Dismiss.
+- Open has the phone ask the watch to open the app (`ConnectIQ.openApplication`), and Garmin shows a prompt first. When the app then sends its `refresh`, within 60 seconds of Open, the answering `state` has `open`. With the app open already the phone sends that state at once.
+- The app opens on what stands then, with today's amount, and sends nothing. With nothing standing it goes home. A screen he already has open stays, and home does not open it later.
+- A phone with #316 keeps the last `posts` it heard, over restarts. While it is true, the phone's notification stays on the phone, unless no `posted` for that `run` has come about 30 seconds after it started. So after this watch app is installed over one with #39, it must be opened once: until then each notification reaches the watch 30 seconds late.
 
 Which works with which:
-| | Phone before #316 | Phone with #316 |
-| --- | --- | --- |
-| Watch before #39 | As today | As today. It ignores the new fields and never sends `posts`, so the phone's notifications are still copied to it |
-| Watch with #39 | Glucose, boluses, pre-boluses and Log carbs work. No forecast, suggestion, Carbs needed or Correction, and carbs on board shows "–". The phone's notifications are still copied | Everything |
+| | Phone before #316 | Phone with #316 | Phone with garmin#42 |
+| --- | --- | --- | --- |
+| Watch before #39 | As today | As today. It never sends `posts`, so the phone's notifications are copied to it | The same, with Open |
+| Watch with #39 | Glucose, boluses, pre-boluses and Log carbs work. No forecast, suggestion, Carbs needed or Correction, and carbs on board shows "–". The phone's notifications are copied | Everything. The watch app posts its own, and the phone's stay on the phone | The same |
+| Watch with #42 | As above | Everything. The phone's notifications are copied, with Deliver and Dismiss and no Open | Everything |
 
 Outcomes: `sending`, `sent`, `notSent`, `noAnswer`, `canceling`, `canceled`, `cancelNoAnswer`, `logged`, `notLogged`.
 
