@@ -102,7 +102,7 @@ class Watch{
  // The pump is done: the insulin and the meal's carbs are on board, and the bolus is a dot on the chart.
  done(){const c=this.c;if(!c.run||this.s!="home")return;c.iob+=c.run;c.cob+=this.meal||0;c.last=c.run;c.dots=[...c.dots,0];delete c.run;this.draw()}
  grams(){return this.carbs.split("+").reduce((a,b)=>a+(+b||0),0)}
- // The phone's answer, as its Bolus panel adds it up (harmonichq/android PreBoluses.kt, bolus-correction.md); 1 U per 10 g, 1 U per 34 over 110.
+ // The phone's answer, as its Bolus panel adds it up (harmonichq/harmonic-diabetes PreBoluses.kt, bolus-correction.md); 1 U per 10 g, 1 U per 34 over 110.
  quote(job){this.job=job;this.corr=!this.c.none;if(job=="Suggested")return this.quoted();this.go("quoting")}
  quoted(){this.calc=this.work();this.dose=this.calc;this.go("units")}
  sugar(){return this.c.none?0:Math.round((this.c.v-110)/34*100)}

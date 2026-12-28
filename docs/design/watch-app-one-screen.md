@@ -2,7 +2,7 @@
 Status: locked 2026-12-23, built (#39). It replaces the app's screens in [watch-app.md](watch-app.md), which still holds for the glance and the tokens.
 Built screens: `docs/evidence/w7/all.png`.
 Picture: `mockups/one-screen/final.png`.
-How it is designed: `docs/design/process.md` in harmonichq/android. This is a "full" change: a screen that changes its shape.
+How it is designed: `docs/design/process.md` in harmonichq/harmonic-diabetes. This is a "full" change: a screen that changes its shape.
 Mockup: `python3 mockups/redesign.py`, then open `bin/redesign/index.html`. Every reading in it is made up; this repo's rule on pictures comes before the process's step on real data.
 
 ## What it is for
@@ -140,7 +140,7 @@ Left, by using the phone's words: the screen does not say why the dose is less t
 Not covered by the lock, and not yet seen by Connor.
 - What was asked is over by the time he answers: Not sent or Not logged stands with no Try again, because the same request cannot succeed. He swipes back. The same goes for Not sent after Check on the home screen: the watch no longer knows whether it was a suggested bolus, a pre-bolus or a Finish.
 - Opened on a saved state, the app shows its facts for up to 20 seconds, or until the phone cannot be reached, before it says Pump not connected. Bolus and Deliver are dark until the phone answers.
-- With a phone from before harmonichq/android#316 there is no Correction row, forecast or anything asked, and carbs on board show "–".
+- With a phone from before harmonichq/harmonic-diabetes#316 there is no Correction row, forecast or anything asked, and carbs on board show "–".
 - Open on a notification goes to what stands now, with today's amount. With nothing standing it goes to the home screen.
 
 Changed on 2026-12-25 (#42), after Connor found that the app's notification was gone later and showed Open, Dismiss, Dismiss:
