@@ -1,7 +1,7 @@
 # Harmonic for Garmin
 
 Connect IQ watch app (Venu 4 45mm) for t:slim X2 pump actions. The watch talks to
-[Harmonic for Android](https://github.com/harmonichq/android) on the phone over Connect IQ phone
+[Harmonic for Android](https://github.com/harmonichq/harmonic-diabetes) on the phone over Connect IQ phone
 messaging; that app, built on ControlX2, holds the pump connection through pumpX2.
 
 ## Workspace

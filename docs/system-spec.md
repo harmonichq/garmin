@@ -1,12 +1,12 @@
 # Harmonic on phone and watch: system spec
 
-2026-12-16. The design pages decide what screens look like: `docs/design/watch-app.md` here, and `docs/design/harmonic-app.md` in `harmonichq/android`. This page decides how the parts fit, the order of work, and what Connor tests himself.
+2026-12-16. The design pages decide what screens look like: `docs/design/watch-app.md` here, and `docs/design/harmonic-app.md` in `harmonichq/harmonic-diabetes`. This page decides how the parts fit, the order of work, and what Connor tests himself.
 
 ## What it replaces
 One Android app named Harmonic, built from the ControlX2 fork, replaces the Harmonic website, Tandem's t:slim app and ControlX2. One Garmin watch app, with its glance and a data field, replaces CGM+ GB. Upstream ControlX2 fixes must still merge, so new work goes in new files and modules where it can.
 
 ## Repos
-- `harmonichq/android`: the phone app, a fork of ControlX2. `docs/HARMONIC.md` there says how fixes move both ways.
+- `harmonichq/harmonic-diabetes`: the phone app, a fork of ControlX2. `docs/HARMONIC.md` there says how fixes move both ways.
 - `harmonichq/garmin`: the watch app, glance and data field. This repo.
 - `harmonichq/harmonic`: the engine and today's website.
 
@@ -17,8 +17,8 @@ One Android app named Harmonic, built from the ControlX2 fork, replaces the Harm
 - Harmonic's engine: stays Python, in Harmonic's own repo, and runs on the phone when the app is opened. Screens show the last results with their age while new ones are worked out.
 
 ## Where data comes from
-- Glucose: from the pump first, over the Bluetooth link the phone app already holds. The phone asks the pump for each reading just after it is due, and keeps the G6 and G7 readings in the pump's history. When the pump's reading is 2 minutes late, or the pump is not connected, the phone asks Dexcom Share over the internet, if signed in. A reading that arrives from both is kept once, the pump's copy winning. This replaced Share-only glucose (Connor, 2026-12-16: "Share only") on 2026-12-20: harmonichq/android `docs/adr/adr-124-glucose-sources.md`. With no internet, readings keep coming from the pump; Share's stop until it returns.
-- Planned, not in the app yet: the phone's own Bluetooth link to the G7, used when the pump's reading is late and a sensor is paired, before Share (harmonichq/android#124, pieces 4a, 4b and 6; its screens are locked in harmonichq/android `docs/design/harmonic-app.md`, "Glucose sources"). The G7 keys it needs are added at build time and never committed. Share stays for now; removing it is a later ticket.
+- Glucose: from the pump first, over the Bluetooth link the phone app already holds. The phone asks the pump for each reading just after it is due, and keeps the G6 and G7 readings in the pump's history. When the pump's reading is 2 minutes late, or the pump is not connected, the phone asks Dexcom Share over the internet, if signed in. A reading that arrives from both is kept once, the pump's copy winning. This replaced Share-only glucose (Connor, 2026-12-16: "Share only") on 2026-12-20: harmonichq/harmonic-diabetes `docs/adr/adr-124-glucose-sources.md`. With no internet, readings keep coming from the pump; Share's stop until it returns.
+- Planned, not in the app yet: the phone's own Bluetooth link to the G7, used when the pump's reading is late and a sensor is paired, before Share (harmonichq/harmonic-diabetes#124, pieces 4a, 4b and 6; its screens are locked in harmonichq/harmonic-diabetes `docs/design/harmonic-app.md`, "Glucose sources"). The G7 keys it needs are added at build time and never committed. Share stays for now; removing it is a later ticket.
 - Insulin on board, boluses, basal, profile, alerts: the pump, through PumpX2. Printed as the pump reports them.
 - Carbs without a bolus: stored on the phone and fed to the engine as its carb log.
 
@@ -48,20 +48,20 @@ Watch to phone, each with a new random `id` and `sentAt`:
 - `check`: `bolusId`
 - `carbs`: `grams`
 
-Pre-bolus (#31, the phone's pre-bolus from harmonichq/android#54):
+Pre-bolus (#31, the phone's pre-bolus from harmonichq/harmonic-diabetes#54):
 - The phone works out every pre-bolus number with the same math as its Bolus panel: the dose, Below target and the Finish's Pre-bolus line. The watch only shows them.
 - While `state.preBolus` names a pre-bolus, every carbs quote is a Finish, and a `bolus` named `finish` that the pump takes ends it. A `finish` whose `preBolusId` no longer names the waiting pre-bolus is sent as a plain bolus of its units.
 - A pre-bolus quote with no usable reading (none, or over 30 minutes old) gets no answer, as a carbs quote with no quote; the watch goes back to the keypad when its wait ends.
 - `endPreBolus` and `undoEndPreBolus` have no answer; the next `state` shows them. The watch hides a pre-bolus it has ended until the state stops naming it or Undo sends it back, and hides any pre-bolus 30 minutes after its `sentAt`, so an old saved state cannot show one.
 - A watch that predates these fields ignores them, so they stay in version 2.
 
-One screen (#39, harmonichq/android#316). These fields and messages are for the one-screen watch app (`docs/design/watch-app-one-screen.md`). They stay in version 2, as each side ignores what it does not know. Doses here are hundredths of a unit, as in `quote`. Glucose is mg/dL, carbs are whole grams, and times are Unix seconds. A field is left out when the phone has nothing for it. A new field that is malformed is dropped alone; the rest of its message is still taken.
+One screen (#39, harmonichq/harmonic-diabetes#316). These fields and messages are for the one-screen watch app (`docs/design/watch-app-one-screen.md`). They stay in version 2, as each side ignores what it does not know. Doses here are hundredths of a unit, as in `quote`. Glucose is mg/dL, carbs are whole grams, and times are Unix seconds. A field is left out when the phone has nothing for it. A new field that is malformed is dropped alone; the rest of its message is still taken.
 
 New in `state`:
 - `features`: 1. The phone takes the new requests below. Without it (an older phone) the watch never sends them, except `posts`, which an older phone ignores.
 - `forecast`: `at` (the time of the reading it was worked out from), `line` (up to 24 glucose values, 5 minutes apart, the first 5 minutes after `at`), `lowest`, and `lowestAt` (a time). The first 6 values, to 30 minutes, are the pump's forecast as the phone's chart draws it, with its dots at the 3rd and 6th; the rest is Harmonic's. Left out whenever the phone pauses it. The phone's Forecast on chart switch is for its own chart and does not affect it.
 - `carbsOnBoard`: `grams` and `at`, the time of its reading. The watch shows "–" once `at` is over 10 minutes old, or with none.
-- `suggestion`: `id`, `run`, `units`, `needed`, `lowest`, `target`, `at` (its reading's time), and `quiet` (true while Control-IQ's Sleep is on: it shows, and does not notify).
+- `suggestion`: `id`, `run`, `units`, `needed`, `lowest`, `target`, `at` (its reading's time), and `quiet` (true while suggested boluses are muted on the phone, between the Start and End he sets under Settings → Suggestions → Mute; before harmonichq/harmonic-diabetes#377 it was true while Control-IQ's Sleep was on: it shows, and does not notify).
 - `carbsNeeded`: `id`, `run`, `grams`, `lowIn` (minutes from `at`; 0 is low now), `lowest`, `at`.
 - `open`: `suggestion` or `carbsNeeded`. In one state only, after he pressed Open on that notification (see Notifications). The watch app opens on it. A saved state's `open` is ignored.
 - `id` is new at every reading. `run` stays while the suggestion goes on. A dismissed one is left out.
@@ -120,7 +120,7 @@ Rules:
 14. The watch saves the last `state` it receives, and the app opens on it at once (Connor: "always have the latest glucose ready to go"). The readings show with their real age, so an old one shows as old and one past 30 minutes as no reading. Insulin on board shows only while the last reading is not yet old. `pump` and `bolus` are not taken from a saved state, so Bolus stays dark until the phone answers. With nothing saved, the app opens on no reading. While the app is closed, the watch still wakes for each `state` from the phone and saves it, so the phone keeps sending `state` on each new reading whether or not the app is open.
 
 ## Work, in order
-Watch tickets (W) live in this repo and phone tickets (A) in `harmonichq/android`. Each row becomes one ticket and one pull request.
+Watch tickets (W) live in this repo and phone tickets (A) in `harmonichq/harmonic-diabetes`. Each row becomes one ticket and one pull request.
 
 | # | Ticket | Needs | Connor tests |
 | --- | --- | --- | --- |
@@ -156,4 +156,4 @@ Watch tickets (W) live in this repo and phone tickets (A) in `harmonichq/android
 - If the on-phone engine fails its test, the home server is the fallback.
 
 ## Not in the first version
-- Pump alerts as phone notifications ([ticket](https://github.com/harmonichq/android/issues/20)). They show on the Pump page and its badge.
+- Pump alerts as phone notifications ([ticket](https://github.com/harmonichq/harmonic-diabetes/issues/20)). They show on the Pump page and its badge.
