@@ -92,6 +92,7 @@ Two were drawn: one screen, and two screens that follow the finger. Connor chose
 - 2026-12-23, on that: "a little crowded these days, I would say, and all numbers ought to align, right?" Acting is gone, as what is needed already has it taken off (design). The numbers end in one column and the units start in the next, here and on Carbs needed.
 - 2026-12-23, on Suggested bolus and Carbs needed without Acting: "Looks good I don't need to see acting, yeah".
 - 2026-12-23, asked "Is the whole design locked, with the glow as it is?", told that the light follows the reading on the home screen and is blue on the rest: "Locked".
+- 2026-12-29, after the phone's forecast line was cleaned up (harmonichq/harmonic-diabetes#421): "get thew atch the same fix please". Each dash is now one straight piece, and the first starts at the edge of the 30 minute dot. Nothing else on the chart changed. The phone still sends whole mg/dL: sent in tenths, the simulator drew the same picture, because it draws to the nearest whole pixel and 1 mg/dL is under one.
 
 ## Reviews
 Two reviewers, 2026-12-23. The scores of each round are in the table; order: flow, hierarchy, type, alignment, controls, drill-downs, chart, wording.

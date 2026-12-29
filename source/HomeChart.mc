@@ -11,6 +11,8 @@ class HomeChart extends Chart {
     const RIGHT = 430;
     // An old reading stays this far left of the ring at now.
     const TRAIL = 26;
+    // The radius of the forecast's dots at 15 and 30 minutes.
+    const DOT = 5.5;
 
     // Something is asked of him under the chart, which is then shorter.
     var bar as Boolean = false;
@@ -122,7 +124,7 @@ class HomeChart extends Chart {
     // lowest point is named, and ringed where no dot is in the way.
     private function ahead(dc as Graphics.Dc, f as Forecast, last as [Number, Number], sp as [Number, Number], sc as [Number, Number]) as Void {
         var from = [x(last[0], sp), y(last[1], sc)] as [Float, Float];
-        var dash = 0.0;
+        var rest = [] as Array<[Float, Float]>;   // Harmonic's, from the pump's last point on
         var dots = [] as Array<[Float, Float]>;
         for (var i = 0; i < f.line.size(); i++) {
             var t = f.at + (i + 1) * Forecast.STEP;
@@ -135,13 +137,15 @@ class HomeChart extends Chart {
                 dc.fillCircle(to[0], to[1], 2);
                 if (i % 3 == 2) { dots.add(to); }
             } else {
-                Draw.pen(dc, Draw.META);
-                dash = dashed(dc, from, to, dash);
+                if (rest.size() == 0) { rest.add(from); }
+                rest.add(to);
             }
             from = to;
         }
+        Draw.pen(dc, Draw.META);
+        dashed(dc, rest, DOT);
         Draw.pen(dc, Draw.BLUE);
-        for (var i = 0; i < dots.size(); i++) { dc.fillCircle(dots[i][0], dots[i][1], 5.5); }
+        for (var i = 0; i < dots.size(); i++) { dc.fillCircle(dots[i][0], dots[i][1], DOT); }
 
         var c = f.lowest < Reading.LOW_BELOW ? Draw.LOW : Draw.INK;
         var lx = x(f.lowestAt, sp);
@@ -150,24 +154,37 @@ class HomeChart extends Chart {
         lowest(dc, last[1], Status.glucose(f.lowest), c, lx, ly, y(70, sc));
     }
 
-    // Dashes 9 px long and 8 apart from a to b, starting `on` px into the pattern. Gives
-    // how far into it b is.
-    private function dashed(dc as Graphics.Dc, a as [Float, Float], b as [Float, Float], on as Float) as Float {
-        var dx = b[0] - a[0];
-        var dy = b[1] - a[1];
-        var long = Math.sqrt(dx * dx + dy * dy).toFloat();
-        var at = 0.0;
+    // Dashes 9 px long and 8 apart along p, the first `skip` px from its start. Each is one
+    // straight piece, so none bends where two of the forecast's points meet.
+    private function dashed(dc as Graphics.Dc, p as Array<[Float, Float]>, skip as Float) as Void {
         dc.setPenWidth(4);
-        while (at < long) {
-            var step = (on < 9 ? 9 : 17) - on;
-            var to = at + step > long ? long : at + step;
-            if (on < 9) { dc.drawLine(a[0] + dx * at / long, a[1] + dy * at / long, a[0] + dx * to / long, a[1] + dy * to / long); }
-            on += to - at;
-            if (on >= 16.99) { on = 0.0; }
-            else if (on > 8.99 && on < 9) { on = 9.0; }
-            at = to;
+        var from = null as [Float, Float] or Null;   // where the dash being drawn starts
+        var next = skip;                             // px along p to the next dash's start or end
+        var gone = 0.0;
+        for (var i = 0; i < p.size() - 1; i++) {
+            var a = p[i];
+            var b = p[i + 1];
+            var dx = b[0] - a[0];
+            var dy = b[1] - a[1];
+            var long = Math.sqrt(dx * dx + dy * dy).toFloat();
+            while (next <= gone + long) {
+                var k = (next - gone) / long;
+                var at = [a[0] + dx * k, a[1] + dy * k] as [Float, Float];
+                if (from == null) {
+                    from = at;
+                    next += 9;
+                } else {
+                    dc.drawLine(from[0], from[1], at[0], at[1]);
+                    from = null;
+                    next += 8;
+                }
+            }
+            gone += long;
         }
-        return on;
+        if (from != null) {
+            var end = p[p.size() - 1];
+            dc.drawLine(from[0], from[1], end[0], end[1]);
+        }
     }
 
     // "Lowest 121", under the 70 line and the point itself, or over the line when he is
