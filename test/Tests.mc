@@ -218,6 +218,9 @@ module Tests {
     function forecastTurns(logger as Logger) as Boolean {
         var flat = [[0.0, 50.0], [6.0, 50.7], [12.0, 50.0], [18.0, 50.7], [24.0, 50.0]] as Array<[Float, Float]>;
         var ok = check(logger, "wobble", HomeChart.turns(flat).toString(), [flat[0], flat[4]].toString());
+        ok &= check(logger, "Lowest is kept", HomeChart.through(flat, 1).toString(), [flat[0], flat[1], flat[4]].toString());
+        ok &= check(logger, "Lowest last", HomeChart.through(flat, 4).toString(), [flat[0], flat[4]].toString());
+        ok &= check(logger, "Lowest first", HomeChart.through(flat, 0).toString(), [flat[0], flat[4]].toString());
         var bend = [[0.0, 50.0], [6.0, 56.0], [12.0, 62.0], [18.0, 56.0], [24.0, 50.0]] as Array<[Float, Float]>;
         ok &= check(logger, "a fall then a rise", HomeChart.turns(bend).toString(), [bend[0], bend[2], bend[4]].toString());
         return ok;

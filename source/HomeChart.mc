@@ -125,6 +125,7 @@ class HomeChart extends Chart {
     private function ahead(dc as Graphics.Dc, f as Forecast, last as [Number, Number], sp as [Number, Number], sc as [Number, Number]) as Void {
         var from = [x(last[0], sp), y(last[1], sc)] as [Float, Float];
         var rest = [] as Array<[Float, Float]>;   // Harmonic's, from the pump's last point on
+        var low = 0;                              // where in it the lowest point is
         var dots = [] as Array<[Float, Float]>;
         for (var i = 0; i < f.line.size(); i++) {
             var t = f.at + (i + 1) * Forecast.STEP;
@@ -139,11 +140,12 @@ class HomeChart extends Chart {
             } else {
                 if (rest.size() == 0) { rest.add(from); }
                 rest.add(to);
+                if (t == f.lowestAt) { low = rest.size() - 1; }
             }
             from = to;
         }
         Draw.pen(dc, Draw.META);
-        dashed(dc, turns(rest), DOT);
+        if (rest.size() > 0) { dashed(dc, through(rest, low), DOT); }
         Draw.pen(dc, Draw.BLUE);
         for (var i = 0; i < dots.size(); i++) { dc.fillCircle(dots[i][0], dots[i][1], DOT); }
 
@@ -209,6 +211,11 @@ class HomeChart extends Chart {
             }
         }
         if (at == 0) { return [a, b]; }
+        return through(p, at);
+    }
+
+    // The same, with the point at `at` kept too: the line runs straight to Lowest's ring.
+    static function through(p as Array<[Float, Float]>, at as Number) as Array<[Float, Float]> {
         var out = turns(p.slice(0, at + 1));
         out.addAll(turns(p.slice(at, null)).slice(1, null));
         return out;
