@@ -48,6 +48,9 @@ in `manifest.xml`, is the one the phone app must name to reach it.
    "$SDK/bin/monkeyc" -f monkey.jungle -d venu445mm -r -o bin/harmonic.prg -y <path to your developer_key.der>
    ```
 
+   Steps 1 to 3 in one command, with libmtp installed (`brew install libmtp`) and OpenMTP closed:
+   `HARMONIC_KEY=<path to your developer_key.der> tools/sideload.py`. It opens only a Garmin device.
+
 2. Plug the watch into the Mac with its USB cable. macOS shows it only through an MTP app, such as
    OpenMTP or Android File Transfer.
 3. Copy `bin/harmonic.prg` into the watch's `GARMIN/APPS` folder.
