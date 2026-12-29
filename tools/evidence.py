@@ -95,6 +95,9 @@ class Show {
 def home(body, forecast=121):
     f = f"m.forecasts({forecast}); " if forecast else ""
     return body.format(f=f) + " m.push(); var v = new HomeView(); return [v, new HomeDelegate(v)];"
+# A forecast that falls to 85 at 75 minutes, then climbs to 151.
+BEND = ('{f}var l = (m.forecast as Dictionary)["line"] as Array<Number>; '
+        'for (var i = 0; i < 24; i++) {{ var d = i - 14; l[i] = 85 + (d < 0 ? d * d * 57 / 225 : d * d * 66 / 81); }} ')
 def reading(r): return f'm.reading = "{r}"; {{f}}'
 def pad(kind, keys="", dose="null"): return f'm.push(); var v = new PadView(:{kind}, Start.typed("{keys}"), {dose}); return [v, new PadDelegate(v)];'
 def dose(job, keys, quote, before="", after=""):
@@ -121,6 +124,9 @@ STATES = {
     "home-gentle-forecast": home("{f}", 133),
     "home-gentle-forecast-1-hour": home("chart().hours = 1; {f}", 133),
     "home-gentle-forecast-6-hours": home("chart().hours = 6; {f}", 133),
+    "home-forecast-bends": home(BEND, 85),
+    "home-forecast-bends-1-hour": home("chart().hours = 1; " + BEND, 85),
+    "home-forecast-bends-6-hours": home("chart().hours = 6; " + BEND, 85),
     "home-24-hours": home("chart().hours = 24; {f}"),
     "home-older-phone": home("m.older = true;", None),
     "bolus-carbs-empty": pad("bolus"),

@@ -143,7 +143,7 @@ class HomeChart extends Chart {
             from = to;
         }
         Draw.pen(dc, Draw.META);
-        dashed(dc, rest, DOT);
+        dashed(dc, turns(rest), DOT);
         Draw.pen(dc, Draw.BLUE);
         for (var i = 0; i < dots.size(); i++) { dc.fillCircle(dots[i][0], dots[i][1], DOT); }
 
@@ -154,37 +154,64 @@ class HomeChart extends Chart {
         lowest(dc, last[1], Status.glucose(f.lowest), c, lx, ly, y(70, sc));
     }
 
-    // Dashes 9 px long and 8 apart along p, the first `skip` px from its start. Each is one
-    // straight piece, so none bends where two of the forecast's points meet.
+    // Dashes 9 px long and 8 apart along p, the first `skip` px from its start. The watch
+    // draws to whole pixels, so dashes that each round their own ends tilt against each
+    // other. On a gentle stretch they are therefore parts of one line from end to end, seen
+    // only where the dashes are; on a steep one, where that would cut their ends askew,
+    // they are all one shape.
     private function dashed(dc as Graphics.Dc, p as Array<[Float, Float]>, skip as Float) as Void {
         dc.setPenWidth(4);
-        var from = null as [Float, Float] or Null;   // where the dash being drawn starts
-        var next = skip;                             // px along p to the next dash's start or end
-        var gone = 0.0;
+        var start = skip;   // px from this stretch's start to a dash's
         for (var i = 0; i < p.size() - 1; i++) {
             var a = p[i];
             var b = p[i + 1];
             var dx = b[0] - a[0];
             var dy = b[1] - a[1];
             var long = Math.sqrt(dx * dx + dy * dy).toFloat();
-            while (next <= gone + long) {
-                var k = (next - gone) / long;
-                var at = [a[0] + dx * k, a[1] + dy * k] as [Float, Float];
-                if (from == null) {
-                    from = at;
-                    next += 9;
+            dx /= long;
+            dy /= long;
+            for (; start < long; start += 17) {
+                var from = start < 0 ? 0.0 : start;   // it began before the bend
+                var to = start + 9 > long ? long : start + 9;
+                if (dy.abs() < 0.25) {
+                    // 1.5 px longer at each end, as the round ends make a steep one.
+                    var left = Math.round(a[0] + dx * from - 1.5).toNumber();
+                    dc.setClip(left, 0, Math.round(a[0] + dx * to + 1.5).toNumber() - left, 454);
+                    dc.drawLine(a[0], a[1], b[0], b[1]);
+                    dc.clearClip();
                 } else {
-                    dc.drawLine(from[0], from[1], at[0], at[1]);
-                    from = null;
-                    next += 8;
+                    var fx = Math.round(a[0] + dx * from).toNumber();
+                    var fy = Math.round(a[1] + dy * from).toNumber();
+                    dc.drawLine(fx, fy, fx + Math.round(dx * (to - from)), fy + Math.round(dy * (to - from)));
                 }
+                if (start + 9 > long) { break; }   // it goes on past the bend
             }
-            gone += long;
+            start -= long;
         }
-        if (from != null) {
-            var end = p[p.size() - 1];
-            dc.drawLine(from[0], from[1], end[0], end[1]);
+    }
+
+    // p with only the points where it turns: a point within a pixel of the straight line
+    // between those kept is left out.
+    static function turns(p as Array<[Float, Float]>) as Array<[Float, Float]> {
+        var n = p.size();
+        if (n < 3) { return p; }
+        var a = p[0];
+        var b = p[n - 1];
+        var dx = b[0] - a[0];
+        var dy = b[1] - a[1];
+        var far = Math.sqrt(dx * dx + dy * dy);
+        var at = 0;
+        for (var i = 1; i < n - 1; i++) {
+            var off = (dx * (p[i][1] - a[1]) - dy * (p[i][0] - a[0])).abs();
+            if (off > far) {
+                far = off;
+                at = i;
+            }
         }
+        if (at == 0) { return [a, b]; }
+        var out = turns(p.slice(0, at + 1));
+        out.addAll(turns(p.slice(at, null)).slice(1, null));
+        return out;
     }
 
     // "Lowest 121", under the 70 line and the point itself, or over the line when he is
