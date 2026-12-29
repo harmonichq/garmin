@@ -11,6 +11,8 @@ class HomeChart extends Chart {
     const RIGHT = 430;
     // An old reading stays this far left of the ring at now.
     const TRAIL = 26;
+    // The radius of the forecast's dots at 15 and 30 minutes.
+    const DOT = 5.5;
 
     // Something is asked of him under the chart, which is then shorter.
     var bar as Boolean = false;
@@ -122,7 +124,8 @@ class HomeChart extends Chart {
     // lowest point is named, and ringed where no dot is in the way.
     private function ahead(dc as Graphics.Dc, f as Forecast, last as [Number, Number], sp as [Number, Number], sc as [Number, Number]) as Void {
         var from = [x(last[0], sp), y(last[1], sc)] as [Float, Float];
-        var dash = 0.0;
+        var rest = [] as Array<[Float, Float]>;   // Harmonic's, from the pump's last point on
+        var low = 0;                              // where in it the lowest point is
         var dots = [] as Array<[Float, Float]>;
         for (var i = 0; i < f.line.size(); i++) {
             var t = f.at + (i + 1) * Forecast.STEP;
@@ -135,13 +138,16 @@ class HomeChart extends Chart {
                 dc.fillCircle(to[0], to[1], 2);
                 if (i % 3 == 2) { dots.add(to); }
             } else {
-                Draw.pen(dc, Draw.META);
-                dash = dashed(dc, from, to, dash);
+                if (rest.size() == 0) { rest.add(from); }
+                rest.add(to);
+                if (t == f.lowestAt) { low = rest.size() - 1; }
             }
             from = to;
         }
+        Draw.pen(dc, Draw.META);
+        if (rest.size() > 0) { dashed(dc, through(rest, low), DOT); }
         Draw.pen(dc, Draw.BLUE);
-        for (var i = 0; i < dots.size(); i++) { dc.fillCircle(dots[i][0], dots[i][1], 5.5); }
+        for (var i = 0; i < dots.size(); i++) { dc.fillCircle(dots[i][0], dots[i][1], DOT); }
 
         var c = f.lowest < Reading.LOW_BELOW ? Draw.LOW : Draw.INK;
         var lx = x(f.lowestAt, sp);
@@ -150,24 +156,69 @@ class HomeChart extends Chart {
         lowest(dc, last[1], Status.glucose(f.lowest), c, lx, ly, y(70, sc));
     }
 
-    // Dashes 9 px long and 8 apart from a to b, starting `on` px into the pattern. Gives
-    // how far into it b is.
-    private function dashed(dc as Graphics.Dc, a as [Float, Float], b as [Float, Float], on as Float) as Float {
+    // Dashes 9 px long and 8 apart along p, the first `skip` px from its start. The watch
+    // draws to whole pixels, so dashes that each round their own ends tilt against each
+    // other. On a gentle stretch they are therefore parts of one line from end to end, seen
+    // only where the dashes are; on a steep one, where that would cut their ends askew,
+    // they are all one shape.
+    private function dashed(dc as Graphics.Dc, p as Array<[Float, Float]>, skip as Float) as Void {
+        dc.setPenWidth(4);
+        var start = skip;   // px from this stretch's start to a dash's
+        for (var i = 0; i < p.size() - 1; i++) {
+            var a = p[i];
+            var b = p[i + 1];
+            var dx = b[0] - a[0];
+            var dy = b[1] - a[1];
+            var long = Math.sqrt(dx * dx + dy * dy).toFloat();
+            dx /= long;
+            dy /= long;
+            for (; start < long; start += 17) {
+                var from = start < 0 ? 0.0 : start;   // it began before the bend
+                var to = start + 9 > long ? long : start + 9;
+                if (dy.abs() < 0.25) {
+                    // 1.5 px longer at each end, as the round ends make a steep one.
+                    var left = Math.round(a[0] + dx * from - 1.5).toNumber();
+                    dc.setClip(left, 0, Math.round(a[0] + dx * to + 1.5).toNumber() - left, 454);
+                    dc.drawLine(a[0], a[1], b[0], b[1]);
+                    dc.clearClip();
+                } else {
+                    var fx = Math.round(a[0] + dx * from).toNumber();
+                    var fy = Math.round(a[1] + dy * from).toNumber();
+                    dc.drawLine(fx, fy, fx + Math.round(dx * (to - from)), fy + Math.round(dy * (to - from)));
+                }
+                if (start + 9 > long) { break; }   // it goes on past the bend
+            }
+            start -= long;
+        }
+    }
+
+    // p with only the points where it turns: a point within a pixel of the straight line
+    // between those kept is left out.
+    static function turns(p as Array<[Float, Float]>) as Array<[Float, Float]> {
+        var n = p.size();
+        if (n < 3) { return p; }
+        var a = p[0];
+        var b = p[n - 1];
         var dx = b[0] - a[0];
         var dy = b[1] - a[1];
-        var long = Math.sqrt(dx * dx + dy * dy).toFloat();
-        var at = 0.0;
-        dc.setPenWidth(4);
-        while (at < long) {
-            var step = (on < 9 ? 9 : 17) - on;
-            var to = at + step > long ? long : at + step;
-            if (on < 9) { dc.drawLine(a[0] + dx * at / long, a[1] + dy * at / long, a[0] + dx * to / long, a[1] + dy * to / long); }
-            on += to - at;
-            if (on >= 16.99) { on = 0.0; }
-            else if (on > 8.99 && on < 9) { on = 9.0; }
-            at = to;
+        var far = Math.sqrt(dx * dx + dy * dy);
+        var at = 0;
+        for (var i = 1; i < n - 1; i++) {
+            var off = (dx * (p[i][1] - a[1]) - dy * (p[i][0] - a[0])).abs();
+            if (off > far) {
+                far = off;
+                at = i;
+            }
         }
-        return on;
+        if (at == 0) { return [a, b]; }
+        return through(p, at);
+    }
+
+    // The same, with the point at `at` kept too: the line runs straight to Lowest's ring.
+    static function through(p as Array<[Float, Float]>, at as Number) as Array<[Float, Float]> {
+        var out = turns(p.slice(0, at + 1));
+        out.addAll(turns(p.slice(at, null)).slice(1, null));
+        return out;
     }
 
     // "Lowest 121", under the 70 line and the point itself, or over the line when he is
