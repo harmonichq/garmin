@@ -59,8 +59,12 @@ class Test {
                         // Ten seconds of 16k PCM is 320 KB of the app's 768 KB, and speech needs no more.
                         if (f <= 3) { formats.add({:name => codecs[c] + " " + rates[f] + " " + boxes[b], :format => mode, :window => 4096}); }
                     }
-                    mode[:channels] = Audio.CHANNEL_STEREO;
-                    if (Capture.isFormatSupported(mode as Audio.AudioFormat)) { stereo += " " + rates[f]; }
+                    // A copy: the mode above is the one a recording uses, and changing it made every recording stereo.
+                    var two = {
+                        :containerFormat => b as Audio.ContainerFormat, :codec => c as Audio.Codec,
+                        :frequency => f as Audio.SamplingFrequency, :channels => Audio.CHANNEL_STEREO
+                    };
+                    if (Capture.isFormatSupported(two as Audio.AudioFormat)) { stereo += " " + rates[f]; }
                 }
                 if (!mono.equals("") || !stereo.equals("")) {
                     _view.say(codecs[c] + " in " + boxes[b] + ": mono" + mono + "; stereo" + (stereo.equals("") ? " no" : stereo));
@@ -72,8 +76,7 @@ class Test {
         var first = [] as Array<Dictionary>;
         for (var i = 0; i < formats.size(); i++) {
             if ((formats[i][:name] as String).equals("Opus 16k OGG")) {
-                first.add({:name => "Opus 16k, watch's window", :format => formats[i][:format], :window => null});
-                first.add({:name => "Opus 16k, window 32768", :format => formats[i][:format], :window => 32768});
+                first.add({:name => "Opus 16k MONO", :format => formats[i][:format], :window => 4096});
             }
         }
         first.addAll(formats);
