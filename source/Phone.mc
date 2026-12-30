@@ -126,6 +126,7 @@ class Phone {
         s.heard = _heard;
         s.opening = !_heard && _stateAt != null && _asking != null && s.now - _openedAt < OPENING_S;
         s.carbs = t.carbs;
+        s.candies = t.candies;
         // The phone pauses its forecast and suggests no bolus while a bolus runs or a
         // pre-bolus waits. The watch knows of one it just sent before the phone says so.
         var idle = Status.allows(s.bolus) && s.preBolus == null;
@@ -264,8 +265,14 @@ class Phone {
         return send(newId(), "cancel", {"bolusId" => bolusId}, done, bolusId);
     }
 
-    function logCarbs(grams as Number, done as Method(answer as Answer) as Void) as String {
-        return send(newId(), "carbs", {"grams" => grams}, done, null);
+    // had: which candy and how many of it those grams are, or null for plain grams.
+    function logCarbs(grams as Number, had as [Candy, Number] or Null, done as Method(answer as Answer) as Void) as String {
+        var m = {"grams" => grams};
+        if (had != null) {
+            m.put("candy", had[0].id);
+            m.put("count", had[1]);
+        }
+        return send(newId(), "carbs", m, done, null);
     }
 
     // Logs Carbs needed, as asked or adjusted, only while the phone still asks for it.

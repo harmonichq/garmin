@@ -46,7 +46,7 @@ Watch to phone, each with a new random `id` and `sentAt`:
 - `undoEndPreBolus`: `preBolusId` (Undo after the X)
 - `cancel`: `bolusId`
 - `check`: `bolusId`
-- `carbs`: `grams`
+- `carbs`: `grams`, and `candy` and `count` when he counted candy (see Candy)
 
 Pre-bolus (#31, the phone's pre-bolus from harmonichq/harmonic-diabetes#54):
 - The phone works out every pre-bolus number with the same math as its Bolus panel: the dose, Below target and the Finish's Pre-bolus line. The watch only shows them.
@@ -94,12 +94,20 @@ Notifications, one buzz for each `run` (#42):
 - The app opens on what stands then, with today's amount, and sends nothing. With nothing standing it goes home. A screen he already has open stays, and home does not open it later.
 - A phone with #316 keeps the last `posts` it heard, over restarts. While it is true, the phone's notification stays on the phone, unless no `posted` for that `run` has come about 30 seconds after it started. So after this watch app is installed over one with #39, it must be opened once: until then each notification reaches the watch 30 seconds late.
 
+Candy (harmonichq/harmonic-diabetes#427). These fields stay in version 2 too:
+- `state.candies`: his candies, the default first, each a list of `id`, name and the thousandths of a gram of carbs in one. Left out when he has none or SparkyFitness is not set up on the phone. The watch leaves out one that is malformed or has no carbs.
+- `carbs` adds `candy` (its id) and `count` when he counted a candy. `grams` is the count times the carbs of one, to the nearest gram, and is what Harmonic logs. Plain grams add nothing.
+- The phone writes the food diary in SparkyFitness, for both. The watch hears `logged` once the carbs are in Harmonic, and nothing of SparkyFitness.
+- Without `candies` Log carbs and its message are as before. A phone that does not know `candy` and `count` logs the grams.
+
 Which works with which:
 | | Phone before #316 | Phone with #316 | Phone with garmin#42 |
 | --- | --- | --- | --- |
 | Watch before #39 | As today | As today. It never sends `posts`, so the phone's notifications are copied to it | The same, with Open |
 | Watch with #39 | Glucose, boluses, pre-boluses and Log carbs work. No forecast, suggestion, Carbs needed or Correction, and carbs on board shows "–". The phone's notifications are copied | Everything. The watch app posts its own, and the phone's stay on the phone | The same |
 | Watch with #42 | As above | Everything. The phone's notifications are copied, with Deliver and Dismiss and no Open | Everything |
+
+Candy needs the phone and the watch each with harmonic-diabetes#427. With either one older, Log carbs on the watch takes grams, as before.
 
 Outcomes: `sending`, `sent`, `notSent`, `noAnswer`, `canceling`, `canceled`, `cancelNoAnswer`, `logged`, `notLogged`.
 

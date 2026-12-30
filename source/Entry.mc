@@ -1,7 +1,10 @@
 import Toybox.Lang;
 
-// The carbs typed on a keypad: numbers that "+" adds together, as "45+20".
+// The carbs typed on a keypad, or how many candies: numbers that "+" adds together, as
+// "45+20".
 class Entry {
+    var counts as Boolean = false;   // it is how many candies, not grams
+
     // "120+120 g" is the longest amount that fits its row at 54 px.
     const MAX_CHARS = 7;
     const MAX_DIGITS = 3;
@@ -31,17 +34,18 @@ class Entry {
             return;
         }
         if (key.equals("0") && term.length() == 0) { return; }
-        if (term.length() >= MAX_DIGITS) { return; }
+        if (term.length() >= (counts ? 2 : MAX_DIGITS)) { return; }
         _text += key;
     }
 
-    // What the amount row shows, as "45+20 g".
+    // What the amount row shows, as "45+20 g", or "8+4" candies.
     function text() as String {
-        return (_text.length() == 0 ? "0" : _text) + " g";
+        return (_text.length() == 0 ? "0" : _text) + (counts ? "" : " g");
     }
 
     function empty() as Boolean { return _text.length() == 0; }
 
+    // The sum: grams, or how many candies.
     function grams() as Number {
         var sum = 0;
         var term = 0;

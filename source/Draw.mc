@@ -153,7 +153,16 @@ module Draw {
         MINUS,
         PLUS,
         CHECKED,        // Correction's tick
-        DELETE          // on the delete key
+        DELETE,         // on the delete key
+        MORE            // beside the candy, for the list
+    }
+
+    // Words cut to a width, with "…" where they do not fit.
+    function cut(dc as Graphics.Dc, s as String, f as Graphics.FontType, width as Number) as String {
+        if (dc.getTextWidthInPixels(s, f) <= width) { return s; }
+        var n = s.length();
+        while (n > 1 && dc.getTextWidthInPixels(s.substring(0, n) + "…", f) > width) { n--; }
+        return s.substring(0, n) + "…";
     }
 
     // One of them, centred on (x, y).

@@ -20,6 +20,7 @@ class Ask {
     var kind as Symbol;
     var hundredths as Number = 0;       // the bolus, in hundredths of a unit
     var grams as Number = 0;            // the carbs: logged, or the bolus's
+    var had as [Candy, Number] or Null = null;   // which candy, and how many, those carbs are
     var bolusId as String or Null = null;
     var delivered as Number or Null = null;   // thousandths, as the pump reports them
     // :preBolus or :finish for a quote of a pre-bolus or its Finish; null for a plain bolus.
@@ -64,7 +65,7 @@ class Ask {
             _waiting = phone.cancel(bolusId as String, method(:onCancel));
             _cancelId = _waiting;
         } else if (kind == :logging) {
-            _waiting = asked != null ? phone.logNeeded(asked as CarbsNeeded, grams, method(:onLog)) : phone.logCarbs(grams, method(:onLog));
+            _waiting = asked != null ? phone.logNeeded(asked as CarbsNeeded, grams, method(:onLog)) : phone.logCarbs(grams, had, method(:onLog));
         } else {
             return;
         }
