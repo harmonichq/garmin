@@ -47,6 +47,7 @@ Watch to phone, each with a new random `id` and `sentAt`:
 - `cancel`: `bolusId`
 - `check`: `bolusId`
 - `carbs`: `grams`, and `candy` and `count` when he counted candy (see Candy)
+- `sound`, `soundEnd`, `soundDrop`, `mealSave`, and `meal` in `bolus` and `carbs`: see Speak a meal
 
 Pre-bolus (#31, the phone's pre-bolus from harmonichq/harmonic-diabetes#54):
 - The phone works out every pre-bolus number with the same math as its Bolus panel: the dose, Below target and the Finish's Pre-bolus line. The watch only shows them.
@@ -100,6 +101,28 @@ Candy (harmonichq/harmonic-diabetes#427). These fields stay in version 2 too:
 - The phone writes the food diary in SparkyFitness, for both. The watch hears `logged` once the carbs are in Harmonic, and nothing of SparkyFitness.
 - Without `candies` Log carbs and its message are as before. A phone that does not know `candy` and `count` logs the grams.
 
+Speak a meal (harmonichq/harmonic-diabetes#430). He taps the microphone on the home screen and says what he will eat. The phone turns it into words and a meal, and saves that in SparkyFitness when he taps Bolus or Log carbs. These stay in version 2 too. `meal` is an id the watch makes for each recording.
+
+Phone to watch:
+- `state.speak`: `ready`, `open` (Android will not let Harmonic listen until it is opened on the phone) or `mic` (Harmonic may not use the phone's microphone). Left out when it is not set up. The watch then has no microphone, as for a word it does not know. With `open` or `mic` a tap on it shows that and records nothing.
+- `words`: `meal`, `words`: what the phone heard, empty when it heard nothing.
+- `meal`: `meal`, `foods` (each with `name`, `under`, `unsure` when it is, and `carbs`, left out when it has no figures), `leftOut` (names) and `total`, left out when any food has no `carbs`. No `foods` means no food was found. Carbs are whole grams.
+- `mealSaved`: `id` (the request's), `meal`, `outcome` (`saved`, `notSaved`, or `changed`, when he has changed the meal on the phone), and `why`, the phone's words for why, with `notSaved`.
+
+Watch to phone:
+- `sound`: `meal`, `n` (from 0) and `sound`, up to 16384 bytes of Ogg Opus, 16 kHz, one channel. `soundEnd`: `meal`, `pieces`. `soundDrop`: `meal`, when he swipes back before Done or the watch's microphone fails.
+- `mealSave`: `meal`. Rule 2's 60 seconds hold for it.
+- `bolus` and `carbs` add `meal` when the carbs are a saved meal's.
+
+Rules for these:
+- The sound goes while he talks, one message at a time, with all that waits joined up to 16384 bytes. One that was not delivered goes again with the same `n`, up to 5 times. A recording ends at Done or at 60 seconds.
+- The watch waits 90 seconds after `soundEnd` for `words`, then 150 for `meal`. It takes only those for its last recording. Try again records again, under a new `meal`.
+- A food with no `carbs` is not 0 g: there is no total, and Bolus and Log carbs are dark.
+- **Nothing uses the carbs before `saved`.** Only then does the watch send the `quote`, or the `carbs`. With `notSaved`, `changed` or no answer in 70 seconds it sends neither.
+- Each tap on Bolus, Log carbs or Try again sends `mealSave`. The phone saves one `meal` once, however often it is asked.
+- Only Deliver on the dose screen sends the `bolus`.
+- The sound and the words are in no log.
+
 Which works with which:
 | | Phone before #316 | Phone with #316 | Phone with garmin#42 |
 | --- | --- | --- | --- |
@@ -108,6 +131,8 @@ Which works with which:
 | Watch with #42 | As above | Everything. The phone's notifications are copied, with Deliver and Dismiss and no Open | Everything |
 
 Candy needs the phone and the watch each with harmonic-diabetes#427. With either one older, Log carbs on the watch takes grams, as before.
+
+Speak a meal needs the phone and the watch each with harmonic-diabetes#430. With an older phone there is no `speak`, so the watch shows no microphone and sends none of its messages. An older watch ignores `speak`.
 
 Outcomes: `sending`, `sent`, `notSent`, `noAnswer`, `canceling`, `canceled`, `cancelNoAnswer`, `logged`, `notLogged`.
 
