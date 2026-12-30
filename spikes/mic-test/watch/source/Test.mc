@@ -88,7 +88,7 @@ class Test {
                 :format => formats[which][:format] as Audio.AudioFormat,
                 :windowSize => 4096,
                 :windowFilledBehavior => Capture.WINDOW_FILLED_CONTINUE,
-                :filters => Capture.getSupportedFilters()
+                :filters => []  // As Garmin's own example. With the watch's filters, both Opus recordings restarted the Venu 4 (issue 430).
             });
             _started = System.getTimer();
             Capture.start();
