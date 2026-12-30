@@ -27,6 +27,7 @@ class MadeUp {
     // What Open on the phone's notification asked for: the next state pushed names it, once.
     var open as String or Null = null;
     var carbsNeeded as Dictionary or Null = null;
+    var candies as Array or Null = null;            // each [id, name, thousandths of a gram in one]
     // The pre-bolus waiting, [id, sent at, hundredths], or null. A pre-bolus quote is
     // 3.08 U to a target of 80 with 1.20 U below target; a Finish takes off 3.08 U.
     var preBolus as Array or Null = null;
@@ -184,6 +185,7 @@ class MadeUp {
             if (forecast != null) { out.put("forecast", forecast); }
             if (suggestion != null) { out.put("suggestion", suggestion); }
             if (carbsNeeded != null) { out.put("carbsNeeded", carbsNeeded); }
+            if (candies != null) { out.put("candies", candies); }
         }
         return out;
     }

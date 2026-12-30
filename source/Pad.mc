@@ -8,6 +8,7 @@ const KEY_W = [169, 112, 169];
 const KEY_CX = [115, 227, 339];
 // Number keys 66 px tall, Next and Log 78 px (design: Tokens).
 const PAD_DONE_Y = 376;
+const NAME_W = 220;  // a candy's name, with its chevron inside the round edge
 const KEY_H = 67;   // a key's picture's height (tools/lit.py)
 
 function keyTop(row as Number) as Number { return (102 + row * 68.5 + 0.5).toNumber(); }
@@ -22,7 +23,8 @@ function openPad(kind as Symbol, entry as Entry or Null, dose as Dose or Null, p
 }
 
 // The keypad: a bolus's or a Finish's carbs, Log carbs, Carbs needed typed over, or a
-// dose's units. Its still parts (the glow, the keys and the bar under them) are drawn
+// dose's units. With candies from the phone, Log carbs counts the one chosen, the default
+// first, or takes Grams; a tap at the top opens the list (CandyList.mc). Its still parts (the glow, the keys and the bar under them) are drawn
 // once into a picture; each draw puts that picture on screen, then the amount typed and a
 // held key on top. The watch draws the keypad several times while it slides in, so those
 // draws are copies (docs/performance.md, rule 13). Its pictures are let go when it closes.
@@ -31,7 +33,10 @@ class PadView extends WatchUi.View {
     var entry as Entry or UnitsEntry;
     var dose as Dose or Null;
     var silent as Boolean = false;       // the phone gave no dose for these carbs
-    var held as Number or Null = null;   // the key shown held after a tap, 0 to 11, 12 for the bar, 13 for Pre-bolus
+    var held as Number or Null = null;   // the key shown held after a tap, 0 to 11, 12 for the bar, 13 for Pre-bolus, 14 for the list
+
+    var candies as Array<Candy> = [];     // Log carbs' choices beside Grams; with none it is Grams alone
+    var candy as Candy or Null = null;    // the one counted, or null for Grams
 
     private var _face as Graphics.BufferedBitmap or Null = null;
 
@@ -48,6 +53,26 @@ class PadView extends WatchUi.View {
             if (kind == :needed) { e.start((dose as Dose).amount()); }
             self.entry = e;
         }
+        if (kind == :log) {
+            candies = phone().snapshot().candies;
+            if (candies.size() > 0) { choose(candies[0]); }
+        }
+    }
+
+    // Counts this candy, or Grams for null, for this entry only. Another choice clears
+    // what is typed, which counted something else.
+    function choose(c as Candy or Null) as Void {
+        if (c == candy) { return; }
+        candy = c;
+        var e = new Entry();
+        e.counts = c != null;
+        entry = e;
+    }
+
+    // The carbs the bar logs or asks a dose for.
+    function grams() as Number {
+        var n = (entry as Entry).grams();
+        return candy == null ? n : (candy as Candy).grams(n);
     }
 
     // Pre-bolus stands on Bolus's keypad until a number is typed.
@@ -60,7 +85,7 @@ class PadView extends WatchUi.View {
     function ready() as Boolean {
         var e = entry;
         if (e instanceof UnitsEntry) { return e.hundredths() >= Dose.MIN_HUNDREDTHS && e.hundredths() <= Dose.MAX_HUNDREDTHS; }
-        return kind == :bolus || kind == :finish || (e.grams() > 0 && (kind == :log || phone().snapshot().heard));
+        return kind == :bolus || kind == :finish || (grams() > 0 && (kind == :log || phone().snapshot().heard));
     }
 
     private function teal() as Boolean { return kind == :log || kind == :needed; }
@@ -78,7 +103,7 @@ class PadView extends WatchUi.View {
             still(dc);
         }
         top(dc);
-        if (!ready()) { bar(dc, false, true); }
+        if (!ready() || candies.size() > 0) { bar(dc, false, !ready()); }
         var h = held;
         if (h != null) {
             // The key drops 2 px: the screen behind it is put back first, so none of the
@@ -121,6 +146,16 @@ class PadView extends WatchUi.View {
     // The title and the amount typed, or Pre-bolus in its place.
     private function top(dc as Graphics.Dc) as Void {
         var f = Draw.words(31);
+        if (candies.size() > 0) {
+            var c = candy;
+            var tint = Draw.held(Draw.MEAL, held == 14);
+            var name = Draw.cut(dc, c == null ? GRAMS : c.name, f, NAME_W);
+            var w = dc.getTextWidthInPixels(name, f);
+            Draw.text(dc, Draw.R, 36, (entry as Entry).text(), Draw.nums(46), Draw.INK);
+            Draw.textAt(dc, Draw.R - (w + 30) / 2, 77, name, f, tint);
+            Draw.sign(dc, Draw.R + (w + 30) / 2 - 10, 78, Draw.MORE, tint);
+            return;
+        }
         var words = kind == :log ? "Log carbs" : kind == :units ? "Units" : kind == :finish ? "Finish" : "Bolus";
         var c = kind == :log ? Draw.MEAL : Draw.META;
         if (kind == :needed) {
@@ -184,7 +219,7 @@ class PadView extends WatchUi.View {
         var d = h ? Draw.HELD_DROP : 0;
         Draw.bitmap(dc, 0, PAD_DONE_Y + d, teal ? (off ? Rez.Drawables.BarTealOff : h ? Rez.Drawables.BarTealHeld : Rez.Drawables.BarTeal)
                                                 : off ? Rez.Drawables.BarBlueOff : h ? Rez.Drawables.BarBlueHeld : Rez.Drawables.BarBlue);
-        Draw.text(dc, Draw.R, 410 + d, kind == :log ? "Log" : kind == :needed ? "Log carbs" : kind == :units ? "Done" : "Next",
+        Draw.text(dc, Draw.R, 410 + d, kind == :log ? (candies.size() > 0 && grams() > 0 ? "Log " + grams() + " g" : "Log") : kind == :needed ? "Log carbs" : kind == :units ? "Done" : "Next",
                   Draw.words(34), Draw.held(teal ? Draw.ON_TEAL : Draw.ON_BLUE, h));
     }
 }
@@ -225,10 +260,11 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
     function hold(id as Object or Null) as Void { _view.held = id as Number or Null; }
 
     // What takes a tap at (x, y): a key, 0 to 11 along the rows, 12 for the bar, 13 for
-    // Pre-bolus, or null.
+    // Pre-bolus, 14 for the list of candies, or null.
     private function key(x as Number, y as Number) as Number or Null {
         if (y >= PAD_DONE_Y) { return _view.ready() ? 12 : null; }
         if (y < keyTop(0)) {
+            if (_view.candies.size() > 0) { return 14; }
             return _view.offersPreBolus() && _view.canPreBolus() && y >= 42 && x >= 116 && x <= 338 ? 13 : null;
         }
         var row = 3;
@@ -244,6 +280,8 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
             done();
         } else if (i == 13) {
             quote(:preBolus);
+        } else if (i == 14) {
+            openCandies(_view);
         } else {
             _view.silent = false;
             _view.entry.press(KEYS.substring(i, i + 1) as String);
@@ -264,7 +302,8 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
             opened = openResult(dose.request(), false);
         } else if (_view.kind == :log) {
             var a = new Ask(:logging);
-            a.grams = e.grams();
+            a.grams = _view.grams();
+            if (_view.candy != null) { a.had = [_view.candy as Candy, e.grams()]; }
             opened = openResult(a, false);
         } else {
             quote(null);

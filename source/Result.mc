@@ -141,6 +141,10 @@ class ResultView extends WatchUi.View {
             Draw.sign(dc, Draw.R + 1, 155, Draw.TICK, teal ? Draw.ON_TEAL : Draw.ON_BLUE);
             Draw.text(dc, Draw.R, 256, amount, big, Draw.INK);
             Draw.text(dc, Draw.R, 314, teal ? "Logged" : "Sent to pump", Draw.words(31), Draw.META);
+            var had = ask.had;
+            if (had != null) {
+                Draw.text(dc, Draw.R, 352, Draw.cut(dc, had[1] + " " + had[0].name, Draw.words(31), 340), Draw.words(31), Draw.META);
+            }
         } else if (kind == :notSent || kind == :notLogged) {
             var log = kind == :notLogged;
             mark(dc, 52, :cross);

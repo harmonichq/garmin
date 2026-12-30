@@ -154,6 +154,10 @@ Changed on 2026-12-23, after Connor saw the build (passed on by the coordinator)
 - The app's icon is the phone app's: its dark H on light blue. Connor called the white "+g" ugly.
 - The arrow, tick, cross, clock, minus and plus have lines of one even width. Connor did not like that they looked like dots joined by lines. `tools/marks.py` draws them.
 
+Changed on 2026-12-29 (harmonichq/harmonic-diabetes#427, locked by Connor: "Locked"). The page is `docs/design/candy.md` there:
+- Log carbs opens on his default candy: how many, its name under that, and "Log 11 g" on the bar. A tap at the top opens the watch's own list of his candies and Grams, with a tick on the one chosen. Logged says "12 Skittles".
+- With no candies from the phone it is as it was. Pictures: `docs/evidence/w8`.
+
 ## What the build needed first
 The notification lines here are from before #42.
 - From the phone, new in the watch's messages: the forecast's two lines and its lowest point, carbs on board, the suggested bolus with what is needed and the target, Carbs needed with Low in, and what a dose is made of (carbs, Correction, pre-bolus).

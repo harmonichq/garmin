@@ -6,7 +6,7 @@ module that shows each state in turn, held still: the made-up phone never answer
 results never close. The app names each state on its console as it shows; this captures the
 simulator's window then. The Connect IQ simulator must already be open.
 
-Pictures go to docs/evidence/w7/, or to the folder EVIDENCE_OUT names: <state>.png, and
+Pictures go to docs/evidence/w8/, or to the folder EVIDENCE_OUT names: <state>.png, and
 all.png with every one of them.
 
 Usage: python3 tools/evidence.py DEVELOPER_KEY [state ...]
@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SDK = open(os.path.expanduser("~/Library/Application Support/Garmin/ConnectIQ/current-sdk.cfg")).read().strip()
-OUT = os.environ.get("EVIDENCE_OUT") or os.path.join(ROOT, "docs", "evidence", "w7")
+OUT = os.environ.get("EVIDENCE_OUT") or os.path.join(ROOT, "docs", "evidence", "w8")
 GEN = os.path.join(ROOT, "bin", "evidence")
 HOLD_MS = 1700   # how long each state shows
 
@@ -100,6 +100,10 @@ BEND = ('{f}var l = (m.forecast as Dictionary)["line"] as Array<Number>; '
         'for (var i = 0; i < 24; i++) {{ var d = i - 14; l[i] = 85 + (d < 0 ? d * d * 57 / 225 : d * d * 66 / 81); }} ')
 def reading(r): return f'm.reading = "{r}"; {{f}}'
 def pad(kind, keys="", dose="null"): return f'm.push(); var v = new PadView(:{kind}, Start.typed("{keys}"), {dose}); return [v, new PadDelegate(v)];'
+def candy(keys, choose=""):
+    return ('m.candies = [["sk", "Skittles", 900], ["st", "Starburst", 4000], ["gt", "Glucose tablets", 4000], ["fr", "Fruit by the Foot rolls", 17000]]; m.push(); '
+            f'var v = new PadView(:log, new Entry(), null); {choose} var c = "{keys}".toCharArray(); '
+            'for (var i = 0; i < c.size(); i++) { v.entry.press(c[i].toString()); } return [v, new PadDelegate(v)];')
 def dose(job, keys, quote, before="", after=""):
     return f'{before} m.push(); var q = Start.quote({quote}, m); {after} var v = new DoseView(Dose.quoted(:{job}, Start.typed("{keys}"), q)); return [v, new DoseDelegate(v)];'
 def asked(what, before): return f"{before} m.push(); var v = new DoseView(Dose.of(phone().snapshot().{what} as Asked)); return [v, new DoseDelegate(v)];"
@@ -132,6 +136,12 @@ STATES = {
     "bolus-carbs-empty": pad("bolus"),
     "bolus-carbs": pad("bolus", "45"),
     "log-carbs-empty": pad("log"),
+    "log-candy": candy("12"),
+    "log-candy-empty": candy(""),
+    "log-candy-long": candy("4", "v.choose(v.candies[2]);"),
+    "log-candy-cut": candy("4", "v.choose(v.candies[3]);"),
+    "log-candy-grams": candy("15", "v.choose(null);"),
+    "log-candy-list": candy("12").replace("return [v, new PadDelegate(v)]", "return [candyMenu(v), new CandyListDelegate(v)]"),
     "bolus": dose("bolus", "45", "464, 450, 14, 450"),
     "bolus-correction-off-low": dose("bolus", "45", "229, 450, -221, 450", 'm.reading = "low";', "q.notTakenOff = 221;").replace("return [v", "v.dose.toggle(); return [v"),
     "bolus-no-reading": dose("bolus", "45", "450, 450, null, 0", 'm.reading = "none";'),
@@ -155,6 +165,7 @@ STATES = {
     "cancel-no-answer": result("cancelNoAnswer"),
     "logging": result("logging"),
     "logged": result("logged"),
+    "logged-candy": result("logged", 'a.grams = 11; a.had = [new Candy("sk", "Skittles", 900), 12];'),
     "not-logged": result("notLogged"),
     "pre-bolus-ended": result("ended", "a.hundredths = 308;"),
 }

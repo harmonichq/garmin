@@ -135,6 +135,23 @@ class CarbsNeeded extends Asked {
     }
 }
 
+// One of his candies (system spec: `state.candies`), and the carbs in one of it.
+(:glance)
+class Candy {
+    var id as String;
+    var name as String;
+    var thousandths as Number;   // of a gram
+
+    function initialize(id as String, name as String, thousandths as Number) {
+        self.id = id;
+        self.name = name;
+        self.thousandths = thousandths;
+    }
+
+    // The carbs in this many, to the nearest gram.
+    function grams(count as Number) as Number { return (count * thousandths + 500) / 1000; }
+}
+
 // What the phone last sent (system spec: `state`). Times are Unix seconds.
 (:glance)
 class Snapshot {
@@ -150,6 +167,7 @@ class Snapshot {
     var forecast as Forecast or Null = null;
     var suggestion as Suggestion or Null = null;
     var carbsNeeded as CarbsNeeded or Null = null;
+    var candies as Array<Candy> = [];   // the default first
     var heard as Boolean = true;      // false until the phone's first answer: a saved state
     // Still waiting for that answer, so nothing is said about the pump yet (Phone.restore).
     var opening as Boolean = false;
@@ -211,6 +229,7 @@ module State {
         s.forecast = forecast(m["forecast"]);
         s.suggestion = suggestion(m);
         s.carbsNeeded = carbsNeeded(m);
+        s.candies = candies(m["candies"]);
         return s;
     }
 
@@ -261,6 +280,21 @@ module State {
         if (!(id instanceof String) || !(run instanceof String) || at == null || grams == null
             || lowest == null || lowIn == null) { return null; }
         return new CarbsNeeded(id, run, at, grams, lowest, lowIn);
+    }
+
+    // His candies, each [id, name, thousandths], without any that is malformed.
+    function candies(x as Object or Null) as Array<Candy> {
+        var out = [] as Array<Candy>;
+        if (!(x instanceof Array)) { return out; }
+        for (var i = 0; i < x.size(); i++) {
+            var c = x[i];
+            if (!(c instanceof Array) || c.size() != 3) { continue; }
+            var id = c[0];
+            var name = c[1];
+            var each = number(c[2]);
+            if (id instanceof String && name instanceof String && each != null && each > 0) { out.add(new Candy(id, name, each)); }
+        }
+        return out;
     }
 
     // A list of [time, number] pairs, or null if it is not one.

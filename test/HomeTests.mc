@@ -3,6 +3,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Test;
 import Toybox.Time;
+import Toybox.WatchUi;
 
 // The one-screen watch app: the forecast, what Harmonic asks, Correction and telling him
 // (system spec: One screen). Every reading here is made up.
@@ -598,6 +599,125 @@ module HomeTests {
             logger.debug("Home, " + l + ": " + t + " ms");
             ok &= check(logger, l + " under 150 ms", t < 150, true);
         }
+        return ok;
+    }
+
+    var shown as PadView or Null = null;   // the keypad logPad opened
+
+    // Log carbs opened with these candies on the phone, or none for null.
+    function logPad(p as MadeUp, candies as Array or Null) as PadDelegate {
+        p.candies = candies;
+        p.push();
+        var v = new PadView(:log, new Entry(), null);
+        v.onUpdate(canvas());
+        shown = v;
+        return new PadDelegate(v);
+    }
+
+    function press(d as PadDelegate, keys as String) as Void {
+        var chars = keys.toCharArray();
+        for (var i = 0; i < chars.size(); i++) {
+            var k = KEYS.find(chars[i].toString()) as Number;
+            d.tap(KEY_CX[k % 3] as Number, keyTop(k / 3) + 30);
+        }
+    }
+
+    const CANDIES = [["sk", "Skittles", 900], ["st", "Starburst", 4000]];
+
+    // A count is logged as the grams on the bar, with which candy and how many.
+    (:test)
+    function candyCounted(logger as Logger) as Boolean {
+        var ok = true;
+        var typed = ["12", "8+4"];
+        for (var i = 0; i < 2; i++) {
+            var p = Tests.quiet();
+            var d = logPad(p, CANDIES);
+            d.tap(227, 410);
+            ok &= check(logger, "nothing typed: Log is dark", d.opened, null);
+            press(d, typed[i]);
+            d.tap(227, 410);
+            var m = last(p);
+            ok &= check(logger, "grams", m["grams"], 11);
+            ok &= check(logger, "candy", m["candy"], "sk");
+            ok &= check(logger, "count", m["count"], 12);
+            p.answerNext();
+            var pv = d.opened as ResultView;
+            pv.onUpdate(canvas());
+            ok &= check(logger, "Logged", pv.ask.kind, :logged);
+        }
+        return ok;
+    }
+
+    // Try again after Not logged sends the same candy again, under a new id.
+    (:test)
+    function candyTriedAgain(logger as Logger) as Boolean {
+        var p = Tests.quiet();
+        p.logOutcome = "notLogged";
+        var d = logPad(p, CANDIES);
+        press(d, "12");
+        d.tap(227, 410);
+        var first = last(p);
+        p.answerNext();
+        (d.opened as ResultView).ask.retry();
+        var again = last(p);
+        var ok = check(logger, "a new id", again["id"].equals(first["id"]), false);
+        ok &= check(logger, "the same", [again["grams"], again["candy"], again["count"]].toString(), [11, "sk", 12].toString());
+        return ok;
+    }
+
+    // Another choice is for this entry and clears what is typed; the same one does not.
+    (:test)
+    function candyChosen(logger as Logger) as Boolean {
+        var p = Tests.quiet();
+        var d = logPad(p, CANDIES);
+        press(d, "123");
+        var v = shown as PadView;
+        var ok = check(logger, "two digits", v.entry.text(), "12");
+        v.choose(v.candies[0]);
+        ok &= check(logger, "the same one keeps it", v.entry.text(), "12");
+        v.choose(v.candies[1]);
+        ok &= check(logger, "another clears it", v.entry.text(), "0");
+        var menu = candyMenu(v);
+        ok &= check(logger, "the list has his candies", (menu.getItem(0) as WatchUi.MenuItem).getLabel(), "Skittles");
+        ok &= check(logger, "a tick on the one chosen", menu.getItem(1) instanceof WatchUi.IconMenuItem, true);
+        ok &= check(logger, "and Grams", (menu.getItem(2) as WatchUi.MenuItem).getLabel(), "Grams");
+        ok &= check(logger, "dark again", v.ready(), false);
+        v.choose(null);
+        press(d, "150");
+        ok &= check(logger, "Grams takes three", v.entry.text(), "150 g");
+        d.tap(227, 410);
+        ok &= check(logger, "Grams sends its grams", last(p)["grams"], 150);
+        ok &= check(logger, "and no candy", last(p).hasKey("candy") || last(p).hasKey("count"), false);
+        ok &= check(logger, "the next is the default again", (new PadView(:log, new Entry(), null).candy as Candy).id, "sk");
+        return ok;
+    }
+
+    // Without candies from the phone, Log carbs and its message are as they were.
+    (:test)
+    function noCandies(logger as Logger) as Boolean {
+        var p = Tests.quiet();
+        var d = logPad(p, null);
+        d.tap(227, 60);
+        press(d, "120");
+        d.tap(227, 410);
+        var ok = check(logger, "grams", last(p)["grams"], 120);
+        ok &= check(logger, "nothing new in it", last(p).size(), 5);
+        return ok;
+    }
+
+    // A malformed candy is left out alone, and a count that comes to 0 g is not logged.
+    (:test)
+    function candiesRead(logger as Logger) as Boolean {
+        var p = Tests.quiet();
+        var d = logPad(p, [["a", "No carbs", 0], ["b", "Words", "4"], ["c", 5, 900], ["d", "Short"], "e", ["t", "Tic Tac", 400]]);
+        var v = shown as PadView;
+        var ok = check(logger, "one is left", v.candies.size(), 1);
+        press(d, "1");
+        ok &= check(logger, "0.4 g is dark", v.ready(), false);
+        press(d, "<2");
+        ok &= check(logger, "0.8 g is 1 g", v.grams(), 1);
+        var b = new PadView(:bolus, new Entry(), null);
+        ok &= check(logger, "Bolus takes grams", b.candy, null);
         return ok;
     }
 }

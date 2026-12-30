@@ -1,4 +1,4 @@
-"""Draws Harmonic's line marks (trend arrow, tick, cross, clock, minus, plus) into small fonts,
+"""Draws Harmonic's line marks (trend arrow, tick, cross, clock, minus, plus, chevron) into small fonts,
 and the app's icon, at the exact sizes this watch shows them.
 
 The watch rounds pen widths and shape corners to whole pixels, so a small mark drawn from
@@ -29,7 +29,7 @@ def grid(size, stroke, *paths, ring=None):
 
 CROSS = ([(6, 6), (18, 18)], [(18, 6), (6, 18)])
 CLOCK = ([(12, 7), (12, 12), (15, 14)],)
-# In the order of Draw's TICK to DELETE, after the five arrows.
+# In the order of Draw's TICK to MORE, after the five arrows.
 MARKS = [(8, [[(-20, 0), (-6, 14), (20, -14)]], None),             # a result's tick
          grid(56, 2.5, *CROSS), grid(28, 2.4, *CROSS),
          grid(28, 2.2, *CLOCK, ring=9), grid(30, 2.2, *CLOCK, ring=9),
@@ -37,7 +37,8 @@ MARKS = [(8, [[(-20, 0), (-6, 14), (20, -14)]], None),             # a result's 
          (5, [[(-13.5, 0.5), (14.5, 0.5)]], None),
          (5, [[(-13.5, 0.5), (14.5, 0.5)], [(0.5, -13.5), (0.5, 14.5)]], None),
          (3.5, [[(-6.5, 0), (-2, 5), (6.5, -4.5)]], None),         # Correction's tick
-         (3, [[(-5, -5), (5, 5)], [(5, -5), (-5, 5)]], None)]      # on the delete key
+         (3, [[(-5, -5), (5, 5)], [(5, -5), (-5, 5)]], None),      # on the delete key
+         (3.5, [[(-7, -3.5), (0, 3.5), (7, -3.5)]], None)]         # opens the list of candies
 
 
 def glyph(mark, cell):
