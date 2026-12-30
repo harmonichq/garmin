@@ -149,7 +149,7 @@ module MealTests {
     // Talk now shows once sound has come, with one buzz. At 60 seconds it ends by itself.
     (:test)
     function talkNowOnceItHears(logger as Logger) as Boolean {
-        ready();
+        var p = ready();
         var v = listen();
         var s = v.speech;
         var mic = ear(v);
@@ -160,6 +160,8 @@ module MealTests {
         ok &= check(logger, "no buzz yet", mic.buzzes, 0);
         mic.hears(2, 1);
         mic.hears(2, 1);
+        p.pass(true);
+        p.pass(true);
         ok &= check(logger, "Talk now", s.step, :talking);
         ok &= check(logger, "one buzz", mic.buzzes, 1);
         s.tick(s.since + 59000);
@@ -257,6 +259,83 @@ module MealTests {
         return ok;
     }
 
+    // The end of a recording he left goes while the next one's sound is on its way, and
+    // both reach the phone whole.
+    (:test)
+    function leftRecordingAndTheNext(logger as Logger) as Boolean {
+        var p = ready();
+        var a = listen();
+        ear(a).hears(2, 1);
+        var first = recording(p);
+        p.pass(true);
+        new ListenDelegate(a).tap(227, 352);
+        new ListenDelegate(a).onBack();
+        var b = listen();
+        ear(b).hears(2, 2);
+        app().stillOpen();
+        var ok = check(logger, "the first one's end", [last(p)["type"], last(p)["meal"]].toString(), ["soundEnd", first].toString());
+        ear(b).hears(2, 3);
+        p.pass(true);
+        ok &= check(logger, "the next one goes on", [last(p)["type"], last(p)["n"]].toString(), "[sound, 1]");
+        p.pass(false);
+        ok &= check(logger, "the first one's end again", [last(p)["type"], last(p)["meal"]].toString(), ["soundEnd", first].toString());
+        p.pass(true);
+        p.pass(true);
+        new ListenDelegate(b).tap(227, 352);
+        ear(b).ends();
+        ok &= check(logger, "and ends", [last(p)["type"], last(p)["pieces"]].toString(), "[soundEnd, 2]");
+        b.speech.leave();
+        return ok;
+    }
+
+    // Back from Open Harmonic on phone leaves no recording: the one he left before it
+    // still ends.
+    (:test)
+    function backFromNoRecording(logger as Logger) as Boolean {
+        var p = ready();
+        var a = listen();
+        ear(a).hears(2, 1);
+        var id = recording(p);
+        p.pass(true);
+        new ListenDelegate(a).tap(227, 352);
+        new ListenDelegate(a).onBack();
+        p.speak = "open";
+        p.push();
+        var b = listen();
+        new ListenDelegate(b).onBack();
+        app().stillOpen();
+        var ok = check(logger, "the end marker", [last(p)["type"], last(p)["meal"]].toString(), ["soundEnd", id].toString());
+        ok &= check(logger, "nothing else ended", b.speech.step, :open);
+        return ok;
+    }
+
+    // The link may never say what became of a message: 30 seconds, and the phone is not there.
+    (:test)
+    function deliveryNeverReported(logger as Logger) as Boolean {
+        var p = ready();
+        var v = listen();
+        ear(v).hears(2, 1);
+        var now = System.getTimer();
+        v.speech.tick(now + 29000);
+        var ok = check(logger, "29 seconds", v.speech.step, :talking);
+        v.speech.tick(now + 30100);
+        ok &= check(logger, "30 seconds", v.speech.step, :noAnswer);
+        ok &= check(logger, "it stops listening", ear(v).on, false);
+
+        // The phone's words say that the end marker arrived.
+        v = listen();
+        ear(v).hears(2, 1);
+        new ListenDelegate(v).tap(227, 352);
+        ear(v).ends();
+        p.pass(true);   // the first recording's piece, reported late
+        p.pass(true);
+        hearWords(p, recording(p), "soup");
+        v.speech.tick(System.getTimer() + 31000);
+        ok &= check(logger, "words, and no report", v.speech.step, :working);
+        v.speech.leave();
+        return ok;
+    }
+
     // A second tap on the microphone while the first still shows it held: one recording,
     // and no timer more for the tap.
     (:test)
@@ -324,6 +403,11 @@ module MealTests {
         ok &= check(logger, "149 seconds", s.step, :working);
         s.tick(s.since + 150000);
         ok &= check(logger, "no meal", s.step, :noAnswer);
+        p.speak = null;
+        p.push();
+        new ListenDelegate(v).tap(227, 352);
+        ok &= check(logger, "Try again, no longer set up", v.speech.step, :noAnswer);
+        ok &= check(logger, "records nothing", ear(v).on, false);
         return ok;
     }
 
@@ -380,13 +464,13 @@ module MealTests {
         return ok;
     }
 
-    // A food with no figures: no total, and nothing to dose or log.
+    // A food with no figures: no total, even if the phone sends one, and nothing to dose or log.
     (:test)
     function foodWithoutFigures(logger as Logger) as Boolean {
         var p = ready();
         var v = said(p);
         var id = recording(p);
-        hearMeal(p, id, [food("The soup I had on Monday", "Not found", null), food("Toast", "1 slice, estimated", 19)], null);
+        hearMeal(p, id, [food("The soup I had on Monday", "Not found", null), food("Toast", "1 slice, estimated", 19)], 19);
         var m = v.next as MealView;
         var ok = check(logger, "no total", m.meal.total, null);
         ok &= check(logger, "nor 0 g for the food", m.meal.foods[0].carbs, null);

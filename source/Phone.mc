@@ -69,7 +69,7 @@ class Phone {
     private var _hidden as Array<String> = [];   // the runs dismissed or logged here
     private var _ended as String or Null = null;   // the pre-bolus the X ended, hidden until Undo
     private var _speech as [String, Method(m as Dictionary) as Void] or Null = null;   // [meal, heard] of the last recording
-    private var _sound as [String, Method(ok as Boolean) as Void] or Null = null;   // [id, sent] of the sound on its way
+    private var _sound as Dictionary<String, Method> = {};   // id: sent, for each sound message on its way
 
     function initialize(link as Link) {
         _link = link;
@@ -289,7 +289,7 @@ class Phone {
 
     private function passSound(type as String, m as Dictionary, sent as Method(ok as Boolean) as Void) as Void {
         var id = newId();
-        _sound = [id, sent];
+        _sound.put(id, sent);
         send(id, type, m, null, null);
     }
 
@@ -356,10 +356,10 @@ class Phone {
 
     // What the link says of a message.
     function told(id as String, ok as Boolean) as Void {
-        var s = _sound;
-        if (s != null && s[0].equals(id)) {
-            _sound = null;
-            s[1].invoke(ok);
+        var sent = _sound[id];
+        if (sent != null) {
+            _sound.remove(id);
+            sent.invoke(ok);
         } else if (!ok) {
             unsent(id);
         }

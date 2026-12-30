@@ -22,6 +22,7 @@ class ListenView extends WatchUi.View {
     var held as Boolean = false;           // the button shows held after a tap
 
     private var _shown as Boolean = false;
+    private var _lines as Array<String> = [];   // the words the phone heard, as drawn
 
     function initialize() { View.initialize(); }
 
@@ -40,6 +41,7 @@ class ListenView extends WatchUi.View {
 
     function again() as Void {
         speech = new Speech();
+        _lines = [];
         speech.onChange = method(:changed);
         speech.start();
         WatchUi.requestUpdate();
@@ -91,11 +93,11 @@ class ListenView extends WatchUi.View {
             Draw.text(dc, Draw.R, 256, "Working", f, Draw.META);
             return;
         }
-        var lines = Draw.wrap(dc, "“" + speech.words + "”", f, 356);
-        for (var i = 0; i < lines.size() && i < 4; i++) {
-            var line = i == 3 && lines.size() > 4 ? Draw.cut(dc, lines[i] + "…", f, 300) : lines[i];
-            Draw.text(dc, Draw.R, 242 + i * 38, line, f, Draw.META);
+        if (_lines.size() == 0) {
+            _lines = Draw.wrap(dc, "“" + speech.words + "”", f, 356);
+            if (_lines.size() > 4) { _lines = _lines.slice(0, 3).add(Draw.cut(dc, _lines[3] + "…", f, 300)); }
         }
+        for (var i = 0; i < _lines.size(); i++) { Draw.text(dc, Draw.R, 242 + i * 38, _lines[i], f, Draw.META); }
     }
 }
 

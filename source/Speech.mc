@@ -24,6 +24,7 @@ class Speech {
     static const WORDS_MS = 90000;     // the phone's words come within this of the end marker
     static const MEAL_MS = 150000;     // and the meal within this of the words
     static const PIECE = 16384;        // the most sound in one message, in bytes
+    static const REPORT_MS = 30000;    // the link says what became of a message within this
     static const RESENDS = 5;          // how often a message that failed goes again
     static const TICK_MS = 80;
 
@@ -43,6 +44,7 @@ class Speech {
     private var _piece as ByteArray or Null = null;   // the sound on its way, kept until it arrives
     private var _pieces as Number = 0;                // how many have arrived
     private var _sending as Boolean = false;          // a message is on its way
+    private var _sentAt as Number = 0;                // System.getTimer() when it went
     private var _failed as Number = 0;                // how often this one has failed
     private var _timer as Timer.Timer = new Timer.Timer();
 
@@ -51,8 +53,8 @@ class Speech {
     // Listens, if the phone can.
     function start() as Void {
         var speak = phone().snapshot().speak;
-        if ("open".equals(speak) || "mic".equals(speak)) {
-            step = "open".equals(speak) ? :open : :mic;
+        if (!"ready".equals(speak)) {
+            step = "open".equals(speak) ? :open : "mic".equals(speak) ? :mic : :noAnswer;
             return;
         }
         _id = phone().startMeal(method(:heard));
@@ -82,7 +84,7 @@ class Speech {
             phone().dropSound(_id);
         }
         _timer.stop();
-        if (!_over) { app().endLater(self); }
+        if (step == :working && !_over) { app().endLater(self); }
     }
 
     private function listening() as Boolean { return step == :starting || step == :talking; }
@@ -131,7 +133,8 @@ class Speech {
         }
         if (_piece == null && !_over) { return; }
         _sending = true;
-        if (_over) { since = System.getTimer(); }
+        _sentAt = System.getTimer();
+        if (_over) { since = _sentAt; }
         if (_piece != null) { phone().sendSound(_id, _pieces, _piece as ByteArray, method(:sent)); }
         else { phone().endSound(_id, _pieces, method(:sent)); }
     }
@@ -162,6 +165,7 @@ class Speech {
             if (!(w instanceof String)) { return; }
             if (w.length() == 0) { finish(:nothing); return; }
             words = w;
+            _sending = false;   // it has the end marker, whatever the link says
             since = System.getTimer();
             changed();
             return;
@@ -180,6 +184,10 @@ class Speech {
 
     // now: System.getTimer().
     function tick(now as Number) as Void {
+        if (_sending && now - _sentAt >= REPORT_MS) {
+            finish(:noAnswer);
+            return;
+        }
         var waited = now - since;
         if (listening()) {
             mic.light();
