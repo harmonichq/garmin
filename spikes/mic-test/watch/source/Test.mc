@@ -57,7 +57,7 @@ class Test {
                     if (Capture.isFormatSupported(mode as Audio.AudioFormat)) {
                         mono += " " + rates[f];
                         // Ten seconds of 16k PCM is 320 KB of the app's 768 KB, and speech needs no more.
-                        if (f <= 3) { formats.add({:name => codecs[c] + " " + rates[f] + " " + boxes[b], :format => mode}); }
+                        if (f <= 3) { formats.add({:name => codecs[c] + " " + rates[f] + " " + boxes[b], :format => mode, :window => 4096}); }
                     }
                     mode[:channels] = Audio.CHANNEL_STEREO;
                     if (Capture.isFormatSupported(mode as Audio.AudioFormat)) { stereo += " " + rates[f]; }
@@ -67,6 +67,17 @@ class Test {
                 }
             }
         }
+        // The Venu 4 restarted a moment into every recording with a 4096-byte window (issue 430): the same format with the
+        // watch's own window, and with a large one, come first.
+        var first = [] as Array<Dictionary>;
+        for (var i = 0; i < formats.size(); i++) {
+            if ((formats[i][:name] as String).equals("Opus 16k OGG")) {
+                first.add({:name => "Opus 16k, watch's window", :format => formats[i][:format], :window => null});
+                first.add({:name => "Opus 16k, window 32768", :format => formats[i][:format], :window => 32768});
+            }
+        }
+        first.addAll(formats);
+        formats = first;
         if (formats.size() == 0) { _view.say("No recording format is supported"); }
     }
 
@@ -84,14 +95,18 @@ class Test {
         _format = formats[which][:name] as String;
         _step = :recording;
         try {
-            Capture.initializeAudioCapture(self, {
+            System.println("record " + _format + ": state " + Capture.getState() + ", free " + System.getSystemStats().freeMemory);
+            var options = {
                 :format => formats[which][:format] as Audio.AudioFormat,
-                :windowSize => 4096,
                 :windowFilledBehavior => Capture.WINDOW_FILLED_CONTINUE,
-                :filters => []  // As Garmin's own example. With the watch's filters, both Opus recordings restarted the Venu 4 (issue 430).
-            });
+                :filters => []  // As Garmin's own example. The watch restarted with its filters and without them (issue 430).
+            };
+            if (formats[which][:window] != null) { options[:windowSize] = formats[which][:window] as Number; }
+            var settings = Capture.initializeAudioCapture(self, options as Capture.Settings);
+            System.println("initialized: " + settings);
             _started = System.getTimer();
             Capture.start();
+            System.println("started: state " + Capture.getState());
             _view.say("Recording " + _format + ": speak");
             _timer.start(method(:stopRecording), 10000, false);
         } catch (e) {
@@ -107,15 +122,18 @@ class Test {
         _step = :stopping;
         // In case the watch never says the recording ended: go on with what came.
         _timer.start(method(:onComplete), 5000, false);
+        System.println("stopping");
         Capture.stop();
     }
 
     function onData(audioData as ByteArray) as Void {
+        System.println("onData " + audioData.size() + " at " + (System.getTimer() - _started) + " ms, free " + System.getSystemStats().freeMemory);
         _pieces.add(audioData);
         _bytes += audioData.size();
     }
 
     function onError(error as Capture.Error) as Void {
+        System.println("onError " + error);
         _timer.stop();
         _step = :idle;
         _view.say("Recording failed: error " + error);
