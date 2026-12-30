@@ -1,6 +1,7 @@
 import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Test;
 import Toybox.Time;
 import Toybox.WatchUi;
@@ -662,6 +663,66 @@ module HomeTests {
         var again = last(p);
         var ok = check(logger, "a new id", again["id"].equals(first["id"]), false);
         ok &= check(logger, "the same", [again["grams"], again["candy"], again["count"]].toString(), [11, "sk", 12].toString());
+        return ok;
+    }
+
+    // No answer in time: Try again is the same request, which the phone logs once.
+    (:test)
+    function lostAnswerTriedAgain(logger as Logger) as Boolean {
+        var p = Tests.quiet();
+        var d = logPad(p, CANDIES);
+        press(d, "12");
+        d.tap(227, 410);
+        var a = (d.opened as ResultView).ask;
+        var first = last(p);
+        first.put("sentAt", 1);   // each message is its own, so this one's time stays
+        a.tick(System.getTimer() + 71000);
+        var ok = check(logger, "Not logged", a.kind, :notLogged);
+        a.retry();
+        var again = last(p);
+        ok &= check(logger, "the same id", again["id"], first["id"]);
+        ok &= check(logger, "sent now", (again["sentAt"] as Number) > 1, true);
+        ok &= check(logger, "the same", [again["type"], again["grams"], again["candy"], again["count"]].toString(), ["carbs", 11, "sk", 12].toString());
+        a.tick(System.getTimer() + 71000);
+        a.retry();
+        ok &= check(logger, "lost twice", last(p)["id"], first["id"]);
+        p.answerNext();   // the first one's answer, late
+        ok &= check(logger, "Logged", a.kind, :logged);
+        return ok;
+    }
+
+    // The phone's own Not logged is what it says for that id from then on, so the next has a new one.
+    (:test)
+    function refusedAfterLostAnswer(logger as Logger) as Boolean {
+        var p = Tests.quiet();
+        p.logOutcome = "notLogged";
+        var a = new Ask(:logging);
+        a.grams = 15;
+        a.start();
+        var first = last(p)["id"];
+        a.tick(System.getTimer() + 71000);
+        a.retry();
+        p.answerNext();
+        var ok = check(logger, "Not logged", a.kind, :notLogged);
+        a.retry();
+        ok &= check(logger, "a new id", last(p)["id"].equals(first), false);
+        return ok;
+    }
+
+    (:test)
+    function neededLostAnswer(logger as Logger) as Boolean {
+        var p = Tests.quiet();
+        p.need("c1", "r2", 5, 25);
+        p.push();
+        var a = openBar().dose.request();
+        a.start();
+        var first = last(p)["id"];
+        a.tick(System.getTimer() + 71000);
+        a.retry();
+        var m = last(p);
+        var ok = check(logger, "the same request", [m["type"], m["id"], m["carbsNeededId"], m["grams"]].toString(), ["logNeeded", first, "c1", 5].toString());
+        p.answerNext();
+        ok &= check(logger, "Logged", a.kind, :logged);
         return ok;
     }
 

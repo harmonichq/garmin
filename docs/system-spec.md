@@ -38,7 +38,7 @@ Phone to watch:
 - `quote`: `id` (the request's), `units`, and the `carbs` asked about. A pre-bolus quote adds `kind` (`preBolus`), `target` (the phone's Pre-bolus target, mg/dL) and `belowTarget` (hundredths). A quote while a pre-bolus waits adds `kind` (`finish`), `preBolusId` and `preBolus`, the hundredths taken off for it; its `units` are already less that amount.
 - `result`: `id` (the request's), `outcome`, `delivered` when the pump reports it, and the bolus's `carbs` when the request names a bolus.
 
-Watch to phone, each with a new random `id` and `sentAt`:
+Watch to phone, each with a new random `id` and `sentAt` (only carbs whose answer was lost go again under their own `id`, rule 2):
 - `refresh`
 - `quote`: `carbs`, and `kind` (`preBolus`, with `carbs` 0) to ask for a pre-bolus.
 - `bolus`: `units`, `carbs`. A pre-bolus adds `kind` (`preBolus`), `target` and `belowTarget` from its quote. A Finish adds `kind` (`finish`), `preBolusId` and `preBolus` from its quote.
@@ -83,7 +83,7 @@ New from the watch:
 
 Rules for these:
 - **The phone decides.** `deliver` is sent only while its `suggestionId` is the live one: not replaced, not dismissed, not old, no bolus running, no pre-bolus waiting, and every check a `bolus` has. Adjusted `units` pass the same checks. `logNeeded` is logged only while its `carbsNeededId` is the live one. Otherwise nothing is sent or logged, and the answer is `notSent` or `notLogged` with `gone` (true). Rules 1 to 5 below hold for both, the 60 seconds included.
-- After `gone` the watch shows Not sent or Not logged without Try again, and it stays until he leaves it. Home then shows what is asked now. Without `gone`, Try again sends the same suggestion under a new request `id`.
+- After `gone` the watch shows Not sent or Not logged without Try again, and it stays until he leaves it. Home then shows what is asked now. Without `gone`, Try again sends the same suggestion under a new request `id`, and the same Carbs needed as rule 2 says.
 - While an amount is on screen the watch takes a new `id` only for the same `run` and the same `units` or `grams`, so what he sees is always what the phone has live. When the amount has changed, the screen keeps what it showed and the phone refuses it.
 - A `suggestion` or `carbsNeeded` from a saved state can be opened, but Deliver and Log carbs are dark until the phone answers, as Bolus is (rule 14).
 - The phone sends `state` when any of these fields changes, by rule 13. When a `run` starts or ends, or `quiet` changes, it goes out whether or not the watch app is open.
@@ -121,7 +121,7 @@ Rules for these:
 - A food with no `carbs` is not 0 g: there is no total, and Bolus and Log carbs are dark.
 - **Nothing uses the carbs before `saved`.** Only then does the watch send the `quote`, or the `carbs`. With `notSaved`, `changed` or no answer in 70 seconds it sends neither.
 - Each tap on Bolus or Log carbs, and on Try again after Meal not saved, sends `mealSave`. The phone saves one `meal` once, however often it is asked.
-- Try again after Not logged sends `carbs` again, with a new `id` and the same `meal`. The phone answers `logged` for a `meal` whose carbs it has already logged, and logs nothing more.
+- Try again after Not logged sends `carbs` again with the same `meal`, and the `id` rule 2 says. The phone answers `logged` for a `meal` whose carbs it has already logged, and logs nothing more.
 - Only Deliver on the dose screen sends the `bolus`.
 - The sound and the words are in no log.
 
@@ -140,7 +140,7 @@ Outcomes: `sending`, `sent`, `notSent`, `noAnswer`, `canceling`, `canceled`, `ca
 
 Rules:
 1. The phone remembers every `id`. The same `id` again returns the remembered outcome and does nothing else, so one request can never deliver twice.
-2. A `bolus`, `cancel` or `carbs` that arrives more than 60 seconds after `sentAt` is not acted on. A late `bolus` answers `notSent` and a late `carbs` answers `notLogged`, so Try again can never log carbs twice.
+2. A `bolus`, `cancel` or `carbs` that arrives more than 60 seconds after `sentAt` is not acted on. A late `bolus` answers `notSent` and a late `carbs` answers `notLogged`, so Try again can never log carbs twice. When no answer came to a `carbs` or `logNeeded` in time, Try again sends it with the same `id` and a new `sentAt`: if the phone had logged it, it answers `logged` again and logs nothing. Once the phone has answered `notLogged`, Try again has a new `id`, because the old one would get that answer every time.
 3. `check` only reads. It never sends a bolus.
 4. The phone writes the `id` to storage before it asks the pump, so a restart cannot lose track of a request.
 5. `sent` means the pump accepted the bolus. Anything uncertain is `noAnswer`.
@@ -150,7 +150,7 @@ Rules:
 9. The watch keeps a bolus it sent (`id`, `units`, `carbs`, sent time) in its own storage, so a restart does not forget it. A bolus a version 1 watch stored, in tenths, is kept after the upgrade as ten times as many hundredths, which is exact and keeps its Check again. Until the phone's state names that bolus, or 70 seconds after sending, the home screen shows Check for it. A `notSent` answer for it ends this at once, so Try again works straight after Not sent; a `sent` answer does not. A Check from the home screen that finds Not sent has no Try again: the watch has not kept whether it was a suggested bolus, a pre-bolus or a Finish, and a plain `bolus` in its place would skip the phone's checks.
 10. The watch offers Bolus only when there is no bolus, or its outcome is `notSent` or `canceled`, or it is `sent` and no longer `running`. A `sent` bolus still `running`, `canceling` and `cancelNoAnswer` offer Cancel. Every other outcome, including one the watch does not know, offers Check. Deliver and Try again look again just before sending and go back to the home screen if Bolus is no longer offered.
 11. The watch ignores a message that is malformed or of a `v` or `type` it does not know, a `state` whose `now` is older than the state it shows, and a `quote` or `result` whose `id` it is not waiting for. It takes each answer once. It sends `refresh` when the app starts, and again whenever it has sent the phone nothing for 5 minutes while open. Until the first `state` arrives, it shows Pump not connected, so Bolus is dark.
-12. When Garmin Connect reports that a request could not be delivered (the phone is not connected, or Garmin Connect is not running), the watch ends that wait at once in its no-answer screen. A `carbs` request still waits its 70 seconds before Not logged, because a delivery report can be wrong, and Try again before then could log twice.
+12. When Garmin Connect reports that a request could not be delivered (the phone is not connected, or Garmin Connect is not running), the watch ends that wait at once in its no-answer screen. A `carbs` request still waits its 70 seconds before Not logged, because a delivery report can be wrong, and he would be told Not logged of carbs the phone has.
 13. The phone sends `state` as soon as anything it shows changes: insulin on board, the pump's last bolus, the current bolus or its outcome, a new reading, or the pump connecting or not. It also sends it after every answer, and at least once a minute (every 10 seconds while a bolus from the watch is in progress), to a watch it has heard from in the last 15 minutes. A `state` that could not be delivered is followed by the state once more, 5 seconds later. The watch redraws on every `state` it takes.
 14. The watch saves the last `state` it receives, and the app opens on it at once (Connor: "always have the latest glucose ready to go"). The readings show with their real age, so an old one shows as old and one past 30 minutes as no reading. Insulin on board shows only while the last reading is not yet old. `pump` and `bolus` are not taken from a saved state, so Bolus stays dark until the phone answers. With nothing saved, the app opens on no reading. While the app is closed, the watch still wakes for each `state` from the phone and saves it, so the phone keeps sending `state` on each new reading whether or not the app is open.
 

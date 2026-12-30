@@ -751,6 +751,7 @@ module Tests {
         var ok = check(logger, "not sent", a.kind, :notSent);
         a.retry();
         ok &= check(logger, "Try again sends", kinds(p), "bolus bolus ");
+        ok &= check(logger, "a bolus of its own", sent(p, 0)["id"].equals(sent(p, 1)["id"]), false);
         return ok;
     }
 

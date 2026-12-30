@@ -557,6 +557,22 @@ module MealTests {
         return ok;
     }
 
+    // Its carbs, tried again when no answer came: the same request, with the meal.
+    (:test)
+    function mealLostAnswer(logger as Logger) as Boolean {
+        var p = ready();
+        var r = tapped(lunch(p), 310);
+        var meal = last(p)["meal"];
+        p.answerNext();
+        var first = last(p)["id"];
+        r.ask.tick(System.getTimer() + 71000);
+        r.ask.retry();
+        var m = last(p);
+        var ok = check(logger, "the same request", [m["type"], m["id"], m["meal"], m["grams"]].toString(), ["carbs", first, meal, 30].toString());
+        r.onHide();
+        return ok;
+    }
+
     // Log carbs saves the meal, then logs its carbs once, with the meal.
     (:test)
     function mealLogged(logger as Logger) as Boolean {
