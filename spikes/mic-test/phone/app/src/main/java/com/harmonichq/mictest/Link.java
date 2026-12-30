@@ -68,6 +68,10 @@ final class Link {
 
     private static void heard(IQDevice device, Map<?, ?> m, long at) {
         if ("foods".equals(m.get("t"))) { sendFoods(device, ((Number) m.get("n")).intValue()); return; }
+        if ("live".equals(m.get("t")) || "liveEnd".equals(m.get("t"))) {
+            Dictation.heard(context, m, at, words -> send(device, words));
+            return;
+        }
         if (!"part".equals(m.get("t"))) return;
         int i = ((Number) m.get("i")).intValue();
         int n = ((Number) m.get("n")).intValue();
@@ -123,7 +127,7 @@ final class Link {
     }
 
     /** Garmin's SDK hands a watch ByteArray over as a list of Byte. */
-    private static byte[] bytes(Object from) {
+    static byte[] bytes(Object from) {
         if (from instanceof byte[] b) return b;
         List<?> list = (List<?>) from;
         byte[] out = new byte[list.size()];

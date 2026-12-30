@@ -31,25 +31,38 @@ import java.util.function.BiConsumer;
 
 /** Hands a recording to Android's speech recognizers, and says what each made of it. */
 final class Words {
-    private static final int RATE = 16000;
+    private static final int RATE = Sound.RATE;
     private static final Handler main = new Handler(Looper.getMainLooper());
 
-    /** One way to ask: which recognizer (null: Android's on-device one), and whether audio comes at the speed of speech. */
-    private record Way(String name, ComponentName service, boolean onDevice, boolean paced) {}
+    /** One way to ask: which recognizer (null: Android's own), and how many times the speed of speech (0: all at once). */
+    private record Way(String name, ComponentName service, boolean onDevice, int speed) {}
 
-    /** Every recognizer on the phone, first as fast as it reads, then at the speed of speech. */
+    /**
+     * Every recognizer on the phone, first at the speed of speech, then faster. Handed ten seconds all at once, the
+     * on-device one answered with one word on his phone (issue 430).
+     */
     private static List<Way> ways(Context c) {
         List<Way> ways = new ArrayList<>();
-        for (boolean paced : new boolean[] {false, true}) {
-            String pace = paced ? ", real-time" : "";
-            if (SpeechRecognizer.isOnDeviceRecognitionAvailable(c)) ways.add(new Way("on-device" + pace, null, true, paced));
-            if (SpeechRecognizer.isRecognitionAvailable(c)) ways.add(new Way("default" + pace, null, false, paced));
+        for (int speed : new int[] {1, 2, 4, 0}) {
+            if (SpeechRecognizer.isOnDeviceRecognitionAvailable(c)) ways.add(new Way("on-device" + pace(speed), null, true, speed));
+            if (SpeechRecognizer.isRecognitionAvailable(c)) ways.add(new Way("default" + pace(speed), null, false, speed));
+        }
+        for (int speed : new int[] {1, 0}) {
             for (ResolveInfo r : c.getPackageManager().queryIntentServices(new Intent(RecognitionService.SERVICE_INTERFACE), 0)) {
-                ways.add(new Way(r.serviceInfo.packageName + pace,
-                    new ComponentName(r.serviceInfo.packageName, r.serviceInfo.name), false, paced));
+                ways.add(new Way(r.serviceInfo.packageName + pace(speed),
+                    new ComponentName(r.serviceInfo.packageName, r.serviceInfo.name), false, speed));
             }
         }
         return ways;
+    }
+
+    private static String pace(int speed) { return speed == 0 ? ", all at once" : speed == 1 ? ", real-time" : ", " + speed + "x"; }
+
+    /** Reads sound that is still arriving: on-device, then the phone's default, both at the speed of speech. */
+    static void live(Context c, Sound sound, BiConsumer<String, String> done) {
+        List<Way> ways = ways(c);
+        ways.removeIf(w -> w.speed != 1 || w.service != null);
+        main.post(() -> next(c, sound, ways, 0, true, done));
     }
 
     static void firstThatWorks(Context c, File audio, BiConsumer<String, String> done) { run(c, audio, true, done); }
@@ -63,7 +76,7 @@ final class Words {
                 byte[] pcm = pcm(audio);
                 Log.say("Decoded to " + pcm.length / 2 / (float) RATE + " s of sound in " + (SystemClock.elapsedRealtime() - at) + " ms, loudest "
                     + loudest(pcm) + "%");
-                main.post(() -> next(c, pcm, ways(c), 0, stopAtFirst, done));
+                main.post(() -> next(c, Sound.whole(pcm), ways(c), 0, stopAtFirst, done));
             } catch (Exception e) {
                 Log.say("Could not decode " + audio.getName() + ": " + e);
                 main.post(() -> done.accept("nobody", "(could not decode it)"));
@@ -71,12 +84,12 @@ final class Words {
         }).start();
     }
 
-    private static void next(Context c, byte[] pcm, List<Way> ways, int i, boolean stopAtFirst, BiConsumer<String, String> done) {
+    private static void next(Context c, Sound sound, List<Way> ways, int i, boolean stopAtFirst, BiConsumer<String, String> done) {
         if (i == ways.size()) { done.accept("nobody", "(no recognizer read it)"); return; }
         Way way = ways.get(i);
-        ask(c, pcm, way, words -> {
+        ask(c, sound, way, words -> {
             if (words != null && stopAtFirst) done.accept(way.name, words);
-            else next(c, pcm, ways, i + 1, stopAtFirst, done);
+            else next(c, sound, ways, i + 1, stopAtFirst, done);
         });
     }
 
@@ -88,34 +101,40 @@ final class Words {
 
     private interface Heard { void words(String orNull); }
 
-    private static void ask(Context c, byte[] pcm, Way way, Heard heard) {
+    private static void ask(Context c, Sound sound, Way way, Heard heard) {
         ParcelFileDescriptor[] pipe;
         try { pipe = ParcelFileDescriptor.createPipe(); } catch (Exception e) { throw new IllegalStateException(e); }
         SpeechRecognizer r = way.onDevice ? SpeechRecognizer.createOnDeviceSpeechRecognizer(c)
             : way.service == null ? SpeechRecognizer.createSpeechRecognizer(c) : SpeechRecognizer.createSpeechRecognizer(c, way.service);
         long at = SystemClock.elapsedRealtime();
         StringBuilder said = new StringBuilder();
-        long[] fed = {0};
+        int[] fed = {0};
         boolean[] over = {false};
+        long[] moved = {at}; // when it last took sound, or had none to take
         BiConsumer<String, Boolean> finish = (note, gone) -> {
             if (over[0]) return;
             over[0] = true;
             String words = said.toString().trim();
             Log.say(way.name + ": " + (words.isEmpty() ? note : "\"" + words + "\"") + " after "
-                + (SystemClock.elapsedRealtime() - at) / 1000.0 + " s, read " + fed[0] + " of " + pcm.length + " bytes");
+                + (SystemClock.elapsedRealtime() - at) / 1000.0 + " s, read " + fed[0] + " of " + sound.length() + " bytes");
             r.destroy();
             try { pipe[0].close(); } catch (Exception ignored) { }
             // A recognizer that left the recording unread listened to the live microphone instead.
-            boolean readIt = fed[0] == pcm.length;
+            boolean readIt = sound.ended() && fed[0] == sound.length();
             if (!words.isEmpty() && !readIt) Log.say(way.name + " did not read the recording: those words are not from it");
-            main.postDelayed(() -> heard.words(words.isEmpty() || !readIt ? null : words), 500);
+            String kept = words.isEmpty() || !readIt ? null : words;
+            // The next recognizer gets a moment for this one to let go; words found go back at once.
+            main.postDelayed(() -> heard.words(kept), kept == null ? 500 : 0);
         };
         r.setRecognitionListener(new RecognitionListener() {
             private void take(Bundle b) {
                 List<String> all = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (all != null && !all.isEmpty()) said.append(all.get(0)).append(' ');
             }
-            @Override public void onSegmentResults(Bundle b) { take(b); }
+            @Override public void onSegmentResults(Bundle b) {
+                take(b);
+                Log.say(way.name + " so far, at " + (SystemClock.elapsedRealtime() - at) / 1000.0 + " s: " + said);
+            }
             @Override public void onEndOfSegmentedSession() { finish.accept("no words", false); }
             @Override public void onResults(Bundle b) { take(b); finish.accept("no words", false); }
             @Override public void onError(int error) { finish.accept("error " + error(error), false); }
@@ -136,17 +155,36 @@ final class Words {
             .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE));
         new Thread(() -> {
             try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) {
-                for (int from = 0; from < pcm.length && !over[0]; from += 3200) { // 3,200 bytes: a tenth of a second
-                    int n = Math.min(3200, pcm.length - from);
-                    out.write(pcm, from, n);
-                    fed[0] += n;
-                    if (way.paced) Thread.sleep(100);
+                long due = SystemClock.elapsedRealtime();
+                long starved = 0;
+                while (!over[0]) {
+                    long asked = SystemClock.elapsedRealtime();
+                    byte[] piece = sound.read(fed[0], 3200); // 3,200 bytes: a tenth of a second
+                    long got = SystemClock.elapsedRealtime();
+                    starved += got - asked;
+                    moved[0] = got;
+                    if (piece.length == 0) break;
+                    out.write(piece);
+                    fed[0] += piece.length;
+                    if (way.speed > 0) {
+                        due = Math.max(due, got) + 100 / way.speed;
+                        Thread.sleep(Math.max(0, due - SystemClock.elapsedRealtime()));
+                    }
                 }
+                if (!over[0]) Log.say(way.name + ": all sound handed over at " + (SystemClock.elapsedRealtime() - at) / 1000.0 + " s, waited "
+                    + starved / 1000.0 + " s for more to come");
             } catch (Exception e) {
                 android.util.Log.i("MicTest", way.name + " stopped reading: " + e);
             }
         }).start();
-        main.postDelayed(() -> finish.accept("no answer", true), 40000);
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (over[0]) return;
+                boolean waiting = !sound.ended() && fed[0] + 3200 > sound.length();
+                if (!waiting && SystemClock.elapsedRealtime() - moved[0] > 40000) finish.accept("no answer", true);
+                else main.postDelayed(this, 1000);
+            }
+        }, 1000);
     }
 
     static void download(Context c) {
@@ -183,7 +221,7 @@ final class Words {
     // ---- Sound
 
     /** Any file Android can play, as 16 kHz mono 16-bit sound. */
-    private static byte[] pcm(File file) throws Exception {
+    static byte[] pcm(File file) throws Exception {
         MediaExtractor in = new MediaExtractor();
         in.setDataSource(file.getPath());
         in.selectTrack(0);
@@ -221,7 +259,7 @@ final class Words {
     }
 
     /** Averages (going down) or repeats (going up) samples: good enough for speech in a test. */
-    private static byte[] resample(byte[] from, int rate, int channels) {
+    static byte[] resample(byte[] from, int rate, int channels) {
         ByteBuffer in = ByteBuffer.wrap(from).order(ByteOrder.LITTLE_ENDIAN);
         int frames = from.length / 2 / channels;
         int count = (int) ((long) frames * RATE / rate);
@@ -234,6 +272,18 @@ final class Words {
             out.putShort((short) (sum / ((long) (b - a) * channels)));
         }
         return out.array();
+    }
+
+    /** When the sound first gets a quarter as loud as it ever does: shows whether the watch lost his first words. */
+    static String voiceStarts(byte[] pcm) {
+        ByteBuffer in = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN);
+        int top = loudest(pcm);
+        for (int i = 0; i + 1 < pcm.length; i += 2) {
+            if (Math.abs(in.getShort(i)) * 100 / 32768 >= Math.max(1, top / 4)) {
+                return "The voice starts " + i / 2 * 1000L / RATE / 1000.0 + " s into it, loudest " + top + "%";
+            }
+        }
+        return "It is silent";
     }
 
     private static int loudest(byte[] pcm) {

@@ -28,10 +28,12 @@ class Test {
     private var _hash as Cryptography.Hash or Null = null;
     private var _queue as Array<Number> = [];
     private var _lists as Array<Number> = [];
+    private var _dictation as Dictation;
     private var _autoNext as Number = 0;
 
     function initialize(view as LogView) {
         _view = view;
+        _dictation = new Dictation(view, method(:next));
         findFormats();
         Communications.registerForPhoneAppMessages(method(:heard));
         if (Communications has :registerForPhoneAppMessageErrors) {
@@ -86,9 +88,12 @@ class Test {
 
     // A tap while something runs stops a recording early, and is ignored otherwise.
     function tapped() as Boolean {
+        if (_dictation.tapped()) { return true; }
         if (_step == :recording) { stopRecording(); }
         return _step != :idle;
     }
+
+    function dictate() as Void { _dictation.start(); }
 
     // ---- Recording
 
@@ -252,6 +257,7 @@ class Test {
         var d = m.data;
         if (!(d instanceof Dictionary)) { return; }
         var t = d["t"];
+        if ("liveWords".equals(t)) { _dictation.heard(d); return; }
         var ms = System.getTimer() - _started;
         if ("got".equals(t) && d["r"] == _run && (_step == :sendForWords || _step == :sendForSpeed)) {
             _timer.stop();
@@ -326,16 +332,17 @@ class Test {
     }
 
     // The simulator build only: the next step.
-    private function next() as Void {
+    function next() as Void {
         if (AUTO) { _timer.start(method(:auto), 1000, false); }
     }
 
     function auto() as Void {
         var at = _autoNext;
         _autoNext++;
-        if (at == 0) { sendMadeUp(); }
-        else if (at == 1) { speed(); }
-        else if (at == 2) { foodLists(); }
+        if (at == 0) { dictate(); }
+        else if (at == 1) { sendMadeUp(); }
+        else if (at == 2) { speed(); }
+        else if (at == 3) { foodLists(); }
         else { _view.say("AUTO DONE"); }
     }
 

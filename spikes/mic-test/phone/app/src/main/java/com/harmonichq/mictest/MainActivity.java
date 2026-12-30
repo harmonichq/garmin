@@ -16,6 +16,7 @@ import java.io.File;
  * Shows what arrived from the watch and what it was read as. Over adb, for the emulator:
  * --ez sim true          talk to the Connect IQ simulator instead of a watch
  * --es file NAME         read a recording in this app's files folder, with every way there is
+ * --es live NAME         the same recording, as if the watch were sending it while he talks
  * --ei delay SECONDS     wait first, to turn the screen off
  * --ez mic false         hold the app open without the microphone service type
  * --ez download true     fetch the on-device English model
@@ -65,6 +66,8 @@ public class MainActivity extends Activity {
         startForegroundService(new Intent(this, HoldService.class).putExtra("mic", asked.getBooleanExtra("mic", true)));
         Link.start(getApplicationContext(), asked.getBooleanExtra("sim", false));
         if (asked.getBooleanExtra("download", false)) Words.download(getApplicationContext());
+        String live = asked.getStringExtra("live");
+        if (live != null) Dictation.pretend(getApplicationContext(), new File(getFilesDir(), live));
         String file = asked.getStringExtra("file");
         if (file != null) {
             new android.os.Handler(getMainLooper()).postDelayed(

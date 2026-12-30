@@ -45,6 +45,10 @@ class LogView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
+    // The last line, and the screen moved to start at a line: long words are read from their beginning.
+    function mark() as Number { return _lines.size() - 1; }
+    function showFrom(line as Number) as Void { _top = line; WatchUi.requestUpdate(); }
+
     function scroll(by as Number) as Void {
         var last = _lines.size() > ROWS ? _lines.size() - ROWS : 0;
         _top += by;
@@ -78,6 +82,7 @@ class LogDelegate extends WatchUi.BehaviorDelegate {
     function onSelect() as Boolean {
         if (_test.tapped()) { return true; }
         var menu = new WatchUi.Menu2({:title => "Mic test"});
+        menu.addItem(new WatchUi.MenuItem("Dictate", "tap to end, 60 s at most", :dictate, null));
         for (var i = 0; i < _test.formats.size(); i++) {
             menu.addItem(new WatchUi.MenuItem("Record 10 s", _test.formats[i][:name] as String, i, null));
         }
@@ -102,7 +107,8 @@ class PickDelegate extends WatchUi.Menu2InputDelegate {
     function onSelect(item as WatchUi.MenuItem) as Void {
         WatchUi.popView(WatchUi.SLIDE_DOWN);
         var id = item.getId();
-        if (id == :speed) { _test.speed(); }
+        if (id == :dictate) { _test.dictate(); }
+        else if (id == :speed) { _test.speed(); }
         else if (id == :foods) { _test.foodLists(); }
         else { _test.record(id as Number); }
     }
