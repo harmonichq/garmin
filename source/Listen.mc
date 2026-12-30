@@ -3,10 +3,12 @@ import Toybox.Lang;
 import Toybox.System;
 import Toybox.WatchUi;
 
-// Listens at once, over the home screen, if the phone can.
+// Listens at once, over the home screen, if the phone can. With the phone's microphone off
+// it has the phone ask him for it.
 function openListen() as ListenView {
     var v = new ListenView();
     v.speech.start();
+    if (v.speech.step == :mic) { phone().askMic(); }
     WatchUi.pushView(v, new ListenDelegate(v), WatchUi.SLIDE_LEFT);
     return v;
 }

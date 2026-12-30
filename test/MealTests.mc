@@ -287,7 +287,8 @@ module MealTests {
         return ok;
     }
 
-    // The phone cannot listen: it says which, and nothing is recorded.
+    // The phone cannot listen: it says which, and nothing is recorded. With its microphone
+    // off, the tap has the phone ask him for it, once.
     (:test)
     function phoneCannotListen(logger as Logger) as Boolean {
         var p = ready();
@@ -301,7 +302,10 @@ module MealTests {
             var v = listen();
             ok &= check(logger, why[i], v.speech.step, want[i]);
             ok &= check(logger, "no recording", ear(v).on, false);
-            ok &= check(logger, "nothing sent", p.sent.size(), n);
+            ok &= check(logger, "asks for the microphone", count(p, "askMic"), i);
+            new ListenDelegate(v).tap(227, 352);
+            ok &= check(logger, "Try again too soon", v.speech.step, want[i]);
+            ok &= check(logger, "nothing else sent", p.sent.size(), n + i);
             p.speak = "ready";
             p.push();
             new ListenDelegate(v).tap(227, 352);

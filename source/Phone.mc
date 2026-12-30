@@ -298,6 +298,11 @@ class Phone {
         send(newId(), "soundDrop", {"meal" => meal}, null, null);
     }
 
+    // Has the phone ask him for its microphone. It has no answer.
+    function askMic() as Void {
+        send(newId(), "askMic", {}, null, null);
+    }
+
     // Saves a meal in SparkyFitness. The phone saves one meal once, however often it is asked.
     function saveMeal(meal as String, done as Method(answer as Answer) as Void) as String {
         return send(newId(), "mealSave", {"meal" => meal}, done, null);

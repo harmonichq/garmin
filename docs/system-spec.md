@@ -47,7 +47,7 @@ Watch to phone, each with a new random `id` and `sentAt`:
 - `cancel`: `bolusId`
 - `check`: `bolusId`
 - `carbs`: `grams`, and `candy` and `count` when he counted candy (see Candy)
-- `sound`, `soundEnd`, `soundDrop`, `mealSave`, and `meal` in `bolus` and `carbs`: see Speak a meal
+- `sound`, `soundEnd`, `soundDrop`, `askMic`, `mealSave`, and `meal` in `bolus` and `carbs`: see Speak a meal
 
 Pre-bolus (#31, the phone's pre-bolus from harmonichq/harmonic-diabetes#54):
 - The phone works out every pre-bolus number with the same math as its Bolus panel: the dose, Below target and the Finish's Pre-bolus line. The watch only shows them.
@@ -111,6 +111,7 @@ Phone to watch:
 
 Watch to phone:
 - `sound`: `meal`, `n` (from 0) and `sound`, up to 16384 bytes of Ogg Opus, 16 kHz, one channel. `soundEnd`: `meal`, `pieces`. `soundDrop`: `meal`, when he swipes back before Done or the watch's microphone fails.
+- `askMic`: no fields of its own. Sent once when he taps the microphone while `speak` is `mic`, as that screen opens, so the phone can ask him for its microphone again. No answer. Try again there does not send it.
 - `mealSave`: `meal`. Rule 2's 60 seconds hold for it.
 - `bolus` and `carbs` add `meal` when the carbs are a saved meal's.
 
