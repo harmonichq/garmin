@@ -1,0 +1,23 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.harmonichq.mictest'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.harmonichq.mictest'
+        minSdk 33 // a recording as the recognizer's source starts at Android 13
+        targetSdk 35
+        versionCode 1
+        versionName '1'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.garmin.connectiq:ciq-companion-app-sdk:2.4.0@aar'
+    // Garmin's SDK needs Kotlin's library but, taken as @aar, does not bring it.
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.2.0'
+}

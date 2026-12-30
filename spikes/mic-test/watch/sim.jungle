@@ -1,0 +1,4 @@
+# The simulator build: runs every step by itself, because nobody taps the simulator.
+project.manifest = manifest.xml
+base.sourcePath = source;sim
+base.resourcePath = resources;simresources
