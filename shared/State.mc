@@ -168,6 +168,7 @@ class Snapshot {
     var suggestion as Suggestion or Null = null;
     var carbsNeeded as CarbsNeeded or Null = null;
     var candies as Array<Candy> = [];   // the default first
+    var speak as String or Null = null;   // whether the phone can listen: ready, open or mic; null without it
     var heard as Boolean = true;      // false until the phone's first answer: a saved state
     // Still waiting for that answer, so nothing is said about the pump yet (Phone.restore).
     var opening as Boolean = false;
@@ -230,6 +231,8 @@ module State {
         s.suggestion = suggestion(m);
         s.carbsNeeded = carbsNeeded(m);
         s.candies = candies(m["candies"]);
+        var speak = m["speak"];
+        if ("ready".equals(speak) || "open".equals(speak) || "mic".equals(speak)) { s.speak = speak as String; }
         return s;
     }
 

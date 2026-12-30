@@ -42,6 +42,7 @@ GLOW_H = 196  # the glow's circles end at y 195
 BUTTONS = [
     (159, 56, 28, ["Blue", "Red", "Dark", "Surf"]),   # Home: Bolus (Finish, Cancel, Check) and Log carbs
     (330, 46, 23, ["Tint", "Warn"]),          # Home: what is asked of him, over the two buttons
+    (50, 50, 25, ["Surf"]),                   # Home: the microphone
     (84, 84, 42, ["Surf"]),                   # Dose: minus and plus
     (206, 96, 26, ["Dark"]),                  # Dose: the amount, tapped to type it
     (300, 80, 40, ["Blue", "Teal", "Red", "Dark"]),   # Dose: Deliver, Log carbs; results: Try again and the like
@@ -51,7 +52,7 @@ BUTTONS = [
 # A held control is its own picture darkened to this, drawn 2 px lower (pressed look A,
 # design page, 2026-12-17). Each control here gets a "<id>Held" picture.
 HELD = 0.72
-HELD_IDS = ["B159x56Blue", "B159x56Red", "B159x56Surf", "B330x46Tint", "B330x46Warn", "B84x84Surf", "B206x96Dark",
+HELD_IDS = ["B159x56Blue", "B159x56Red", "B159x56Surf", "B330x46Tint", "B330x46Warn", "B50x50Surf", "B84x84Surf", "B206x96Dark",
             "B300x80Blue", "B300x80Teal", "B300x80Red", "Key169", "KeyDark169", "Key112", "BarTeal", "BarBlue"]
 
 # The keypad's bar while it takes no tap, darkened to this.

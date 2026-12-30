@@ -7,8 +7,8 @@ import Toybox.System;
 typedef Link as interface {
     // Hands every message from the phone to `heard`, as it arrives.
     function listen(heard as Method(message as Object or Null) as Void) as Void;
-    // Sends one message. If it cannot be delivered, `unsent` gets its id.
-    function send(message as Dictionary, unsent as Method(id as String) as Void) as Void;
+    // Sends one message. `told` gets its id, and whether it was delivered.
+    function send(message as Dictionary, told as Method(id as String, ok as Boolean) as Void) as Void;
     // The app is closing: what the phone sends from now on waits for it, if it can.
     function close() as Void;
 };
@@ -47,7 +47,7 @@ class GarminLink {
         System.println("Harmonic: a phone message was refused: " + (err == Communications.PHONE_APP_MESSAGE_ERROR_OUT_OF_MEMORY ? "out of memory" : "out of storage"));
     }
 
-    function send(message as Dictionary, unsent as Method(id as String) as Void) as Void {
+    function send(message as Dictionary, told as Method(id as String, ok as Boolean) as Void) as Void {
         if (!_listening) {
             Communications.registerForPhoneAppMessages(method(:received));
             if (Communications has :registerForPhoneAppMessageErrors) {
@@ -55,25 +55,25 @@ class GarminLink {
             }
             _listening = true;
         }
-        Communications.transmit(message, null, new Delivery(message["id"] as String, unsent));
+        Communications.transmit(message, null, new Delivery(message["id"] as String, told));
     }
 }
 
 // Hears whether one message reached the phone.
 class Delivery extends Communications.ConnectionListener {
     private var _id as String;
-    private var _unsent as Method(id as String) as Void;
+    private var _told as Method(id as String, ok as Boolean) as Void;
 
-    function initialize(id as String, unsent as Method(id as String) as Void) {
+    function initialize(id as String, told as Method(id as String, ok as Boolean) as Void) {
         ConnectionListener.initialize();
         _id = id;
-        _unsent = unsent;
+        _told = told;
     }
 
-    function onComplete() as Void {}
+    function onComplete() as Void { _told.invoke(_id, true); }
 
     function onError() as Void {
         System.println("Harmonic: " + _id + " did not reach the phone");
-        _unsent.invoke(_id);
+        _told.invoke(_id, false);
     }
 }

@@ -1,5 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.WatchUi;
 
 // The watch app's pictures, controls and screen furniture. Colours, fonts and the
@@ -108,6 +109,51 @@ module Draw {
                 Rez.Drawables.B92x92Amber, Rez.Drawables.Carbs44];
     }
 
+    // The two buttons side by side, on the home screen and under a meal: k is 0 or 1.
+    const PAIR_X = [64, 231];
+    const PAIR_Y = 336;
+
+    function pair(dc as Graphics.Dc, k as Number, id as ResourceId, words as String, c as Number, h as Boolean) as Void {
+        var x = PAIR_X[k] as Number;
+        var d = h ? HELD_DROP : 0;
+        button(dc, x, PAIR_Y + d, id);
+        text(dc, x + 79.5, PAIR_Y + 29 + d, words, Draw.words(31), held(c, h));
+    }
+
+    // A wait's ring, or how much of his time to talk is gone: `sweep` degrees of it lit,
+    // clockwise from `from`.
+    function ring(dc as Graphics.Dc, c as Number, from as Number, sweep as Number) as Void {
+        dc.setPenWidth(9);
+        pen(dc, TRACK);
+        dc.drawCircle(R, 154, 52);
+        arc(dc, R, 154, 52, 9, c, from, sweep);
+    }
+
+    const TRACK = 0x2A2F37;   // the unlit part of a ring or of a list's arc
+
+    // An arc with round ends, clockwise. One under a degree is only its end: the watch would
+    // draw it whole.
+    function arc(dc as Graphics.Dc, x as Number, y as Number, r as Number, wide as Number, c as Number, from as Number, sweep as Number) as Void {
+        pen(dc, c);
+        dc.setPenWidth(wide);
+        if (sweep > 0) { dc.drawArc(x, y, r, Graphics.ARC_CLOCKWISE, from, from - sweep); }
+        for (var k = 0; k < 2; k++) {
+            var a = Math.toRadians(from - sweep * k);
+            dc.fillCircle(x + r * Math.cos(a), y - r * Math.sin(a), (wide - 1) / 2);
+        }
+    }
+
+    // The lit circle at the top of a result: a red cross, or an amber ? or !.
+    function badge(dc as Graphics.Dc, y as Number, what as Symbol) as Void {
+        if (what == :cross) {
+            button(dc, R - 46, y, Rez.Drawables.B92x92Red);
+            sign(dc, R, y + 46, CROSS, ON_RED);
+        } else {
+            button(dc, R - 46, y, Rez.Drawables.B92x92Amber);
+            text(dc, R, y + 49, what == :question ? "?" : "!", Draw.words(62), ON_AMBER);
+        }
+    }
+
     // The one large button at the foot of a screen: Deliver, Log carbs, Try again.
     function footPictures() as Array<ResourceId> {
         return [Rez.Drawables.B300x80Blue, Rez.Drawables.B300x80BlueHeld, Rez.Drawables.B300x80Teal,
@@ -154,7 +200,9 @@ module Draw {
         PLUS,
         CHECKED,        // Correction's tick
         DELETE,         // on the delete key
-        MORE            // beside the candy, for the list
+        MORE,           // beside the candy, for the list
+        MIC_SMALL,      // on the home screen
+        MIC
     }
 
     // Words cut to a width, with "…" where they do not fit.
@@ -165,7 +213,26 @@ module Draw {
         return s.substring(0, n) + "…";
     }
 
-    // One of them, centred on (x, y).
+    // Words in lines no wider than a width.
+    function wrap(dc as Graphics.Dc, s as String, f as Graphics.FontType, width as Number) as Array<String> {
+        var lines = [] as Array<String>;
+        var line = "";
+        while (s.length() > 0) {
+            var space = s.find(" ");
+            var word = (space == null ? s : s.substring(0, space)) as String;
+            s = (space == null ? "" : s.substring(space + 1, s.length())) as String;
+            var longer = line.length() == 0 ? word : line + " " + word;
+            if (line.length() > 0 && dc.getTextWidthInPixels(longer, f) > width) {
+                lines.add(line);
+                longer = word;
+            }
+            line = longer;
+        }
+        lines.add(line);
+        return lines;
+    }
+
+    // One of the marks, centred on (x, y).
     function sign(dc as Graphics.Dc, x as Numeric, y as Numeric, n as Number, c as Number) as Void {
         mark(dc, x, y, Rez.Fonts.Marks, n, c);
     }

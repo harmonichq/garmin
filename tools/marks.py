@@ -1,4 +1,4 @@
-"""Draws Harmonic's line marks (trend arrow, tick, cross, clock, minus, plus, chevron) into small fonts,
+"""Draws Harmonic's line marks (trend arrow, tick, cross, clock, minus, plus, chevron, microphone) into small fonts,
 and the app's icon, at the exact sizes this watch shows them.
 
 The watch rounds pen widths and shape corners to whole pixels, so a small mark drawn from
@@ -27,9 +27,17 @@ def grid(size, stroke, *paths, ring=None):
     return stroke * k, [[((x - 12) * k, (y - 12) * k) for x, y in p] for p in paths], ring and ring * k
 
 
+def mic(k, width):
+    """The microphone, k times the design's (mockups/watch_meal.py): its body, the arc under it, and its stand."""
+    bend = lambda x, y, r, a, b: [(x + r * math.cos(math.radians(d)), y + r * math.sin(math.radians(d))) for d in range(a, b + 1, 6)]
+    body = bend(0, -8, 4, 180, 360) + bend(0, -2, 4, 0, 180) + [(-4, -8)]
+    arc = [(8.5, -2)] + bend(0, -1.5, 8.5, 0, 180) + [(-8.5, -2)]
+    return width, [[(k * x, k * y) for x, y in p] for p in (body, arc, [(0, 7), (0, 12)], [(-4.5, 12), (4.5, 12)])], None
+
+
 CROSS = ([(6, 6), (18, 18)], [(18, 6), (6, 18)])
 CLOCK = ([(12, 7), (12, 12), (15, 14)],)
-# In the order of Draw's TICK to MORE, after the five arrows.
+# In the order of Draw's TICK to MIC, after the five arrows.
 MARKS = [(8, [[(-20, 0), (-6, 14), (20, -14)]], None),             # a result's tick
          grid(56, 2.5, *CROSS), grid(28, 2.4, *CROSS),
          grid(28, 2.2, *CLOCK, ring=9), grid(30, 2.2, *CLOCK, ring=9),
@@ -38,7 +46,8 @@ MARKS = [(8, [[(-20, 0), (-6, 14), (20, -14)]], None),             # a result's 
          (5, [[(-13.5, 0.5), (14.5, 0.5)], [(0.5, -13.5), (0.5, 14.5)]], None),
          (3.5, [[(-6.5, 0), (-2, 5), (6.5, -4.5)]], None),         # Correction's tick
          (3, [[(-5, -5), (5, 5)], [(5, -5), (-5, 5)]], None),      # on the delete key
-         (3.5, [[(-7, -3.5), (0, 3.5), (7, -3.5)]], None)]         # opens the list of candies
+         (3.5, [[(-7, -3.5), (0, 3.5), (7, -3.5)]], None),         # opens the list of candies
+         mic(1.1, 2.9), mic(1.9, 4)]                               # on the home screen, and while listening
 
 
 def glyph(mark, cell):

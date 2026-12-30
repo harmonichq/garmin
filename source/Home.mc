@@ -14,13 +14,12 @@ class HomeView extends WatchUi.View {
     const AHEAD_MS = 50;
 
     const BAR_Y = 303;
-    const BUTTON_Y = 336;
-    const BUTTON_X = [64, 231];
+    const MIC_Y = 424;
 
-    // What a tap here opened: the keypad, a dose, or a request. One tap opens one screen;
+    // What a tap here opened: the keypad, a dose, a request, or listening. One tap opens one screen;
     // the home screen takes taps again when it shows again.
     var opened as Object or Null = null;
-    var held as Symbol or Null = null;   // :main, :log or :bar, shown held after a tap
+    var held as Symbol or Null = null;   // :main, :log, :bar or :mic, shown held after a tap
     var until as Number = 0;             // when what it shows next changes, in Unix seconds
 
     private var _charted as Boolean = false;   // the chart has been drawn once
@@ -138,22 +137,21 @@ class HomeView extends WatchUi.View {
         var state = st.bolusState();
         var h = held == :main;
         if (state == :running) {
-            button(dc, 0, h ? Rez.Drawables.B159x56RedHeld : Rez.Drawables.B159x56Red, "Cancel", Draw.ON_RED, h);
+            Draw.pair(dc, 0, h ? Rez.Drawables.B159x56RedHeld : Rez.Drawables.B159x56Red, "Cancel", Draw.ON_RED, h);
         } else if (state == :off) {
-            button(dc, 0, Rez.Drawables.B159x56Dark, s.preBolus != null ? "Finish" : "Bolus", Draw.OFF, false);
+            Draw.pair(dc, 0, Rez.Drawables.B159x56Dark, s.preBolus != null ? "Finish" : "Bolus", Draw.OFF, false);
         } else {
-            button(dc, 0, h ? Rez.Drawables.B159x56BlueHeld : Rez.Drawables.B159x56Blue,
+            Draw.pair(dc, 0, h ? Rez.Drawables.B159x56BlueHeld : Rez.Drawables.B159x56Blue,
                    state == :noAnswer ? "Check" : s.preBolus != null ? "Finish" : "Bolus", Draw.ON_BLUE, h);
         }
         h = held == :log;
-        button(dc, 1, h ? Rez.Drawables.B159x56SurfHeld : Rez.Drawables.B159x56Surf, "Log carbs", Draw.INK, h);
-    }
-
-    private function button(dc as Graphics.Dc, k as Number, id as ResourceId, words as String, c as Number, h as Boolean) as Void {
-        var x = BUTTON_X[k] as Number;
-        var d = h ? Draw.HELD_DROP : 0;
-        Draw.button(dc, x, BUTTON_Y + d, id);
-        Draw.text(dc, x + 79.5, BUTTON_Y + 29 + d, words, Draw.words(31), Draw.held(c, h));
+        Draw.pair(dc, 1, h ? Rez.Drawables.B159x56SurfHeld : Rez.Drawables.B159x56Surf, "Log carbs", Draw.INK, h);
+        if (s.speak != null) {
+            h = held == :mic;
+            var d = h ? Draw.HELD_DROP : 0;
+            Draw.button(dc, Draw.R - 25, MIC_Y - 25 + d, h ? Rez.Drawables.B50x50SurfHeld : Rez.Drawables.B50x50Surf);
+            Draw.sign(dc, Draw.R, MIC_Y + d, Draw.MIC_SMALL, Draw.held(Draw.INK, h));
+        }
     }
 
     // Runs ahead() once, ms from now, in place of any run still to come.
@@ -217,7 +215,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
 
     function hold(id as Object or Null) as Void { _view.held = id as Symbol or Null; }
 
-    // What takes a tap at (x, y): :bar, its X (:cross), :main, :log, :chart or null.
+    // What takes a tap at (x, y): :bar, its X (:cross), :main, :log, :mic, :chart or null.
     private function button(x as Number, y as Number) as Symbol or Null {
         var s = phone().snapshot();
         var bar = HomeView.bar(s) != null;
@@ -226,6 +224,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
             if (x >= Draw.R) { return :log; }
             return new Status(s).bolusState() == :off ? null : :main;
         }
+        if (y > 400) { return s.speak != null && x >= 100 && x <= 354 ? :mic : null; }
         return y > 162 && y < (bar ? 276 : 328) ? :chart : null;
     }
 
@@ -239,6 +238,8 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
             WatchUi.requestUpdate();
         } else if (b == :log) {
             _view.opened = openPad(:log, new Entry(), null, true);
+        } else if (b == :mic) {
+            _view.opened = openListen();
         } else if (b == :main) {
             main(s);
         } else if (b == :bar) {
