@@ -310,19 +310,22 @@ class Phone {
 
     // had: which candy and how many of it those grams are, or null for plain grams.
     // meal: the saved meal they are, or null.
-    function logCarbs(grams as Number, had as [Candy, Number] or Null, meal as Meal or Null, done as Method(answer as Answer) as Void) as String {
+    // again: the id of the same request, when no answer came to it, or null. The phone
+    // logs one id once (rule 1), so it is answered and not logged twice.
+    function logCarbs(grams as Number, had as [Candy, Number] or Null, meal as Meal or Null, again as String or Null, done as Method(answer as Answer) as Void) as String {
         var m = {"grams" => grams};
         if (had != null) {
             m.put("candy", had[0].id);
             m.put("count", had[1]);
         }
         if (meal != null) { m.put("meal", meal.id); }
-        return send(newId(), "carbs", m, done, null);
+        return send(again == null ? newId() : again, "carbs", m, done, null);
     }
 
     // Logs Carbs needed, as asked or adjusted, only while the phone still asks for it.
-    function logNeeded(c as CarbsNeeded, grams as Number, done as Method(answer as Answer) as Void) as String {
-        return send(newId(), "logNeeded", {"carbsNeededId" => liveId(c, _state.carbsNeeded), "grams" => grams}, done, null);
+    // again: as logCarbs has it.
+    function logNeeded(c as CarbsNeeded, grams as Number, again as String or Null, done as Method(answer as Answer) as Void) as String {
+        return send(again == null ? newId() : again, "logNeeded", {"carbsNeededId" => liveId(c, _state.carbsNeeded), "grams" => grams}, done, null);
     }
 
     // The X on what is asked. It has no answer. what: Asks.BOLUS or Asks.CARBS.
@@ -367,7 +370,7 @@ class Phone {
 
     // The link could not deliver a request: the phone is not connected, or Garmin Connect
     // is not running. It ends at once in its no-answer screen, except carbs, which waits
-    // out WAIT_MS before Not logged, so that Try again cannot log twice (rule 2).
+    // out WAIT_MS before Not logged: the phone may have them all the same (rule 12).
     function unsent(id as String) as Void {
         if (id.equals(_asking)) {
             _asking = null;   // no answer is coming to the refresh the app opened with

@@ -42,6 +42,7 @@ class Ask {
     var onChange as Method() as Void or Null = null;
 
     private var _waiting as String or Null = null;
+    private var _lost as String or Null = null;   // the log request no answer came to: Try again sends it again
     private var _since as Number = 0;   // System.getTimer() when it was sent
     private var _follow as Boolean = false;   // Canceling: watch the phone's state
     private var _canceling as Boolean = false;   // the phone has shown this cancel under way
@@ -72,7 +73,7 @@ class Ask {
         } else if (kind == :saving) {
             _waiting = phone.saveMeal((meal as Meal).id, method(:onSaved));
         } else if (kind == :logging) {
-            _waiting = asked != null ? phone.logNeeded(asked as CarbsNeeded, grams, method(:onLog)) : phone.logCarbs(grams, had, meal, method(:onLog));
+            _waiting = asked != null ? phone.logNeeded(asked as CarbsNeeded, grams, _lost, method(:onLog)) : phone.logCarbs(grams, had, meal, _lost, method(:onLog));
         } else {
             return;
         }
@@ -246,6 +247,7 @@ class Ask {
 
     function onLog(a as Answer) as Void {
         if (!settle(a)) { return; }
+        _lost = null;   // the phone gives this id the same answer from now on
         kind = a.outcome.equals("logged") ? :logged : :notLogged;
         over = a.gone && kind == :notLogged;
         // Logged, it asks no more, before the phone's next state says so.
@@ -265,6 +267,7 @@ class Ask {
     // No answer in time.
     function timeout() as Void {
         if (_waiting == null && !_follow) { return; }
+        if (kind == :logging) { _lost = _waiting; }
         _waiting = null;
         if (kind == :saving) { why = NO_PHONE; }
         kind = kind == :quoting ? :quoteNoAnswer : kind == :logging ? :notLogged : kind == :saving ? :notSaved
