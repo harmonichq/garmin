@@ -10,6 +10,7 @@
     <bitmap id="B159x56Surf" filename="lit/B159x56Surf.png" packingFormat="default"/>
     <bitmap id="B330x46Tint" filename="lit/B330x46Tint.png" packingFormat="default"/>
     <bitmap id="B330x46Warn" filename="lit/B330x46Warn.png" packingFormat="default"/>
+    <bitmap id="B50x50Surf" filename="lit/B50x50Surf.png" packingFormat="default"/>
     <bitmap id="B84x84Surf" filename="lit/B84x84Surf.png" packingFormat="default"/>
     <bitmap id="B206x96Dark" filename="lit/B206x96Dark.png" packingFormat="default"/>
     <bitmap id="B300x80Blue" filename="lit/B300x80Blue.png" packingFormat="default"/>
@@ -30,6 +31,7 @@
     <bitmap id="B159x56SurfHeld" filename="lit/B159x56SurfHeld.png" packingFormat="default"/>
     <bitmap id="B330x46TintHeld" filename="lit/B330x46TintHeld.png" packingFormat="default"/>
     <bitmap id="B330x46WarnHeld" filename="lit/B330x46WarnHeld.png" packingFormat="default"/>
+    <bitmap id="B50x50SurfHeld" filename="lit/B50x50SurfHeld.png" packingFormat="default"/>
     <bitmap id="B84x84SurfHeld" filename="lit/B84x84SurfHeld.png" packingFormat="default"/>
     <bitmap id="B206x96DarkHeld" filename="lit/B206x96DarkHeld.png" packingFormat="default"/>
     <bitmap id="B300x80BlueHeld" filename="lit/B300x80BlueHeld.png" packingFormat="default"/>

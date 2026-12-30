@@ -11,8 +11,10 @@ const WAIT_MS = 70000;
 // itself with checks rather than wait for an answer that may have been lost.
 const CANCEL_LATE_MS = 20000;
 
+const NO_PHONE = "No answer from phone";
+
 // One request and what came of it: a quote after Next, or Sending, Checking, Canceling or
-// Logging, then the result. It waits for one answer at a time, takes only the answer
+// Logging, then the result. For a meal he said, Saving comes before the quote or Logging. It waits for one answer at a time, takes only the answer
 // whose id it is waiting for, and gives up after WAIT_MS: its screen's spinner calls
 // tick() while it waits. A cancel, with the checks and follows after it, ends within
 // WAIT_MS of its start.
@@ -34,6 +36,9 @@ class Ask {
     // skip the phone's checks for it.
     var canResend as Boolean = true;
     var preBolusId as String or Null = null;  // the pre-bolus the X ended
+    var meal as Meal or Null = null;          // the spoken meal the carbs are
+    var saveFor as Symbol = :quoting;         // what follows once it is saved: :quoting, or :logging
+    var why as String or Null = null;         // why it was not saved
     var onChange as Method() as Void or Null = null;
 
     private var _waiting as String or Null = null;
@@ -64,8 +69,10 @@ class Ask {
         } else if (kind == :canceling) {
             _waiting = phone.cancel(bolusId as String, method(:onCancel));
             _cancelId = _waiting;
+        } else if (kind == :saving) {
+            _waiting = phone.saveMeal((meal as Meal).id, method(:onSaved));
         } else if (kind == :logging) {
-            _waiting = asked != null ? phone.logNeeded(asked as CarbsNeeded, grams, method(:onLog)) : phone.logCarbs(grams, had, method(:onLog));
+            _waiting = asked != null ? phone.logNeeded(asked as CarbsNeeded, grams, method(:onLog)) : phone.logCarbs(grams, had, meal, method(:onLog));
         } else {
             return;
         }
@@ -97,22 +104,37 @@ class Ask {
             return;
         }
         kind = kind == :notSent ? :sending : kind == :noAnswer ? :checking
-             : kind == :cancelNoAnswer ? :canceling : :logging;
+             : kind == :cancelNoAnswer ? :canceling : kind == :notSaved ? :saving : :logging;
         start();
         changed();
     }
 
     function waiting() as Boolean {
-        return kind == :quoting || kind == :sending || kind == :checking || kind == :canceling || kind == :logging;
+        return kind == :quoting || kind == :sending || kind == :checking || kind == :canceling || kind == :logging || kind == :saving;
     }
 
     function hasButton() as Boolean {
-        return !over && ((kind == :notSent && canResend) || kind == :noAnswer || kind == :cancelNoAnswer || kind == :notLogged || kind == :ended);
+        return !over && ((kind == :notSent && canResend) || kind == :noAnswer || kind == :cancelNoAnswer || kind == :notLogged || kind == :notSaved || kind == :ended);
     }
 
     // A result that closes by itself.
     function closes() as Boolean {
-        return kind == :sent || kind == :logged || kind == :canceled;
+        return kind == :sent || kind == :logged || kind == :canceled || kind == :changedOnPhone;
+    }
+
+    // The meal's carbs are used only once it is saved, and not once he changed it on the phone.
+    function onSaved(a as Answer) as Void {
+        if (!settle(a)) { return; }
+        if (a.outcome.equals("saved")) {
+            kind = saveFor;
+            start();
+        } else if (a.outcome.equals("changed")) {
+            kind = :changedOnPhone;
+        } else {
+            kind = :notSaved;
+            why = a.why == null ? NO_PHONE : a.why;
+        }
+        changed();
     }
 
     // A quote counts only for the carbs it was asked for.
@@ -244,7 +266,8 @@ class Ask {
     function timeout() as Void {
         if (_waiting == null && !_follow) { return; }
         _waiting = null;
-        kind = kind == :quoting ? :quoteNoAnswer : kind == :logging ? :notLogged
+        if (kind == :saving) { why = NO_PHONE; }
+        kind = kind == :quoting ? :quoteNoAnswer : kind == :logging ? :notLogged : kind == :saving ? :notSaved
              : kind == :canceling || _cancelFrom != null ? :cancelNoAnswer : :noAnswer;
         endCancel();
         changed();

@@ -19,6 +19,7 @@ class Dose {
     var entry as Entry;                       // the carbs typed for it
     var quote as Answer or Null = null;       // what it is made of, for a dose the phone worked out
     var asked as Asked or Null = null;        // what Harmonic asked for, for the other two
+    var meal as Meal or Null = null;          // the saved meal its carbs are, if he said one
     // Correction is on. It can be off only where the phone sent the dose for that (`offUnits`).
     var correction as Boolean = false;
 
@@ -133,6 +134,7 @@ class Dose {
         } else if (q != null && job == :finish) {
             a.more = {"kind" => "finish", "preBolusId" => q.preBolusId, "preBolus" => takenOff()};
         }
+        if (meal != null) { a.more.put("meal", (meal as Meal).id); }
         return a;
     }
 
@@ -330,6 +332,7 @@ function tooSoon(since as Number or Null) as Boolean {
 class DoseDelegate extends WatchUi.BehaviorDelegate {
     var flash as Flash;
     private var _view as DoseView;
+    var opened as WatchUi.View or Null = null;   // the screen Back went to
     private var _done as Boolean = false;   // it was sent, or the keypad opened
 
     function initialize(view as DoseView) {
@@ -342,11 +345,12 @@ class DoseDelegate extends WatchUi.BehaviorDelegate {
 
     function onPreviousPage() as Boolean { return true; }
 
-    // Back goes to the carbs, as typed; from the others, home.
+    // Back goes to the carbs, as typed, or to the meal; from the others, home.
     function onBack() as Boolean {
         if (_done) { return true; }
         var dose = _view.dose;
-        if (dose.job == :bolus || dose.job == :finish) { openPad(dose.job, dose.entry, null, false); }
+        if (dose.meal != null) { opened = openMeal(dose.meal as Meal, WatchUi.SLIDE_RIGHT); }
+        else if (dose.job == :bolus || dose.job == :finish) { opened = openPad(dose.job, dose.entry, null, false); }
         else { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
         return true;
     }

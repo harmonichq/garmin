@@ -47,6 +47,7 @@ Watch to phone, each with a new random `id` and `sentAt`:
 - `cancel`: `bolusId`
 - `check`: `bolusId`
 - `carbs`: `grams`, and `candy` and `count` when he counted candy (see Candy)
+- `sound`, `soundEnd`, `soundDrop`, `askMic`, `mealSave`, and `meal` in `bolus` and `carbs`: see Speak a meal
 
 Pre-bolus (#31, the phone's pre-bolus from harmonichq/harmonic-diabetes#54):
 - The phone works out every pre-bolus number with the same math as its Bolus panel: the dose, Below target and the Finish's Pre-bolus line. The watch only shows them.
@@ -100,6 +101,30 @@ Candy (harmonichq/harmonic-diabetes#427). These fields stay in version 2 too:
 - The phone writes the food diary in SparkyFitness, for both. The watch hears `logged` once the carbs are in Harmonic, and nothing of SparkyFitness.
 - Without `candies` Log carbs and its message are as before. A phone that does not know `candy` and `count` logs the grams.
 
+Speak a meal (harmonichq/harmonic-diabetes#430). He taps the microphone on the home screen and says what he will eat. The phone turns it into words and a meal, and saves that in SparkyFitness when he taps Bolus or Log carbs. These stay in version 2 too. `meal` is an id the watch makes for each recording.
+
+Phone to watch:
+- `state.speak`: `ready`, `open` (Android will not let Harmonic listen until it is opened on the phone) or `mic` (Harmonic may not use the phone's microphone). Left out when it is not set up. The watch then has no microphone, as for a word it does not know. With `open` or `mic` a tap on it shows that and records nothing.
+- `words`: `meal`, `words`: what the phone heard, empty when it heard nothing.
+- `meal`: `meal`, `foods` (each with `name`, `under`, `unsure` when it is, and `carbs`, left out when it has no figures), `leftOut` (names) and `total`, left out when any food has no `carbs`. No `foods` means no food was found. Carbs are whole grams.
+- `mealSaved`: `id` (the request's), `meal`, `outcome` (`saved`, `notSaved`, or `changed`, when he has changed the meal on the phone), and `why`, the phone's words for why, with `notSaved`.
+
+Watch to phone:
+- `sound`: `meal`, `n` (from 0) and `sound`, up to 16384 bytes of Ogg Opus, 16 kHz, one channel. `soundEnd`: `meal`, `pieces`. `soundDrop`: `meal`, when he swipes back before Done or the watch's microphone fails.
+- `askMic`: no fields of its own. Sent once when he taps the microphone while `speak` is `mic`, as that screen opens, so the phone can ask him for its microphone again. No answer. Try again there does not send it.
+- `mealSave`: `meal`. Rule 2's 60 seconds hold for it.
+- `bolus` and `carbs` add `meal` when the carbs are a saved meal's.
+
+Rules for these:
+- The sound goes while he talks, one message at a time, with all that waits joined up to 16384 bytes. One that was not delivered goes again with the same `n`, up to 5 times. With no word from the link on one for 30 seconds the watch gives up. A recording ends at Done or at 60 seconds.
+- The watch waits 90 seconds after `soundEnd` for `words`, then 150 for `meal`. It takes only those for its last recording. Try again records again, under a new `meal`.
+- A food with no `carbs` is not 0 g: there is no total, and Bolus and Log carbs are dark.
+- **Nothing uses the carbs before `saved`.** Only then does the watch send the `quote`, or the `carbs`. With `notSaved`, `changed` or no answer in 70 seconds it sends neither.
+- Each tap on Bolus or Log carbs, and on Try again after Meal not saved, sends `mealSave`. The phone saves one `meal` once, however often it is asked.
+- Try again after Not logged sends `carbs` again, with a new `id` and the same `meal`. The phone answers `logged` for a `meal` whose carbs it has already logged, and logs nothing more.
+- Only Deliver on the dose screen sends the `bolus`.
+- The sound and the words are in no log.
+
 Which works with which:
 | | Phone before #316 | Phone with #316 | Phone with garmin#42 |
 | --- | --- | --- | --- |
@@ -108,6 +133,8 @@ Which works with which:
 | Watch with #42 | As above | Everything. The phone's notifications are copied, with Deliver and Dismiss and no Open | Everything |
 
 Candy needs the phone and the watch each with harmonic-diabetes#427. With either one older, Log carbs on the watch takes grams, as before.
+
+Speak a meal needs the phone and the watch each with harmonic-diabetes#430. With an older phone there is no `speak`, so the watch shows no microphone and sends none of its messages. An older watch ignores `speak`.
 
 Outcomes: `sending`, `sent`, `notSent`, `noAnswer`, `canceling`, `canceled`, `cancelNoAnswer`, `logged`, `notLogged`.
 
@@ -119,7 +146,7 @@ Rules:
 5. `sent` means the pump accepted the bolus. Anything uncertain is `noAnswer`.
 6. A bolus from the watch needs no tap on the phone and has no unit limit beyond the pump's own. This is decided.
 7. A reading counts as old after 10 minutes and as no reading after 30, on the watch and the phone alike.
-8. The watch takes only the answer whose `id` it is waiting for, and a quote only for the carbs on screen. It waits at most 70 seconds for any answer, a quote included. Then it shows No answer (Not logged for carbs; for a quote, the keypad again with the carbs still typed). The limit is longer than the phone normally needs, which is a few seconds for the message and the pump. It also passes rule 2's 60 seconds, so once the watch shows No answer the phone can no longer act on that request. A cancel follows `state.bolus` from the moment it is sent, so a lost answer does not leave it waiting: `canceled` there ends it at once, and `cancelNoAnswer` once the state or an answer has shown this cancel `canceling` (an earlier cancel's may still be showing). A cancel answered `canceling` keeps Canceling, and its own answer is still taken until the cancel ends. If the state stops naming that bolus, or the cancel has had no answer 20 seconds after it was sent (the answer and the states after it may all be lost), the watch sends a `check` for it, then another every 10 seconds until one settles the cancel, so a lost answer to a check is asked again. The whole cancel, its checks included, ends within 70 seconds of the cancel, in `cancelNoAnswer` if nothing settled it. During a cancel, a check that answers `noAnswer` or `cancelNoAnswer`, or cannot be sent, also ends in `cancelNoAnswer`, whose Try again cancels again. A check answered `sending` shows Sending and follows `state.bolus` until the check's 70 seconds end, then No answer with Check again. Following reads the phone's own `state.bolus`, never the bolus the watch saved.
+8. The watch takes only the answer whose `id` it is waiting for, and a quote only for the carbs on screen. It waits at most 70 seconds for any answer, a quote included. Then it shows No answer (Not logged for carbs; for a quote, the keypad again with the carbs still typed, or the meal he said). The limit is longer than the phone normally needs, which is a few seconds for the message and the pump. It also passes rule 2's 60 seconds, so once the watch shows No answer the phone can no longer act on that request. A cancel follows `state.bolus` from the moment it is sent, so a lost answer does not leave it waiting: `canceled` there ends it at once, and `cancelNoAnswer` once the state or an answer has shown this cancel `canceling` (an earlier cancel's may still be showing). A cancel answered `canceling` keeps Canceling, and its own answer is still taken until the cancel ends. If the state stops naming that bolus, or the cancel has had no answer 20 seconds after it was sent (the answer and the states after it may all be lost), the watch sends a `check` for it, then another every 10 seconds until one settles the cancel, so a lost answer to a check is asked again. The whole cancel, its checks included, ends within 70 seconds of the cancel, in `cancelNoAnswer` if nothing settled it. During a cancel, a check that answers `noAnswer` or `cancelNoAnswer`, or cannot be sent, also ends in `cancelNoAnswer`, whose Try again cancels again. A check answered `sending` shows Sending and follows `state.bolus` until the check's 70 seconds end, then No answer with Check again. Following reads the phone's own `state.bolus`, never the bolus the watch saved.
 9. The watch keeps a bolus it sent (`id`, `units`, `carbs`, sent time) in its own storage, so a restart does not forget it. A bolus a version 1 watch stored, in tenths, is kept after the upgrade as ten times as many hundredths, which is exact and keeps its Check again. Until the phone's state names that bolus, or 70 seconds after sending, the home screen shows Check for it. A `notSent` answer for it ends this at once, so Try again works straight after Not sent; a `sent` answer does not. A Check from the home screen that finds Not sent has no Try again: the watch has not kept whether it was a suggested bolus, a pre-bolus or a Finish, and a plain `bolus` in its place would skip the phone's checks.
 10. The watch offers Bolus only when there is no bolus, or its outcome is `notSent` or `canceled`, or it is `sent` and no longer `running`. A `sent` bolus still `running`, `canceling` and `cancelNoAnswer` offer Cancel. Every other outcome, including one the watch does not know, offers Check. Deliver and Try again look again just before sending and go back to the home screen if Bolus is no longer offered.
 11. The watch ignores a message that is malformed or of a `v` or `type` it does not know, a `state` whose `now` is older than the state it shows, and a `quote` or `result` whose `id` it is not waiting for. It takes each answer once. It sends `refresh` when the app starts, and again whenever it has sent the phone nothing for 5 minutes while open. Until the first `state` arrives, it shows Pump not connected, so Bolus is dark.

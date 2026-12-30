@@ -18,6 +18,7 @@ class HarmonicApp extends Application.AppBase {
     // phone says (Phone.heard): the home screen opens it when it next shows.
     var wanted as String or Null = null;
     private var _asking as Timer.Timer or Null = null;
+    private var _left as Speech or Null = null;   // the recording endLater() ends
 
     function initialize() {
         AppBase.initialize();
@@ -27,8 +28,7 @@ class HarmonicApp extends Application.AppBase {
         var p = $.phone();
         p.onChange = new Lang.Method(WatchUi, :requestUpdate) as Method() as Void;
         p.refresh();
-        _asking = new Timer.Timer();
-        (_asking as Timer.Timer).start(method(:stillOpen), 60000, true);
+        every(60000);
         return Start.views();
     }
 
@@ -38,7 +38,27 @@ class HarmonicApp extends Application.AppBase {
         if (phone != null) { (phone as Phone).close(); }
     }
 
+    // Runs stillOpen() every so many ms.
+    private function every(ms as Number) as Void {
+        if (_asking == null) { _asking = new Timer.Timer(); }
+        var t = _asking as Timer.Timer;
+        t.stop();
+        t.start(method(:stillOpen), ms, true);
+    }
+
+    // He left a recording before the watch said it was over: it is taken as over after
+    // Speech.ENDS_MS. This timer waits, as only three may run and the screens need the rest.
+    function endLater(speech as Speech) as Void {
+        _left = speech;
+        every(Speech.ENDS_MS);
+    }
+
     function stillOpen() as Void {
+        if (_left != null) {
+            (_left as Speech).onComplete();
+            _left = null;
+            every(60000);
+        }
         $.phone().stillOpen(Time.now().value());
         WatchUi.requestUpdate();   // a reading's age is on most screens, and no state may come
     }

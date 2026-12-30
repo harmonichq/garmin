@@ -10,10 +10,12 @@ Harmonic's watch app for the Garmin Venu 4 45mm. The design page is
   - Run one simulator and one Android emulator at a time, and take
     `/tmp/harmonic-emulator.lock` before starting an emulator.
   - Test builds (`-t`) talk only to the made-up phone. Run the tests in the
-    simulator with `tools/simulator-link.sh test`; they never ask for a phone.
+    simulator with `tools/simulator-link.sh test`; they never ask for a phone, and
+    never record: they have a made-up microphone too.
   - Run the normal build in the simulator only when it is linked to Harmonic in an
     emulator (`tools/simulator-link.sh up`). On its own it asks for a phone over
-    ADB, and the simulator puts error dialogs on Connor's screen.
+    ADB, and the simulator puts error dialogs on Connor's screen. Do not tap its
+    microphone there: macOS would ask for the Mac's.
   - Quit what you start, by pid, and quit the simulator and the emulator when you
     finish (`tools/simulator-link.sh down`). Never quit a copy you did not start.
   - Never install on Connor's phone or watch, and name the emulator in every adb

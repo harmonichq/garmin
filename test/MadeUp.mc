@@ -28,6 +28,8 @@ class MadeUp {
     var open as String or Null = null;
     var carbsNeeded as Dictionary or Null = null;
     var candies as Array or Null = null;            // each [id, name, thousandths of a gram in one]
+    var speak as String or Null = null;             // whether it can listen: ready, open or mic
+    var saveOutcome as String = "saved";            // saved, notSaved, changed
     // The pre-bolus waiting, [id, sent at, hundredths], or null. A pre-bolus quote is
     // 3.08 U to a target of 80 with 1.20 U below target; a Finish takes off 3.08 U.
     var preBolus as Array or Null = null;
@@ -47,11 +49,12 @@ class MadeUp {
     private var _given as Array<[Number, Number]> = [];   // [time, thousandths]
     private var _ids as Number = 0;
     private var _timer as Timer.Timer or Null = null;
-    private var _queue as Array<Array> = [];   // [id, what, unsent, carbs, bolus id], answered oldest first
+    private var _queue as Array<Array> = [];   // [id, what, told, carbs, bolus id], answered oldest first
     private var _cached as Array<[Number, Number]> = [];
     private var _cachedAt as Number = 0;
     private var _cachedFor as String = "";
     private var _ended as Array or Null = null;   // the pre-bolus the X ended
+    private var _passing as Array<Array> = [];   // [id, told] of each sound message still on its way
     private var _kinds as Dictionary<String, String> = {};   // a bolus's id: "preBolus" or "finish"
 
     function initialize() {
@@ -186,19 +189,20 @@ class MadeUp {
             if (suggestion != null) { out.put("suggestion", suggestion); }
             if (carbsNeeded != null) { out.put("carbsNeeded", carbsNeeded); }
             if (candies != null) { out.put("candies", candies); }
+            if (speak != null) { out.put("speak", speak); }
         }
         return out;
     }
 
     // A message from the watch.
-    function send(message as Dictionary, unsent as Method(id as String) as Void) as Void {
+    function send(message as Dictionary, told as Method(id as String, ok as Boolean) as Void) as Void {
         sent.add(message);
         var type = message["type"] as String;
         var id = message["id"] as String;
         if (type.equals("quote")) {
             var pre = "preBolus".equals(message["kind"]);
             asked.add([pre ? "preBolusQuote" : "quote", id, message["carbs"]]);
-            later(id, pre ? :preQuote : :quote, unsent, message["carbs"] as Number, null);
+            later(id, pre ? :preQuote : :quote, told, message["carbs"] as Number, null);
         } else if (type.equals("endPreBolus") || type.equals("undoEndPreBolus")) {
             asked.add([type, message["preBolusId"]]);
             // As the phone does: the X ends it, Undo brings it back.
@@ -213,39 +217,51 @@ class MadeUp {
             var carbs = type.equals("bolus") ? message["carbs"] as Number : 0;
             asked.add([type, id, hundredths, carbs]);
             if (type.equals("deliver") && (needsGone || !live(suggestion, message["suggestionId"]))) {
-                later(id, :goneBolus, unsent, 0, null);
+                later(id, :goneBolus, told, 0, null);
                 return;
             }
             var kind = message["kind"];
             if (kind instanceof String) { _kinds.put(id, kind); }
             if (!fails) { _bolus = new Bolus(id, hundredths, carbs, "sending"); }
-            later(id, :bolus, unsent, 0, id);
+            later(id, :bolus, told, 0, id);
         } else if (type.equals("check")) {
             asked.add(["check", message["bolusId"]]);
-            later(id, :check, unsent, 0, message["bolusId"] as String);
+            later(id, :check, told, 0, message["bolusId"] as String);
         } else if (type.equals("cancel")) {
             var bolusId = message["bolusId"] as String;
             asked.add(["cancel", bolusId]);
             var b = _bolus;
             if (!fails && b != null && b.id.equals(bolusId)) { b.outcome = "canceling"; }
-            later(id, :cancel, unsent, 0, bolusId);
+            later(id, :cancel, told, 0, bolusId);
         } else if (type.equals("carbs")) {
             asked.add(["carbs", message["grams"]]);
-            later(id, :carbs, unsent, 0, null);
+            later(id, :carbs, told, 0, null);
         } else if (type.equals("logNeeded")) {
             asked.add(["logNeeded", message["grams"]]);
-            later(id, needsGone || !live(carbsNeeded, message["carbsNeededId"]) ? :goneCarbs : :carbs, unsent, 0, null);
+            later(id, needsGone || !live(carbsNeeded, message["carbsNeededId"]) ? :goneCarbs : :carbs, told, 0, null);
         } else if (type.equals("dismiss")) {
             asked.add([type, message["run"]]);
+        } else if (type.equals("sound") || type.equals("soundEnd")) {
+            _passing.add([id, told]);
+        } else if (type.equals("mealSave")) {
+            asked.add([type, message["meal"]]);
+            later(id, :save, told, 0, message["meal"] as String);
         }
+    }
+
+    // The oldest sound message still on its way has arrived, or was lost.
+    function pass(ok as Boolean) as Void {
+        var m = _passing[0];
+        _passing = _passing.slice(1, null);
+        (m[1] as Method(id as String, ok as Boolean) as Void).invoke(m[0] as String, ok);
     }
 
     private function live(asks as Dictionary or Null, id as Object or Null) as Boolean {
         return asks != null && asks["id"].equals(id);
     }
 
-    private function later(id as String, what as Symbol, unsent as Method, carbs as Number, bolusId as String or Null) as Void {
-        _queue.add([id, fails ? :unsent : what, unsent, carbs, bolusId]);
+    private function later(id as String, what as Symbol, told as Method, carbs as Number, bolusId as String or Null) as Void {
+        _queue.add([id, fails ? :unsent : what, told, carbs, bolusId]);
         if (answerMs > 0 && _queue.size() == 1) { wait(); }
     }
 
@@ -261,7 +277,7 @@ class MadeUp {
         _queue = _queue.slice(1, null);
         var what = q[1] as Symbol;
         if (what == :unsent) {
-            (q[2] as Method(id as String) as Void).invoke(q[0] as String);
+            (q[2] as Method(id as String, ok as Boolean) as Void).invoke(q[0] as String, false);
             if (answerMs > 0 && _queue.size() > 0) { wait(); }
             return;
         }
@@ -314,6 +330,12 @@ class MadeUp {
                 }
             }
             deliver(m);
+            if (answerMs > 0 && _queue.size() > 0) { wait(); }
+            return;
+        } else if (what == :save) {
+            var saved = {"v" => 2, "type" => "mealSaved", "id" => a.id, "meal" => q[4], "outcome" => saveOutcome};
+            if (saveOutcome.equals("notSaved")) { saved.put("why", "Can't reach SparkyFitness"); }
+            deliver(saved);
             if (answerMs > 0 && _queue.size() > 0) { wait(); }
             return;
         } else if (what == :carbs) {

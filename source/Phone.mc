@@ -31,6 +31,7 @@ class Answer {
     var notTakenOff as Number or Null = null;
     // Not sent or Not logged because what was asked is over: replaced, dismissed or old.
     var gone as Boolean = false;
+    var why as String or Null = null;   // why a meal was not saved, in the phone's words
 
     function initialize(id as String, outcome as String) {
         self.id = id;
@@ -67,6 +68,8 @@ class Phone {
     private var _asking as String or Null = null;   // the refresh sent as the app opened
     private var _hidden as Array<String> = [];   // the runs dismissed or logged here
     private var _ended as String or Null = null;   // the pre-bolus the X ended, hidden until Undo
+    private var _speech as [String, Method(m as Dictionary) as Void] or Null = null;   // [meal, heard] of the last recording
+    private var _sound as Dictionary<String, Method> = {};   // id: sent, for each sound message on its way
 
     function initialize(link as Link) {
         _link = link;
@@ -127,6 +130,7 @@ class Phone {
         s.opening = !_heard && _stateAt != null && _asking != null && s.now - _openedAt < OPENING_S;
         s.carbs = t.carbs;
         s.candies = t.candies;
+        s.speak = t.speak;
         // The phone pauses its forecast and suggests no bolus while a bolus runs or a
         // pre-bolus waits. The watch knows of one it just sent before the phone says so.
         var idle = Status.allows(s.bolus) && s.preBolus == null;
@@ -265,13 +269,54 @@ class Phone {
         return send(newId(), "cancel", {"bolusId" => bolusId}, done, bolusId);
     }
 
+    // Starts a recording, and returns the id of the meal it will be. The phone's words and
+    // meal for it go to `heard`, until the next recording starts.
+    function startMeal(heard as Method(m as Dictionary) as Void) as String {
+        var meal = newId();
+        _speech = [meal, heard];
+        return meal;
+    }
+
+    // Piece n, from 0, of a recording. `sent` hears whether it reached the phone.
+    function sendSound(meal as String, n as Number, sound as ByteArray, sent as Method(ok as Boolean) as Void) as Void {
+        passSound("sound", {"meal" => meal, "n" => n, "sound" => sound}, sent);
+    }
+
+    // He is done, after this many pieces.
+    function endSound(meal as String, pieces as Number, sent as Method(ok as Boolean) as Void) as Void {
+        passSound("soundEnd", {"meal" => meal, "pieces" => pieces}, sent);
+    }
+
+    private function passSound(type as String, m as Dictionary, sent as Method(ok as Boolean) as Void) as Void {
+        var id = newId();
+        _sound.put(id, sent);
+        send(id, type, m, null, null);
+    }
+
+    // He swiped back while talking. It has no answer.
+    function dropSound(meal as String) as Void {
+        send(newId(), "soundDrop", {"meal" => meal}, null, null);
+    }
+
+    // Has the phone ask him for its microphone. It has no answer.
+    function askMic() as Void {
+        send(newId(), "askMic", {}, null, null);
+    }
+
+    // Saves a meal in SparkyFitness. The phone saves one meal once, however often it is asked.
+    function saveMeal(meal as String, done as Method(answer as Answer) as Void) as String {
+        return send(newId(), "mealSave", {"meal" => meal}, done, null);
+    }
+
     // had: which candy and how many of it those grams are, or null for plain grams.
-    function logCarbs(grams as Number, had as [Candy, Number] or Null, done as Method(answer as Answer) as Void) as String {
+    // meal: the saved meal they are, or null.
+    function logCarbs(grams as Number, had as [Candy, Number] or Null, meal as Meal or Null, done as Method(answer as Answer) as Void) as String {
         var m = {"grams" => grams};
         if (had != null) {
             m.put("candy", had[0].id);
             m.put("count", had[1]);
         }
+        if (meal != null) { m.put("meal", meal.id); }
         return send(newId(), "carbs", m, done, null);
     }
 
@@ -305,8 +350,19 @@ class Phone {
             if (now - ((_waiting[ids[i]] as Array)[3] as Number) > WAIT_MS / 1000) { _waiting.remove(ids[i]); }
         }
         if (done != null) { _waiting.put(id, [type, done, about, now]); }
-        _link.send(m, method(:unsent));
+        _link.send(m, method(:told));
         return id;
+    }
+
+    // What the link says of a message.
+    function told(id as String, ok as Boolean) as Void {
+        var sent = _sound[id];
+        if (sent != null) {
+            _sound.remove(id);
+            sent.invoke(ok);
+        } else if (!ok) {
+            unsent(id);
+        }
     }
 
     // The link could not deliver a request: the phone is not connected, or Garmin Connect
@@ -352,19 +408,22 @@ class Phone {
             var open = m["open"];
             if (Asks.BOLUS.equals(open) || Asks.CARBS.equals(open)) { app().wanted = open as String; }
             changed();
-        } else if (type.equals("quote") || type.equals("result")) {
-            answer(m, type.equals("quote"));
+        } else if (type.equals("quote") || type.equals("result") || type.equals("mealSaved")) {
+            answer(m, type);
+        } else if (type.equals("words") || type.equals("meal")) {
+            var s = _speech;
+            if (s != null && s[0].equals(m["meal"])) { s[1].invoke(m); }
         }
     }
 
-    // A quote or result, for the request still waiting with its id.
-    private function answer(m as Dictionary, isQuote as Boolean) as Void {
+    // A quote, result or mealSaved, for the request still waiting with its id.
+    private function answer(m as Dictionary, type as String) as Void {
         var id = m["id"];
         if (!(id instanceof String)) { return; }
         var r = _waiting[id];
-        if (r == null || r[0].equals("quote") != isQuote) { return; }
+        if (r == null || !type.equals(r[0].equals("quote") ? "quote" : r[0].equals("mealSave") ? "mealSaved" : "result")) { return; }
         var a = new Answer(id, "");
-        if (isQuote) {
+        if (type.equals("quote")) {
             var units = State.number(m["units"]);
             var carbs = State.number(m["carbs"]);
             // Only a quote for the carbs asked about ends the wait.
@@ -396,6 +455,8 @@ class Phone {
                 || (m["carbs"] != null && carbs == null)) { return; }
             a.outcome = outcome;
             a.gone = m["gone"] == true;
+            var why = m["why"];
+            if (why instanceof String) { a.why = why; }
             a.delivered = delivered;
             if (carbs != null) { a.carbs = carbs; }
             // A definite Not sent for the saved bolus ends it at once.

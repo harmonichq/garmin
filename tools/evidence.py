@@ -6,7 +6,7 @@ module that shows each state in turn, held still: the made-up phone never answer
 results never close. The app names each state on its console as it shows; this captures the
 simulator's window then. The Connect IQ simulator must already be open.
 
-Pictures go to docs/evidence/w8/, or to the folder EVIDENCE_OUT names: <state>.png, and
+Pictures go to docs/evidence/w9/, or to the folder EVIDENCE_OUT names: <state>.png, and
 all.png with every one of them.
 
 Usage: python3 tools/evidence.py DEVELOPER_KEY [state ...]
@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SDK = open(os.path.expanduser("~/Library/Application Support/Garmin/ConnectIQ/current-sdk.cfg")).read().strip()
-OUT = os.environ.get("EVIDENCE_OUT") or os.path.join(ROOT, "docs", "evidence", "w8")
+OUT = os.environ.get("EVIDENCE_OUT") or os.path.join(ROOT, "docs", "evidence", "w9")
 GEN = os.path.join(ROOT, "bin", "evidence")
 HOLD_MS = 1700   # how long each state shows
 
@@ -59,6 +59,19 @@ module Start {
         var c = keys.toCharArray();
         for (var i = 0; i < c.size(); i++) { e.press(c[i].toString()); }
         return e;
+    }
+
+    // A meal he said: each food's name, the line under it, and its carbs.
+    function meal(foods as Array, out as Array<String>, total as Number or Null, words as String) as Meal {
+        var m = new Meal("m");
+        for (var i = 0; i < foods.size(); i++) {
+            var f = foods[i] as Array;
+            m.foods.add(new Food(f[0] as String, f[1] as String, (f[1] as String).find("unsure") != null, f[2] as Number or Null));
+        }
+        m.leftOut = out;
+        m.total = total;
+        m.words = words;
+        return m;
     }
 }
 
@@ -109,6 +122,20 @@ def dose(job, keys, quote, before="", after=""):
 def asked(what, before): return f"{before} m.push(); var v = new DoseView(Dose.of(phone().snapshot().{what} as Asked)); return [v, new DoseDelegate(v)];"
 def result(kind, extra=""):
     return f"m.push(); var a = new Ask(:{kind}); a.hundredths = 625; a.grams = 45; {extra} var v = new ResultView(a); return [v, new ResultDelegate(v)];"
+
+# The meals of the locked design (docs/design/watch-meal.md in harmonichq/harmonic-diabetes).
+LUNCH = ('Start.meal([["Brown rice", "1/2 cup, as yesterday", 23], ["Grilled zucchini", "150 g, estimated", 5], ["Turkey breast", "4 oz, as yesterday", 2]], '
+         '["sweet potatoes", "cherry tomatoes"], 30, "same lunch as yesterday no tomatoes swap sweet potatoes for grilled zucchini 150 grams")')
+ONE = 'Start.meal([["Iced latte", "1 cup, as yesterday", 14]], [], 14, "my typical morning latte")'
+NONE = 'Start.meal([["The soup I had on Monday", "Not found", null], ["Sourdough toast", "1 slice, estimated", 19]], [], null, "the soup I had on Monday and a slice of sourdough toast")'
+MANY = ('Start.meal([["Orange juice", "1 cup, estimated", 26], ["Sourdough toast", "1 slice, estimated", 19], ["Blueberries", "1/2 cup, estimated", 11], '
+        '["Peanut butter, crunchy, unsalted", "2 tbsp, unsure", 7], ["Hash brown", "1 piece, estimated", 6], ["Scrambled eggs", "2 eggs, estimated", 2]], [], 71, '
+        '"two scrambled eggs a slice of sourdough toast with peanut butter half a cup of blueberries a glass of orange juice and a hash brown")')
+def listen(step, extra=""): return f"m.push(); var v = new ListenView(); v.speech.step = :{step}; {extra} return [v, new ListenDelegate(v)];"
+def meal(foods, before="", at=""):
+    return f"{before} m.push(); var v = new MealView({foods}); {at} return [v, new MealDelegate(v)];"
+# Laid out by a draw of its own, then scrolled.
+def scrolled(to): return f"v.onUpdate((Toybox.Graphics.createBufferedBitmap({{:width => 454, :height => 454}}).get() as Toybox.Graphics.BufferedBitmap).getDc()); v.scroll({to});"
 
 
 NEED = 'm.reading = "low"; m.need("c", "r", 5, {n});'
@@ -168,6 +195,34 @@ STATES = {
     "logged-candy": result("logged", 'a.grams = 11; a.had = [new Candy("sk", "Skittles", 900), 12];'),
     "not-logged": result("notLogged"),
     "pre-bolus-ended": result("ended", "a.hundredths = 308;"),
+    "home-microphone": home('m.speak = "ready"; {f}'),
+    "home-microphone-suggested": home('m.speak = "ready"; ' + reading("high") + 'm.suggest("s", "r", 30);', 164),
+    "listen-starting": listen("starting"),
+    "listen-talk-now": listen("talking", "v.speech.since = System.getTimer() - 9000;"),
+    "listen-working": listen("working"),
+    "listen-words": listen("working", f"v.speech.words = {LUNCH}.words;"),
+    "listen-words-cut": listen("working", f"v.speech.words = {MANY}.words;"),
+    "meal": meal(LUNCH),
+    "meal-end": meal(LUNCH, "", scrolled("9999")),
+    "meal-left-out": meal(LUNCH, "", scrolled("168")),
+    "meal-many": meal(MANY),
+    "meal-many-unsure": meal(MANY, "", scrolled("168")),
+    "meal-many-end": meal(MANY, "", scrolled("9999")),
+    "meal-one": meal(ONE),
+    "meal-no-figures": meal(NONE),
+    "meal-pre-bolus": meal(LUNCH, "m.startPreBolus(308, 720);"),
+    "meal-pump-not-connected": meal(LUNCH, "m.pumpConnected = false;"),
+    "meal-saving": result("saving", "a.grams = 30;"),
+    "meal-dose": dose("bolus", "30", "314, 300, 14, 300"),
+    "meal-logged": result("logged", "a.grams = 30;"),
+    "meal-not-saved": result("notSaved", "a.why = \"Can't reach SparkyFitness\";"),
+    "meal-not-saved-log": result("notSaved", "a.saveFor = :logging; a.why = \"Can't reach SparkyFitness\";"),
+    "meal-changed": result("changedOnPhone"),
+    "listen-nothing-heard": listen("nothing"),
+    "listen-no-food": listen("noFood"),
+    "listen-no-answer": listen("noAnswer"),
+    "listen-open": listen("open"),
+    "listen-microphone-off": listen("mic"),
 }
 
 # The simulator's device window (by its title: the simulator has other, untitled ones), on screen or not (another Space, or covered), so a

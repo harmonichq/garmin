@@ -158,6 +158,10 @@ Changed on 2026-12-29 (harmonichq/harmonic-diabetes#427, locked by Connor: "Lock
 - Log carbs opens on his default candy: how many, its name under that, and "Log 11 g" on the bar. A tap at the top opens the watch's own list of his candies and Grams, with a tick on the one chosen. Logged says "12 Skittles".
 - With no candies from the phone it is as it was. Pictures: `docs/evidence/w8`.
 
+Changed on 2026-12-30 (harmonichq/harmonic-diabetes#430, locked by Connor). The page is `docs/design/watch-meal.md` there:
+- A microphone under the home screen's two buttons, when the phone can listen. He says a meal, and its screen shows the foods, their carbs and the total, with Bolus and Log carbs. Either one saves the meal first. Bolus then opens the shipped dose, and Back from that goes to the meal.
+- With nothing about it from the phone the home screen is as it was. Pictures: `docs/evidence/w9`.
+
 ## What the build needed first
 The notification lines here are from before #42.
 - From the phone, new in the watch's messages: the forecast's two lines and its lowest point, carbs on board, the suggested bolus with what is needed and the target, Carbs needed with Low in, and what a dose is made of (carbs, Correction, pre-bolus).
