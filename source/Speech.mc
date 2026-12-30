@@ -82,7 +82,7 @@ class Speech {
             phone().dropSound(_id);
         }
         _timer.stop();
-        if (!_over) { _timer.start(method(:onComplete), ENDS_MS, false); }
+        if (!_over) { app().endLater(self); }
     }
 
     private function listening() as Boolean { return step == :starting || step == :talking; }
@@ -199,6 +199,8 @@ class Speech {
     private function finish(how as Symbol) as Void {
         step = how;
         _timer.stop();
+        _blocks = [];
+        _piece = null;
         if (!_over) {
             _over = true;
             mic.stop();

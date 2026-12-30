@@ -229,6 +229,71 @@ module MealTests {
         return ok;
     }
 
+    // Only three timers may run at once, and the app's always does. Back from Working, the
+    // home screen's own and a tap's are the others: the app's sends the end marker for a
+    // recording the watch never said was over.
+    (:test)
+    function backBeforeTheRecordingEnds(logger as Logger) as Boolean {
+        var p = ready();
+        var v = listen();
+        ear(v).hears(2, 1);
+        var id = recording(p);
+        p.pass(true);
+        new ListenDelegate(v).tap(227, 352);
+        new ListenDelegate(v).onBack();
+        v.onHide();
+        var home = new HomeView();
+        var d = new HomeDelegate(home);
+        home.onUpdate(HomeTests.canvas());
+        d.touch(310, 364);
+        var ok = check(logger, "not yet", count(p, "soundEnd"), 0);
+        app().stillOpen();
+        ok &= check(logger, "the end marker", [last(p)["type"], last(p)["meal"]].toString(), ["soundEnd", id].toString());
+        ear(v).ends();
+        app().stillOpen();
+        ok &= check(logger, "once", count(p, "soundEnd"), 1);
+        d.flash.done();
+        home.onHide();
+        return ok;
+    }
+
+    // A second tap on the microphone while the first still shows it held: one recording,
+    // and no timer more for the tap.
+    (:test)
+    function microphoneTappedTwice(logger as Logger) as Boolean {
+        var p = ready();
+        var home = new HomeView();
+        var d = new HomeDelegate(home);
+        home.onUpdate(HomeTests.canvas());
+        d.touch(227, 424);
+        d.touch(227, 424);
+        var v = home.opened as ListenView;
+        var ok = check(logger, "it listens", ear(v).on, true);
+        ok &= check(logger, "nothing shows held", home.held, null);
+        d.flash.done();
+        ok &= check(logger, "to one recording", home.opened == v, true);
+        home.onHide();
+        v.speech.leave();
+        ok &= check(logger, "dropped once", count(p, "soundDrop"), 1);
+        return ok;
+    }
+
+    // The sound that waits for the link is let go once the recording is dropped or given up.
+    (:test)
+    function unsentSoundLetGo(logger as Logger) as Boolean {
+        var ok = true;
+        for (var i = 0; i < 2; i++) {
+            var p = ready();
+            var v = listen();
+            for (var k = 0; k < 10; k++) { ear(v).hears(4096, 1); }
+            var used = System.getSystemStats().usedMemory;
+            if (i == 0) { v.speech.leave(); }
+            else { for (var k = 0; k < 6; k++) { p.pass(false); } }
+            ok &= check(logger, "most of its 36 KB is back", used - System.getSystemStats().usedMemory > 30000, true);
+        }
+        return ok;
+    }
+
     // It waits 90 seconds for the words and then 150 for the meal. Try again listens again,
     // and an answer for the recording before is ignored.
     (:test)

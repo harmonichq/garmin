@@ -207,8 +207,10 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // A tap: the button under it shows held for a moment, then the tap acts (see Flash).
+    // A tap: the button under it shows held for a moment, then the tap acts (see Flash). One
+    // still waiting acts first, so a second tap finds what that opened, and does nothing.
     function touch(x as Number, y as Number) as Void {
+        flash.done();
         var b = _view.opened != null ? null : button(x, y);
         flash.tap(b == :cross ? :bar : b == :chart ? null : b, x, y);
     }
