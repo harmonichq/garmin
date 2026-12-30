@@ -718,6 +718,28 @@ module HomeTests {
         ok &= check(logger, "0.8 g is 1 g", v.grams(), 1);
         var b = new PadView(:bolus, new Entry(), null);
         ok &= check(logger, "Bolus takes grams", b.candy, null);
+
+        d = logPad(p, [["f", "Fruit rolls", 17000]]);
+        press(d, "58");
+        ok &= check(logger, "986 g is taken", (shown as PadView).ready(), true);
+        press(d, "<9");
+        ok &= check(logger, "1003 g is dark", (shown as PadView).ready(), false);
+        return ok;
+    }
+
+    // The bar takes no tap that lands as the list opens, and does again once it is closed.
+    (:test)
+    function listTakesTheTaps(logger as Logger) as Boolean {
+        var p = Tests.quiet();
+        var d = logPad(p, CANDIES);
+        press(d, "12");
+        var n = p.sent.size();
+        d.tap(227, 60);
+        d.tap(227, 410);
+        var ok = check(logger, "nothing logged under the list", p.sent.size(), n);
+        (shown as PadView).onShow();
+        d.tap(227, 410);
+        ok &= check(logger, "logged after it", p.sent.size(), n + 1);
         return ok;
     }
 }

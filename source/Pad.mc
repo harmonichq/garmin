@@ -8,6 +8,7 @@ const KEY_W = [169, 112, 169];
 const KEY_CX = [115, 227, 339];
 // Number keys 66 px tall, Next and Log 78 px (design: Tokens).
 const PAD_DONE_Y = 376;
+const MOST_CARBS = 999;   // the most the phone's Log carbs takes
 const NAME_W = 220;  // a candy's name, with its chevron inside the round edge
 const KEY_H = 67;   // a key's picture's height (tools/lit.py)
 
@@ -37,6 +38,7 @@ class PadView extends WatchUi.View {
 
     var candies as Array<Candy> = [];     // Log carbs' choices beside Grams; with none it is Grams alone
     var candy as Candy or Null = null;    // the one counted, or null for Grams
+    var listed as Boolean = false;        // the list is over it, so it takes no tap
 
     private var _face as Graphics.BufferedBitmap or Null = null;
 
@@ -85,10 +87,13 @@ class PadView extends WatchUi.View {
     function ready() as Boolean {
         var e = entry;
         if (e instanceof UnitsEntry) { return e.hundredths() >= Dose.MIN_HUNDREDTHS && e.hundredths() <= Dose.MAX_HUNDREDTHS; }
+        if (candy != null && grams() > MOST_CARBS) { return false; }
         return kind == :bolus || kind == :finish || (grams() > 0 && (kind == :log || phone().snapshot().heard));
     }
 
     private function teal() as Boolean { return kind == :log || kind == :needed; }
+
+    function onShow() as Void { listed = false; }
 
     function onHide() as Void {
         _face = null;
@@ -255,7 +260,7 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
     }
 
     // A tap: the control under it shows held for a moment, then the tap acts (see Flash).
-    function touch(x as Number, y as Number) as Void { flash.tap(opened != null ? null : key(x, y), x, y); }
+    function touch(x as Number, y as Number) as Void { flash.tap(opened != null || _view.listed ? null : key(x, y), x, y); }
 
     function hold(id as Object or Null) as Void { _view.held = id as Number or Null; }
 
@@ -273,7 +278,7 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function tap(x as Number, y as Number) as Boolean {
-        if (opened != null) { return true; }
+        if (opened != null || _view.listed) { return true; }
         var i = key(x, y);
         if (i == null) { return true; }
         if (i == 12) {
@@ -281,6 +286,7 @@ class PadDelegate extends WatchUi.BehaviorDelegate {
         } else if (i == 13) {
             quote(:preBolus);
         } else if (i == 14) {
+            _view.listed = true;
             openCandies(_view);
         } else {
             _view.silent = false;
