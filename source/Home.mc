@@ -20,6 +20,8 @@ class HomeView extends WatchUi.View {
     // the home screen takes taps again when it shows again.
     var opened as Object or Null = null;
     var held as Symbol or Null = null;   // :main, :log, :bar or :mic, shown held after a tap
+    var shown as Asked or PreBolus or Extended or Null = null;   // the bar as last drawn
+    var since as Number = 0;             // System.getTimer() when that one came up
     var until as Number = 0;             // when what it shows next changes, in Unix seconds
 
     private var _charted as Boolean = false;   // the chart has been drawn once
@@ -33,6 +35,7 @@ class HomeView extends WatchUi.View {
     function onShow() as Void {
         if (opened != null) { app().wanted = null; }
         opened = null;
+        shown = null;
         _loaded = false;
     }
 
@@ -50,6 +53,14 @@ class HomeView extends WatchUi.View {
         return s.preBolus != null && Status.allows(s.bolus) ? s.preBolus : s.extended;
     }
 
+    // The same thing on the bar, whatever the phone's next state made of its figures.
+    static function same(a as Asked or PreBolus or Extended or Null, b as Asked or PreBolus or Extended or Null) as Boolean {
+        if (a instanceof Extended) { return b instanceof Extended && a.bolus == b.bolus; }
+        if (a instanceof PreBolus) { return b instanceof PreBolus && a.id.equals(b.id); }
+        if (a instanceof Asked) { return b instanceof Asked && a.run.equals(b.run); }
+        return b == null;
+    }
+
     function onUpdate(dc as Graphics.Dc) as Void {
         var s = phone().snapshot();
         var st = new Status(s);
@@ -63,6 +74,8 @@ class HomeView extends WatchUi.View {
         var line = bolusLine(s);
         if (line != null) { Draw.text(dc, Draw.R, 146, line[0], f, line[1]); }
         var asked = bar(s);
+        if (!same(asked, shown)) { since = System.getTimer(); }
+        shown = asked;
         var next = st.nextChange();
         if (_charted) {
             var c = chart();
@@ -196,6 +209,7 @@ class HomeView extends WatchUi.View {
 class HomeDelegate extends WatchUi.BehaviorDelegate {
     var flash as Flash;
     private var _view as HomeView;
+    private var _crossed as Asked or PreBolus or Extended or Null = null;   // what the X he touched was on
 
     function initialize(view as HomeView) {
         BehaviorDelegate.initialize();
@@ -214,6 +228,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
     function touch(x as Number, y as Number) as Void {
         flash.done();
         var b = _view.opened != null ? null : button(x, y);
+        _crossed = b == :cross ? _view.shown : null;
         flash.tap(b == :cross ? :bar : b == :chart ? null : b, x, y);
     }
 
@@ -224,8 +239,13 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         var s = phone().snapshot();
         var asked = HomeView.bar(s);
         var bar = asked != null;
-        // Only the X acts on an extended bolus.
-        if (bar && x >= 62 && x <= 392 && y >= 276 && y <= 330) { return x >= 340 ? :cross : asked instanceof Extended ? null : :bar; }
+        if (bar && x >= 62 && x <= 392 && y >= 276 && y <= 330) {
+            // Only the X acts on an extended bolus, and not as soon as its bar comes up: that tap
+            // was meant for the bar before it, and a stop has no Undo.
+            if (asked instanceof Extended && (x < 340 || tooSoon(_view.since))) { return null; }
+            // The X is for the bar he saw, not for one that has come since.
+            return x < 340 ? :bar : HomeView.same(asked, _view.shown) ? :cross : null;
+        }
         if (y >= 331 && y <= 400) {
             if (x >= Draw.R) { return :log; }
             return new Status(s).bolusState() == :off ? null : :main;
@@ -252,7 +272,8 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
             var a = HomeView.bar(s);
             _view.opened = a instanceof PreBolus ? openPad(:finish, new Entry(), null, true) : openDose(Dose.of(a as Asked), true);
         } else if (b == :cross) {
-            cross(HomeView.bar(s) as Asked or PreBolus or Extended);
+            var on = HomeView.bar(s);
+            if (on != null && HomeView.same(on, _crossed)) { cross(on); }
         }
         return true;
     }

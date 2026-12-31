@@ -234,7 +234,7 @@ module ExtendedTests {
         new HomeDelegate(v).tap(200, 303);
         var ok = check(logger, "its words do nothing", v.opened == null && p.sent.size() == n, true);
         ok &= check(logger, "Bolus is offered", bolusOffered(), true);
-        new HomeDelegate(v).tap(363, 303);
+        HomeTests.cross(v);
         var m = HomeTests.last(p);
         ok &= check(logger, "stopped", m["type"], "stopExtended");
         ok &= check(logger, "by the pump's number", [m["bolus"], m["atOnce"]].toString(), [200, 2320].toString());
@@ -253,6 +253,50 @@ module ExtendedTests {
         return ok;
     }
 
+    // The X of a bar over it never stops it: not a second tap, before or after home is drawn
+    // again, and not one tap whose bar goes while its X shows held.
+    (:test)
+    function xOfTheBarBefore(logger as Logger) as Boolean {
+        var p = Tests.quiet();
+        running(p);
+        p.suggest("s1", "r1", 30);
+        p.push();
+        var v = new HomeView();
+        HomeTests.seen(v);
+        var d = new HomeDelegate(v);
+        d.touch(363, 303);
+        d.touch(363, 303);
+        d.flash.done();
+        var ok = check(logger, "twice at once, it is put away", HomeTests.last(p)["type"], "dismiss");
+        ok &= check(logger, "and nothing opens", v.opened, null);
+        HomeTests.seen(v);
+        ok &= check(logger, "the bar is the extended one's", v.shown instanceof Extended, true);
+        d.touch(363, 303);
+        d.flash.done();
+        ok &= check(logger, "again as it comes up", HomeTests.last(p)["type"], "dismiss");
+        v.since -= 1000;
+        d.touch(363, 303);
+        d.flash.done();
+        ok &= check(logger, "a tap on its own X stops it", HomeTests.last(p)["type"], "stopExtended");
+
+        p = Tests.quiet();
+        running(p);
+        p.need("c1", "r1", 5, 22);
+        p.push();
+        v = new HomeView();
+        HomeTests.seen(v);
+        d = new HomeDelegate(v);
+        var n = p.sent.size();
+        d.touch(363, 303);
+        p.carbsNeeded = null;
+        p.push();
+        HomeTests.seen(v);
+        v.since -= 1000;   // whatever the held look took
+        d.flash.done();
+        ok &= check(logger, "gone while held, the tap does nothing", v.opened == null && p.sent.size() == n, true);
+        return ok;
+    }
+
     // No answer never says Stopped. Try again sends the same stop anew, though the state no
     // longer has it, and never a bolus.
     (:test)
@@ -261,7 +305,7 @@ module ExtendedTests {
         running(p);
         p.push();
         var v = new HomeView();
-        new HomeDelegate(v).tap(363, 303);
+        HomeTests.cross(v);
         var a = v.opened as Ask;
         var first = HomeTests.last(p)["id"];
         a.tick(System.getTimer() + WAIT_MS + 1000);
@@ -287,7 +331,7 @@ module ExtendedTests {
         p.push();
         p.fails = true;
         v = new HomeView();
-        new HomeDelegate(v).tap(363, 303);
+        HomeTests.cross(v);
         p.answerNext();
         ok &= check(logger, "phone not reached", (v.opened as Ask).kind, :cancelNoAnswer);
         return ok;

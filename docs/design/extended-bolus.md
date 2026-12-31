@@ -23,7 +23,7 @@ Connor gives part of a bolus now and the rest over a time he sets, for a meal th
 ## Choices made here (design)
 - The split is on screen whenever Deliver can be tapped, so nothing goes out unseen. "Below 70", "No reading" and the reading's age show in that place until he turns Extended on. "Pump not connected" and "Limit 25 U" keep it, as they stop Deliver.
 - Half hours are "2.5 h": "2 h 30 min" does not fit the row.
-- Only the X acts on the bar. A tap on its words does nothing.
+- Only the X acts on the bar. A tap on its words does nothing. The X takes no tap in the bar's first half second, and acts only on the bar he touched: the second of two quick taps on the X of a suggested bolus over it must not stop it, and a stop has no Undo.
 - One bar at a time, in the phone's order: Carbs needed, a suggested bolus, a waiting pre-bolus, then this. To stop an extended bolus under another bar, he puts that one away first or stops it on the phone.
 - There is no bar with the pump not connected, or from a saved state: its X could not stop anything. With no word from the pump it goes 15 minutes after its time, as on the phone.
 - Canceling shows what was to come. Without the units from the pump, the end says "Bolus stopped". With no answer it is the shipped "Bolus may still be running", and Try again sends the stop again.

@@ -18,6 +18,22 @@ module HomeTests {
         return (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
     }
 
+    // One tap on the X of the bar, which has been on screen for a while.
+    function cross(v as HomeView) as Void {
+        seen(v);
+        v.since -= 1000;
+        var d = new HomeDelegate(v);
+        d.touch(363, 303);
+        d.flash.done();
+    }
+
+    // Draws home whole: the chart comes at the second draw.
+    function seen(v as HomeView) as Void {
+        v.onUpdate(canvas());
+        v.onUpdate(canvas());
+        v.onHide();
+    }
+
     function last(p as MadeUp) as Dictionary { return p.sent[p.sent.size() - 1] as Dictionary; }
 
     // What the line under a dose says.
@@ -271,7 +287,7 @@ module HomeTests {
         p.suggest("s1", "r1", 30);
         p.push();
         var v = new HomeView();
-        new HomeDelegate(v).tap(363, 303);
+        cross(v);
         var m = last(p);
         var ok = check(logger, "dismissed", m["type"], "dismiss");
         ok &= check(logger, "by id", m["suggestionId"], "s1");
