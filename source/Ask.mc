@@ -249,7 +249,7 @@ class Ask {
     }
 
     // The answer to the X on an extended bolus. Unlike a cancel it follows no bolus in the
-    // phone's state, which has nothing of a later part there: only this answer ends it.
+    // phone's state, which names one with a later part only if Harmonic sent it: only this answer ends it.
     function onStop(a as Answer) as Void {
         if (!settle(a)) { return; }
         kind = a.outcome.equals("canceled") ? :stopped : :cancelNoAnswer;
