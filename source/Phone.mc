@@ -61,6 +61,7 @@ class Phone {
     private var _recent as Boolean = false;   // the state shown is a saved one's last 3 hours
     private var _waiting as Dictionary<String, Array> = {};   // id: [type, done, about, sent at]
     private var _sent as Array or Null;   // [id, hundredths, carbs, sent at] of the bolus sent
+    private var _allLater as Boolean = false;   // that bolus gives nothing at once
     private var _count as Number = 0;
     private var _askedAt as Number = 0;   // when the watch last sent the phone anything
     private var _heard as Boolean = false;   // the phone has answered since the app opened
@@ -126,6 +127,9 @@ class Phone {
         // One ended here, or past its lapse, is not shown, so an old state cannot show one.
         if (p != null && !p.id.equals(_ended) && s.now < p.sentAt + PreBolus.LAPSES_AFTER) { s.preBolus = p; }
         keepSent(s);
+        s.takesLater = t.takesLater;
+        var x = t.extended;
+        if (x != null && s.now < x.until + Extended.OVERDUE) { s.extended = x; }
         s.heard = _heard;
         s.opening = !_heard && _stateAt != null && _asking != null && s.now - _openedAt < OPENING_S;
         s.carbs = t.carbs;
@@ -170,8 +174,8 @@ class Phone {
 
     // The last state saved, by the app or by Listener while it was closed, shown until
     // the phone answers: its readings with their real age, the trend, the last bolus, what
-    // was asked and, while its last reading is not yet old, insulin on board. Whether
-    // the pump is connected and the bolus it was working on are not taken from it, so
+    // was asked and, while its last reading is not yet old, insulin on board. Whether the
+    // pump is connected, the bolus it was working on and an extended one are not taken from it, so
     // Bolus stays dark until the phone answers, as before any state.
     private function restore() as Void {
         var s = savedState("recent");
@@ -179,6 +183,8 @@ class Phone {
         _recent = true;
         s.pump = false;
         s.bolus = null;
+        s.takesLater = false;
+        s.extended = null;
         _state = s;
         _stateAt = s.now;
         var level = new Status(snapshot()).level();
@@ -217,11 +223,12 @@ class Phone {
         return send(newId(), "quote", {"carbs" => 0, "kind" => "preBolus"}, done, 0);
     }
 
-    // more: a pre-bolus's or a Finish's own fields (system spec: `bolus`), or empty.
+    // more: a pre-bolus's, a Finish's or an extended one's own fields (system spec: `bolus`), or empty.
     function bolus(hundredths as Number, carbs as Number, more as Dictionary, done as Method(answer as Answer) as Void) as String {
         var m = {"units" => hundredths, "carbs" => carbs};
         var keys = more.keys();
         for (var i = 0; i < keys.size(); i++) { m.put(keys[i], more[keys[i]]); }
+        _allLater = hundredths.equals(more["later"]);
         return sendBolus("bolus", m, hundredths, carbs, done);
     }
 
@@ -239,6 +246,7 @@ class Phone {
 
     // Saved before it is sent, so a restart cannot lose it.
     private function sendBolus(type as String, m as Dictionary, hundredths as Number, carbs as Number, done as Method(answer as Answer) as Void) as String {
+        if (type.equals("deliver")) { _allLater = false; }
         var id = newId();
         _sent = [id, hundredths, carbs, Time.now().value()];
         Application.Storage.setValue("sent", _sent);
@@ -267,6 +275,18 @@ class Phone {
 
     function cancel(bolusId as String, done as Method(answer as Answer) as Void) as String {
         return send(newId(), "cancel", {"bolusId" => bolusId}, done, bolusId);
+    }
+
+    // Stops what is still to come of an extended bolus, by the numbers the phone gave.
+    function stopExtended(e as Extended, done as Method(answer as Answer) as Void) as String {
+        return send(newId(), "stopExtended", {"bolus" => e.bolus, "atOnce" => e.atOnce}, done, e.bolus);
+    }
+
+    // It has stopped, before the phone's next state says so.
+    function stopped(e as Extended) as Void {
+        var x = _state.extended;
+        if (x != null && x.bolus == e.bolus) { _state.extended = null; }
+        changed();
     }
 
     // Starts a recording, and returns the id of the meal it will be. The phone's words and
@@ -462,9 +482,10 @@ class Phone {
             if (why instanceof String) { a.why = why; }
             a.delivered = delivered;
             if (carbs != null) { a.carbs = carbs; }
-            // A definite Not sent for the saved bolus ends it at once.
+            // A definite Not sent for the saved bolus ends it at once. So does Sent for one with
+            // nothing now: the phone's state has nothing of it running to name.
             var p = _sent;
-            if (p != null && outcome.equals("notSent") && p[0].equals(r[2])) { forget(); }
+            if (p != null && (outcome.equals("notSent") || (_allLater && outcome.equals("sent"))) && p[0].equals(r[2])) { forget(); }
         }
         _waiting.remove(id);
         (r[1] as Method(answer as Answer) as Void).invoke(a);

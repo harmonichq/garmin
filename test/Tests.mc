@@ -1805,7 +1805,7 @@ module Tests {
         p.startPreBolus(308, 5 * 60);
         var id = (p.preBolus as Array)[0];
         var view = new HomeView();
-        new HomeDelegate(view).tap(363, 303);
+        HomeTests.cross(view);
         var e = view.opened as Ask;
         var ok = check(logger, "X sent", kinds(p), "endPreBolus ");
         ok &= check(logger, "for that pre-bolus", (p.asked[0] as Array)[1], id);

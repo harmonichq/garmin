@@ -18,6 +18,22 @@ module HomeTests {
         return (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
     }
 
+    // One tap on the X of the bar, which has been on screen for a while.
+    function cross(v as HomeView) as Void {
+        seen(v);
+        v.since -= 1000;
+        var d = new HomeDelegate(v);
+        d.touch(363, 303);
+        d.flash.done();
+    }
+
+    // Draws home whole: the chart comes at the second draw.
+    function seen(v as HomeView) as Void {
+        v.onUpdate(canvas());
+        v.onUpdate(canvas());
+        v.onHide();
+    }
+
     function last(p as MadeUp) as Dictionary { return p.sent[p.sent.size() - 1] as Dictionary; }
 
     // What the line under a dose says.
@@ -271,7 +287,7 @@ module HomeTests {
         p.suggest("s1", "r1", 30);
         p.push();
         var v = new HomeView();
-        new HomeDelegate(v).tap(363, 303);
+        cross(v);
         var m = last(p);
         var ok = check(logger, "dismissed", m["type"], "dismiss");
         ok &= check(logger, "by id", m["suggestionId"], "s1");
@@ -295,13 +311,13 @@ module HomeTests {
         var d = new DoseDelegate(v);
         var ok = check(logger, "on", v.dose.correction && v.dose.amount() == 464, true);
         v.onUpdate(canvas());
-        d.tap(227, 129);
+        d.tap(227, 106);
         ok &= check(logger, "off", !v.dose.correction && v.dose.amount() == 450, true);
         v.onUpdate(canvas());
-        d.tap(227, 129);
+        d.tap(227, 106);
         d.tap(382, 222);
         ok &= check(logger, "adjusted", fact(v.dose), "Adjusted +0.10 U");
-        d.tap(227, 129);
+        d.tap(227, 106);
         ok &= check(logger, "his dose stays", v.dose.amount(), 474);
         return ok;
     }
@@ -389,7 +405,7 @@ module HomeTests {
         var v = quoted(p, :bolus, "45");
         var ok = check(logger, "on", fact(v.dose), "Below 70");
         ok &= check(logger, "less", v.dose.amount(), 229);
-        new DoseDelegate(v).tap(227, 129);
+        new DoseDelegate(v).tap(227, 106);
         ok &= check(logger, "off", fact(v.dose), "Below 70, 2.21 U not taken off");
         ok &= check(logger, "whole", v.dose.amount(), 450);
         return ok;
@@ -403,7 +419,7 @@ module HomeTests {
         p.correction = 14;
         p.push();
         var v = quoted(p, :bolus, "45");
-        new DoseDelegate(v).tap(227, 129);
+        new DoseDelegate(v).tap(227, 106);
         var ok = check(logger, "off", v.dose.correction, false);
         ok &= check(logger, "carbs alone", v.dose.amount(), 450);
         ok &= check(logger, "said", fact(v.dose), "No reading");

@@ -66,6 +66,7 @@ class ResultView extends WatchUi.View {
     function amount() as String {
         var k = ask.kind;
         if (k == :quoting && ask.pre == :preBolus) { return ""; }
+        if (ask.extended != null) { return Status.thousandths((ask.extended as Extended).toCome) + " U"; }
         return k == :quoting || k == :saving || k == :logging || k == :logged || k == :notLogged
             ? ask.grams + " g" : Status.hundredths(ask.hundredths) + " U";
     }
@@ -123,13 +124,13 @@ class ResultView extends WatchUi.View {
         var big = Draw.nums(78);
         if (ask.waiting()) {
             var teal = kind == :logging || kind == :saving;
-            var c = kind == :canceling ? Draw.LOW : teal ? Draw.MEAL : Draw.BLUE;
+            var c = kind == :canceling || kind == :stopping ? Draw.LOW : teal ? Draw.MEAL : Draw.BLUE;
             Draw.ring(dc, c, _turn, 108);
             if (teal) { Draw.carbs(dc, Draw.R, 154, true); }
             else { Draw.drop(dc, Draw.R, 154, 44, c); }
             Draw.text(dc, Draw.R, 256, amount, big, Draw.INK);
             // Waiting for a quote has no word of its own.
-            var word = kind == :sending ? "Sending" : kind == :checking ? "Checking" : kind == :canceling ? "Canceling"
+            var word = kind == :sending ? "Sending" : kind == :checking ? "Checking" : kind == :canceling || kind == :stopping ? "Canceling"
                      : kind == :logging ? "Logging" : kind == :saving ? "Saving" : null;
             if (word != null) { Draw.text(dc, Draw.R, 314, word, Draw.words(31), Draw.META); }
         } else if (kind == :sent || kind == :logged) {
@@ -167,6 +168,15 @@ class ResultView extends WatchUi.View {
             if (ask.delivered != null) {
                 var line = Status.thousandths(ask.delivered as Number) + " U of " + Status.hundredths(ask.hundredths) + " U delivered";
                 Draw.text(dc, Draw.R, 314, line, Draw.words(31), Draw.META);
+            }
+        } else if (kind == :stopped) {
+            // What it gave in all, when the pump says.
+            Draw.badge(dc, 108, :cross);
+            if (ask.delivered == null) {
+                Draw.text(dc, Draw.R, 254, "Bolus stopped", Draw.words(42), Draw.INK);
+            } else {
+                Draw.text(dc, Draw.R, 256, Status.thousandths(ask.delivered as Number) + " U", big, Draw.INK);
+                Draw.text(dc, Draw.R, 314, "Stopped", Draw.words(31), Draw.META);
             }
         } else if (kind == :ended) {
             Draw.button(dc, Draw.R - 46, 52, Rez.Drawables.B92x92Blue);

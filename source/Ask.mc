@@ -28,7 +28,7 @@ class Ask {
     // :preBolus or :finish for a quote of a pre-bolus or its Finish; null for a plain bolus.
     var pre as Symbol or Null = null;
     var quote as Answer or Null = null;       // the quote, once it is in
-    var more as Dictionary = {};              // a pre-bolus's or a Finish's own fields, sent with it
+    var more as Dictionary = {};              // a pre-bolus's, a Finish's or an extended one's own fields, sent with it
     var asked as Asked or Null = null;        // the suggestion delivered, or the Carbs needed logged
     var over as Boolean = false;              // it no longer stood, so Try again could not send it
     // False for a bolus opened from the home screen, which knows its units and not what it
@@ -36,6 +36,7 @@ class Ask {
     // skip the phone's checks for it.
     var canResend as Boolean = true;
     var preBolusId as String or Null = null;  // the pre-bolus the X ended
+    var extended as Extended or Null = null;  // the extended bolus the X stops
     var meal as Meal or Null = null;          // the spoken meal the carbs are
     var saveFor as Symbol = :quoting;         // what follows once it is saved: :quoting, or :logging
     var why as String or Null = null;         // why it was not saved
@@ -70,6 +71,8 @@ class Ask {
         } else if (kind == :canceling) {
             _waiting = phone.cancel(bolusId as String, method(:onCancel));
             _cancelId = _waiting;
+        } else if (kind == :stopping) {
+            _waiting = phone.stopExtended(extended as Extended, method(:onStop));
         } else if (kind == :saving) {
             _waiting = phone.saveMeal((meal as Meal).id, method(:onSaved));
         } else if (kind == :logging) {
@@ -105,13 +108,13 @@ class Ask {
             return;
         }
         kind = kind == :notSent ? :sending : kind == :noAnswer ? :checking
-             : kind == :cancelNoAnswer ? :canceling : kind == :notSaved ? :saving : :logging;
+             : kind == :cancelNoAnswer ? (extended == null ? :canceling : :stopping) : kind == :notSaved ? :saving : :logging;
         start();
         changed();
     }
 
     function waiting() as Boolean {
-        return kind == :quoting || kind == :sending || kind == :checking || kind == :canceling || kind == :logging || kind == :saving;
+        return kind == :quoting || kind == :sending || kind == :checking || kind == :canceling || kind == :stopping || kind == :logging || kind == :saving;
     }
 
     function hasButton() as Boolean {
@@ -120,7 +123,7 @@ class Ask {
 
     // A result that closes by itself.
     function closes() as Boolean {
-        return kind == :sent || kind == :logged || kind == :canceled || kind == :changedOnPhone;
+        return kind == :sent || kind == :logged || kind == :canceled || kind == :stopped || kind == :changedOnPhone;
     }
 
     // The meal's carbs are used only once it is saved, and not once he changed it on the phone.
@@ -245,6 +248,16 @@ class Ask {
         changed();
     }
 
+    // The answer to the X on an extended bolus. Unlike a cancel it follows no bolus in the
+    // phone's state, which names one with a later part only if Harmonic sent it: only this answer ends it.
+    function onStop(a as Answer) as Void {
+        if (!settle(a)) { return; }
+        kind = a.outcome.equals("canceled") ? :stopped : :cancelNoAnswer;
+        delivered = a.delivered;
+        if (kind == :stopped) { phone().stopped(extended as Extended); }
+        changed();
+    }
+
     function onLog(a as Answer) as Void {
         if (!settle(a)) { return; }
         _lost = null;   // the phone gives this id the same answer from now on
@@ -271,7 +284,7 @@ class Ask {
         _waiting = null;
         if (kind == :saving) { why = NO_PHONE; }
         kind = kind == :quoting ? :quoteNoAnswer : kind == :logging ? :notLogged : kind == :saving ? :notSaved
-             : kind == :canceling || _cancelFrom != null ? :cancelNoAnswer : :noAnswer;
+             : kind == :canceling || kind == :stopping || _cancelFrom != null ? :cancelNoAnswer : :noAnswer;
         endCancel();
         changed();
     }
