@@ -23,6 +23,17 @@ class Dose {
     // Correction is on. It can be off only where the phone sent the dose for that (`offUnits`).
     var correction as Boolean = false;
 
+    // An extended bolus (#324), off on every new dose: `share` percent now, the rest over
+    // `minutes`. It is offered for a plain bolus, by a phone that takes one, and can be
+    // turned on when none ran as the dose came. Neither changes after that, so nothing the
+    // phone sends turns a dose he split into one given all at once.
+    const MIN_EXTENDED = 40;   // the pump's smallest, 0.40 U
+    var offersLater as Boolean = false;
+    var share as Number = 50;
+    var minutes as Number = 120;
+    var noneRan as Boolean = false;
+    private var _extended as Boolean = false;
+
     private var _amount as Number = 0;
     private var _his as Boolean = false;      // he typed it, or moved it from what was worked out
 
@@ -36,6 +47,9 @@ class Dose {
         d.quote = quote;
         d.correction = quote.correction != null;
         d.set(d.worked());
+        var s = phone().snapshot();
+        d.offersLater = job == :bolus && s.takesLater;
+        d.noneRan = s.extended == null;
         return d;
     }
 
@@ -94,6 +108,56 @@ class Dose {
         if (!_his) { set(worked()); }
     }
 
+    function canExtend() as Boolean { return offersLater && noneRan && _amount >= MIN_EXTENDED; }
+
+    function extended() as Boolean { return _extended && canExtend(); }
+
+    function toggleExtended() as Void {
+        if (canExtend()) { _extended = !_extended; }
+    }
+
+    // The part given now, to the nearest hundredth, and the part given later, as the
+    // phone's Bolus panel splits it.
+    function partNow() as Number { return nowAt(shareNow()); }
+
+    function partLater() as Number { return _amount - partNow(); }
+
+    private function nowAt(percent as Number) as Number { return (_amount * percent + 50) / 100; }
+
+    // The pump takes nothing now, or 0.05 U and up.
+    private function takes(percent as Number) as Boolean {
+        var n = nowAt(percent);
+        return n == 0 || n >= MIN_HUNDREDTHS;
+    }
+
+    // The share he chose, or the next higher one the pump takes for this dose.
+    function shareNow() as Number {
+        for (var p = share; p < 90; p += 10) {
+            if (takes(p)) { return p; }
+        }
+        return 90;
+    }
+
+    // The share one step up or down, or null where there is none.
+    function nextShare(up as Boolean) as Number or Null {
+        var by = up ? 10 : -10;
+        for (var p = shareNow() + by; p >= 0 && p <= 90; p += by) {
+            if (takes(p)) { return p; }
+        }
+        return null;
+    }
+
+    // The time half an hour longer or shorter, 30 min to 8 h, or null.
+    function nextMinutes(up as Boolean) as Number or Null {
+        var m = minutes + (up ? 30 : -30);
+        return m < 30 || m > 480 ? null : m;
+    }
+
+    // "30 min", "2 h", "2.5 h".
+    function time() as String {
+        return minutes < 60 ? minutes + " min" : minutes / 60 + (minutes % 60 == 0 ? "" : ".5") + " h";
+    }
+
     // What a Finish takes off for its pre-bolus, in hundredths.
     function takenOff() as Number {
         var q = quote as Answer;
@@ -133,6 +197,8 @@ class Dose {
             a.more = {"kind" => "preBolus", "target" => q.target == null ? 0 : q.target, "belowTarget" => q.belowTarget == null ? 0 : q.belowTarget};
         } else if (q != null && job == :finish) {
             a.more = {"kind" => "finish", "preBolusId" => q.preBolusId, "preBolus" => takenOff()};
+        } else if (extended()) {
+            a.more = {"later" => partLater(), "minutes" => minutes};
         }
         if (meal != null) { a.more.put("meal", (meal as Meal).id); }
         return a;
@@ -149,12 +215,14 @@ class Dose {
     }
 
     // The one line under it, [words, colour]: what is wrong with what it rests on, else
-    // the change he made. Null with nothing to say.
+    // the change he made. Null with nothing to say. An extended bolus has its two parts
+    // here whenever it can be delivered, so what goes out is always what he sees.
     function fact(s as Snapshot) as [String, Number] or Null {
         var d = adjusted();
         var change = (d < 0 ? "−" : "+") + (inGrams() ? d.abs() + " g" : Status.hundredths(d.abs()));
         if (inGrams()) { return d == 0 ? null : ["Adjusted " + change, Draw.META]; }
         if (new Status(s).pumpAway()) { return ["Pump not connected", Draw.WARN]; }
+        if (extended() && ready(s)) { return [Status.hundredths(partNow()) + " now, " + Status.hundredths(partLater()) + " later ›", Draw.BLUE]; }
         var q = quote;
         if (q != null && !correction && q.notTakenOff != null) {
             var n = q.notTakenOff as Number;
@@ -208,15 +276,17 @@ class DoseView extends WatchUi.View {
 
     // Where the rows a dose is made of stand; empty for the others.
     function rows() as Array<Number> {
-        return dose.job == :finish ? [67, 106, 145] : dose.job == :bolus ? [81, 129] : [] as Array<Number>;
+        return threeRows() ? [67, 106, 145] : dose.job == :bolus ? [81, 129] : [] as Array<Number>;
     }
+
+    private function threeRows() as Boolean { return dose.job == :finish || dose.offersLater; }
 
     function onUpdate(dc as Graphics.Dc) as Void {
         var s = phone().snapshot();
         var job = dose.job;
         Draw.top(dc, Status.IN_RANGE);
         var f = Draw.words(31);
-        Draw.text(dc, Draw.R, job == :finish ? 28 : dose.asked != null ? 42 : 34,
+        Draw.text(dc, Draw.R, threeRows() ? 28 : dose.asked != null ? 42 : 34,
                   job == :finish ? "Finish" : job == :preBolus ? "Pre-bolus" : job == :suggested ? "Suggested bolus" : job == :needed ? "Carbs needed" : "Bolus",
                   f, job == :needed ? Draw.LOW : Draw.META);
         var a = dose.asked;
@@ -256,7 +326,8 @@ class DoseView extends WatchUi.View {
         Draw.textAt(dc, 268, y, unit, f, Draw.META);
     }
 
-    // The carbs, Correction and a Finish's pre-bolus, each with what it adds or takes off.
+    // The carbs, Correction and a Finish's pre-bolus, each with what it adds or takes off,
+    // or Extended with its time.
     // An older phone sends only the dose, so then there is no Correction.
     private function parts(dc as Graphics.Dc) as Void {
         var q = dose.quote as Answer;
@@ -265,21 +336,31 @@ class DoseView extends WatchUi.View {
         row(dc, y[0], dose.entry.grams() + " g", q.forCarbs == null ? "" : Status.hundredths(q.forCarbs as Number), Draw.INK);
         if (q.forCarbs != null) {
             var on = dose.correction;
-            var cy = y[1] - 1;
-            if (on) {
-                Draw.pen(dc, Draw.BLUE);
-                dc.fillCircle(102, cy, 14);
-                Draw.sign(dc, 102, cy, Draw.CHECKED, Draw.ON_BLUE);
-            } else {
-                Draw.pen(dc, Draw.META);
-                dc.setPenWidth(3);
-                dc.drawCircle(102, cy, 12.5);
-            }
+            box(dc, y[1] - 1, on, Draw.META);
             row(dc, y[1], "Correction", on ? signed(q.correction as Number) : "Off", on ? Draw.INK : Draw.META);
         }
         if (dose.job == :finish) {
             Draw.sign(dc, 102, y[2] - 1, Draw.CLOCK_30, Draw.BLUE);
             row(dc, y[2], "Pre-bolus", signed(-dose.takenOff()), Draw.INK);
+        } else if (dose.offersLater) {
+            var on = dose.extended();
+            var can = dose.canExtend();
+            box(dc, y[2] - 1, on, can ? Draw.META : Draw.OFF);
+            Draw.textAt(dc, 124, y[2], "Extended", Draw.words(31), can ? Draw.INK : Draw.OFF);
+            Draw.textTo(dc, 356, y[2], on ? dose.time() : "Off", Draw.words(31), on ? Draw.INK : can ? Draw.META : Draw.OFF);
+        }
+    }
+
+    // A switch's circle: ticked while it is on.
+    private function box(dc as Graphics.Dc, y as Number, on as Boolean, off as Number) as Void {
+        if (on) {
+            Draw.pen(dc, Draw.BLUE);
+            dc.fillCircle(102, y, 14);
+            Draw.sign(dc, 102, y, Draw.CHECKED, Draw.ON_BLUE);
+        } else {
+            Draw.pen(dc, off);
+            dc.setPenWidth(3);
+            dc.drawCircle(102, y, 12.5);
         }
     }
 
@@ -364,16 +445,18 @@ class DoseDelegate extends WatchUi.BehaviorDelegate {
     // A tap: the control under it shows held for a moment, then the tap acts (see Flash).
     function touch(x as Number, y as Number) as Void {
         var b = _done ? null : button(x, y);
-        flash.tap(b == :correction ? null : b, x, y);
+        flash.tap(b == :correction || b == :extended || b == :split ? null : b, x, y);
     }
 
     function hold(id as Object or Null) as Void { _view.held = id as Symbol or Null; }
 
-    // What takes a tap at (x, y): :minus, :plus, :type, :correction, :foot or null.
+    // What takes a tap at (x, y): :minus, :plus, :type, :correction, :extended, :split, :foot or null.
     private function button(x as Number, y as Number) as Symbol or Null {
         if (y >= 174 && y <= 270) { return x <= 118 ? :minus : x >= 336 ? :plus : :type; }
         if (Draw.onFoot(x, y)) { return _view.justShown() || !_view.dose.ready(phone().snapshot()) ? null : :foot; }
+        if (y > 270) { return y < Draw.FOOT_Y && _view.dose.extended() ? :split : null; }
         var rows = _view.rows();
+        if (_view.dose.offersLater) { return y >= 126 ? :extended : y >= 80 ? :correction : null; }
         return rows.size() > 0 && (y - rows[1]).abs() <= 26 ? :correction : null;
     }
 
@@ -387,6 +470,11 @@ class DoseDelegate extends WatchUi.BehaviorDelegate {
             dose.plus();
         } else if (b == :correction) {
             dose.toggle();
+        } else if (b == :extended) {
+            dose.toggleExtended();
+        } else if (b == :split) {
+            _done = true;
+            opened = openSplit(dose);
         } else if (b == :type) {
             _done = true;
             openPad(dose.inGrams() ? :needed : :units, null, dose, false);

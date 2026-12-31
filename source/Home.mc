@@ -40,13 +40,14 @@ class HomeView extends WatchUi.View {
         if (_timer != null) { (_timer as Timer.Timer).stop(); }
     }
 
-    // What stands over the buttons: Carbs needed, a suggested bolus or a waiting
-    // pre-bolus. Null with nothing, and the chart has its room.
-    static function bar(s as Snapshot) as Asked or PreBolus or Null {
+    // What stands over the buttons: Carbs needed, a suggested bolus, a waiting pre-bolus
+    // or an extended bolus that runs. Null with nothing, and the chart has its room.
+    static function bar(s as Snapshot) as Asked or PreBolus or Extended or Null {
         if (s.carbsNeeded != null) { return s.carbsNeeded; }
         if (s.suggestion != null) { return s.suggestion; }
         var st = new Status(s);
-        return st.pumpAway() || !Status.allows(s.bolus) ? null : s.preBolus;
+        if (st.pumpAway()) { return null; }
+        return s.preBolus != null && Status.allows(s.bolus) ? s.preBolus : s.extended;
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -122,14 +123,15 @@ class HomeView extends WatchUi.View {
         return last == null ? null : [last, Draw.META];
     }
 
-    private function drawBar(dc as Graphics.Dc, asked as Asked or PreBolus) as Void {
+    private function drawBar(dc as Graphics.Dc, asked as Asked or PreBolus or Extended) as Void {
         var h = held == :bar;
         var d = h ? Draw.HELD_DROP : 0;
         var warn = asked instanceof CarbsNeeded;
         Draw.button(dc, 62, BAR_Y - 23 + d, warn ? (h ? Rez.Drawables.B330x46WarnHeld : Rez.Drawables.B330x46Warn)
                                                  : h ? Rez.Drawables.B330x46TintHeld : Rez.Drawables.B330x46Tint);
         var c = Draw.held(Draw.INK, h);
-        Draw.text(dc, 203, BAR_Y + 1 + d, asked instanceof PreBolus ? "Pre-bolus waiting" : Asks.title(asked as Asked), Draw.words(31), c);
+        Draw.text(dc, 203, BAR_Y + 1 + d, asked instanceof PreBolus ? "Pre-bolus waiting"
+                  : asked instanceof Extended ? "Extended " + Status.thousandths(asked.toCome) + " U" : Asks.title(asked as Asked), Draw.words(31), c);
         Draw.sign(dc, 363, BAR_Y + d, Draw.CROSS_SMALL, c);
     }
 
@@ -220,8 +222,10 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
     // What takes a tap at (x, y): :bar, its X (:cross), :main, :log, :mic, :chart or null.
     private function button(x as Number, y as Number) as Symbol or Null {
         var s = phone().snapshot();
-        var bar = HomeView.bar(s) != null;
-        if (bar && x >= 62 && x <= 392 && y >= 276 && y <= 330) { return x >= 340 ? :cross : :bar; }
+        var asked = HomeView.bar(s);
+        var bar = asked != null;
+        // Only the X acts on an extended bolus.
+        if (bar && x >= 62 && x <= 392 && y >= 276 && y <= 330) { return x >= 340 ? :cross : asked instanceof Extended ? null : :bar; }
         if (y >= 331 && y <= 400) {
             if (x >= Draw.R) { return :log; }
             return new Status(s).bolusState() == :off ? null : :main;
@@ -248,7 +252,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
             var a = HomeView.bar(s);
             _view.opened = a instanceof PreBolus ? openPad(:finish, new Entry(), null, true) : openDose(Dose.of(a as Asked), true);
         } else if (b == :cross) {
-            cross(HomeView.bar(s) as Asked or PreBolus);
+            cross(HomeView.bar(s) as Asked or PreBolus or Extended);
         }
         return true;
     }
@@ -270,9 +274,9 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         openResult(a, true);
     }
 
-    // The X puts away what is asked, or ends the pre-bolus at once, with Undo on the
-    // screen it opens.
-    private function cross(asked as Asked or PreBolus) as Void {
+    // The X puts away what is asked, ends the pre-bolus at once, with Undo on the screen it
+    // opens, or stops the extended bolus.
+    private function cross(asked as Asked or PreBolus or Extended) as Void {
         if (asked instanceof PreBolus) {
             phone().endPreBolus(asked.id);
             var e = new Ask(:ended);
@@ -280,6 +284,11 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
             e.preBolusId = asked.id;
             _view.opened = e;
             openResult(e, true);
+        } else if (asked instanceof Extended) {
+            var a = new Ask(:stopping);
+            a.extended = asked;
+            _view.opened = a;
+            openResult(a, true);
         } else {
             phone().dismiss(Asks.what(asked as Asked), (asked as Asked).id, (asked as Asked).run);
         }

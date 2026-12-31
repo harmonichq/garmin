@@ -47,6 +47,9 @@ class MadeUp {
     private var _last as Bolus or Null = null;   // the bolus last dropped from the state
     private var _endsAt as Number = 0;
     private var _given as Array<[Number, Number]> = [];   // [time, thousandths]
+    var extended as Array<Number> or Null = null;   // the extended bolus that runs: [pump's number, at once, to come, until]
+    var takesLater as Boolean = true;               // false: a phone from before extended boluses
+    var stopGives as Number or Null = 3440;         // what a stopped one gave, in thousandths, if the pump says
     private var _ids as Number = 0;
     private var _timer as Timer.Timer or Null = null;
     private var _queue as Array<Array> = [];   // [id, what, told, carbs, bolus id], answered oldest first
@@ -183,7 +186,9 @@ class MadeUp {
         var pb = preBolus;
         if (pb != null) { out.put("preBolus", {"id" => pb[0], "sentAt" => pb[1], "units" => pb[2]}); }
         if (!older) {
-            out.put("features", 1);
+            out.put("features", takesLater ? 2 : 1);
+            var x = extended;
+            if (x != null) { out.put("extended", {"bolus" => x[0], "units" => (x[1] + x[2]) / 10, "atOnce" => x[1], "toCome" => x[2], "until" => x[3]}); }
             out.put("carbsOnBoard", {"grams" => 12, "at" => last});
             if (forecast != null) { out.put("forecast", forecast); }
             if (suggestion != null) { out.put("suggestion", suggestion); }
@@ -233,6 +238,9 @@ class MadeUp {
             var b = _bolus;
             if (!fails && b != null && b.id.equals(bolusId)) { b.outcome = "canceling"; }
             later(id, :cancel, told, 0, bolusId);
+        } else if (type.equals("stopExtended")) {
+            asked.add([type, message["bolus"], message["atOnce"]]);
+            later(id, :stop, told, 0, null);
         } else if (type.equals("carbs")) {
             asked.add(["carbs", message["grams"]]);
             later(id, :carbs, told, 0, null);
@@ -284,7 +292,17 @@ class MadeUp {
         var a = new Answer(q[0] as String, "");
         var b = _bolus;
         if (b == null && q[4] != null && _last != null && (_last as Bolus).id.equals(q[4])) { b = _last; }
-        if (what == :preQuote) {
+        if (what == :stop) {
+            var r = {"v" => 2, "type" => "result", "id" => a.id, "outcome" => cancelOutcome};
+            if (cancelOutcome.equals("canceled")) {
+                if (stopGives != null) { r.put("delivered", stopGives); }
+                extended = null;
+            }
+            deliver(r);
+            push();
+            if (answerMs > 0 && _queue.size() > 0) { wait(); }
+            return;
+        } else if (what == :preQuote) {
             var pre = {"v" => 2, "type" => "quote", "id" => a.id, "units" => PRE_UNITS, "carbs" => 0, "kind" => "preBolus",
                        "target" => 80, "belowTarget" => 120};
             if (!older) {

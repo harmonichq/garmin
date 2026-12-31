@@ -66,6 +66,26 @@ class PreBolus {
     }
 }
 
+// An extended bolus whose later part runs (system spec: `state.extended`), by the pump's
+// number for it. atOnce and toCome are thousandths of a unit; until is Unix seconds.
+(:glance)
+class Extended {
+    // With no word of its end, it is taken to have ended this long after `until`.
+    static const OVERDUE = 15 * 60;
+
+    var bolus as Number;
+    var atOnce as Number;
+    var toCome as Number;
+    var until as Number;
+
+    function initialize(bolus as Number, atOnce as Number, toCome as Number, until as Number) {
+        self.bolus = bolus;
+        self.atOnce = atOnce;
+        self.toCome = toCome;
+        self.until = until;
+    }
+}
+
 // Where the reading is forecast to go (system spec: `state.forecast`): mg/dL, 5 minutes
 // apart, the first 5 minutes after the reading at `at`. The first PUMPS are the pump's
 // forecast, the rest Harmonic's.
@@ -163,6 +183,8 @@ class Snapshot {
     var pump as Boolean = true;                     // pump connected
     var bolus as Bolus or Null = null;              // the current bolus, or none
     var preBolus as PreBolus or Null = null;        // the pre-bolus waiting, or none
+    var takesLater as Boolean = false;              // the phone takes an extended bolus
+    var extended as Extended or Null = null;        // the one whose later part runs, or none
     var carbs as [Number, Number] or Null = null;   // carbs on board: [the reading's time, grams]
     var forecast as Forecast or Null = null;
     var suggestion as Suggestion or Null = null;
@@ -227,6 +249,9 @@ module State {
             var grams = number(c["grams"]);
             if (at != null && grams != null) { s.carbs = [at, grams]; }
         }
+        var features = number(m["features"]);
+        s.takesLater = features != null && features >= 2;
+        s.extended = extended(m["extended"]);
         s.forecast = forecast(m["forecast"]);
         s.suggestion = suggestion(m);
         s.carbsNeeded = carbsNeeded(m);
@@ -234,6 +259,15 @@ module State {
         var speak = m["speak"];
         if ("ready".equals(speak) || "open".equals(speak) || "mic".equals(speak)) { s.speak = speak as String; }
         return s;
+    }
+
+    function extended(x as Object or Null) as Extended or Null {
+        if (!(x instanceof Dictionary)) { return null; }
+        var bolus = number(x["bolus"]);
+        var atOnce = number(x["atOnce"]);
+        var toCome = number(x["toCome"]);
+        var until = number(x["until"]);
+        return bolus == null || atOnce == null || toCome == null || until == null ? null : new Extended(bolus, atOnce, toCome, until);
     }
 
     function forecast(x as Object or Null) as Forecast or Null {

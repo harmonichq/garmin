@@ -295,13 +295,13 @@ module HomeTests {
         var d = new DoseDelegate(v);
         var ok = check(logger, "on", v.dose.correction && v.dose.amount() == 464, true);
         v.onUpdate(canvas());
-        d.tap(227, 129);
+        d.tap(227, 106);
         ok &= check(logger, "off", !v.dose.correction && v.dose.amount() == 450, true);
         v.onUpdate(canvas());
-        d.tap(227, 129);
+        d.tap(227, 106);
         d.tap(382, 222);
         ok &= check(logger, "adjusted", fact(v.dose), "Adjusted +0.10 U");
-        d.tap(227, 129);
+        d.tap(227, 106);
         ok &= check(logger, "his dose stays", v.dose.amount(), 474);
         return ok;
     }
@@ -389,7 +389,7 @@ module HomeTests {
         var v = quoted(p, :bolus, "45");
         var ok = check(logger, "on", fact(v.dose), "Below 70");
         ok &= check(logger, "less", v.dose.amount(), 229);
-        new DoseDelegate(v).tap(227, 129);
+        new DoseDelegate(v).tap(227, 106);
         ok &= check(logger, "off", fact(v.dose), "Below 70, 2.21 U not taken off");
         ok &= check(logger, "whole", v.dose.amount(), 450);
         return ok;
@@ -403,7 +403,7 @@ module HomeTests {
         p.correction = 14;
         p.push();
         var v = quoted(p, :bolus, "45");
-        new DoseDelegate(v).tap(227, 129);
+        new DoseDelegate(v).tap(227, 106);
         var ok = check(logger, "off", v.dose.correction, false);
         ok &= check(logger, "carbs alone", v.dose.amount(), 450);
         ok &= check(logger, "said", fact(v.dose), "No reading");

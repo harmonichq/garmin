@@ -18,6 +18,8 @@ Connor looks at his wrist and decides whether to bolus, eat or do nothing. That 
 - **Units keypad:** the dose typed.
 - **Waiting and result screens**, as shipped, in one set of positions.
 
+- **Extended boluses** (added 2026-12-31): a third row on Bolus, a screen for the share and the time, and a bar on Home that stops one. See [extended-bolus.md](extended-bolus.md).
+
 ## What the shipped screens show and do
 | Shipped | Here |
 | --- | --- |

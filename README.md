@@ -65,7 +65,7 @@ To remove it, delete `harmonic.prg` from `GARMIN/APPS` the same way.
 ## Screen pictures
 
 With the simulator open, and its **Settings > Glance Launch Mode** on **Launch in Normal Mode**, this
-takes a picture of every screen into `docs/evidence/w7/` in one run (about 2 seconds a screen; name
+takes a picture of every screen into `docs/evidence/w10/` in one run (about 2 seconds a screen; name
 screens to take only those):
 
 ```bash

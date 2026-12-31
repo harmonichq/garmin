@@ -6,7 +6,7 @@ module that shows each state in turn, held still: the made-up phone never answer
 results never close. The app names each state on its console as it shows; this captures the
 simulator's window then. The Connect IQ simulator must already be open.
 
-Pictures go to docs/evidence/w9/, or to the folder EVIDENCE_OUT names: <state>.png, and
+Pictures go to docs/evidence/w10/, or to the folder EVIDENCE_OUT names: <state>.png, and
 all.png with every one of them.
 
 Usage: python3 tools/evidence.py DEVELOPER_KEY [state ...]
@@ -17,13 +17,14 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SDK = open(os.path.expanduser("~/Library/Application Support/Garmin/ConnectIQ/current-sdk.cfg")).read().strip()
-OUT = os.environ.get("EVIDENCE_OUT") or os.path.join(ROOT, "docs", "evidence", "w9")
+OUT = os.environ.get("EVIDENCE_OUT") or os.path.join(ROOT, "docs", "evidence", "w10")
 GEN = os.path.join(ROOT, "bin", "evidence")
 HOLD_MS = 1700   # how long each state shows
 
 HEAD = """import Toybox.Application;
 import Toybox.Lang;
 import Toybox.System;
+import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
@@ -101,7 +102,6 @@ class Show {
         app().phone = new Phone(m);
         phone().onChange = new Lang.Method(WatchUi, :requestUpdate) as Method() as Void;
         chart().hours = 3;
-        switch (k) {
 """
 
 
@@ -136,6 +136,9 @@ def meal(foods, before="", at=""):
     return f"{before} m.push(); var v = new MealView({foods}); {at} return [v, new MealDelegate(v)];"
 # Laid out by a draw of its own, then scrolled.
 def scrolled(to): return f"v.onUpdate((Toybox.Graphics.createBufferedBitmap({{:width => 454, :height => 454}}).get() as Toybox.Graphics.BufferedBitmap).getDc()); v.scroll({to});"
+
+def extended(more): return dose("bolus", "45", "464, 450, 14, 450").replace("return [v", "v.dose.toggleExtended(); " + more + " return [v")
+STOP = "a.extended = new Extended(200, 2320, 1200, 0); "
 
 
 NEED = 'm.reading = "low"; m.need("c", "r", 5, {n});'
@@ -197,6 +200,18 @@ STATES = {
     "pre-bolus-ended": result("ended", "a.hundredths = 308;"),
     "home-microphone": home('m.speak = "ready"; {f}'),
     "home-microphone-suggested": home('m.speak = "ready"; ' + reading("high") + 'm.suggest("s", "r", 30);', 164),
+    "home-extended": home('{f}m.extended = [200, 2320, 1200, Time.now().value() + 3600];'),
+    "home-extended-low": home(reading("low") + 'm.extended = [200, 2320, 1200, Time.now().value() + 3600];', 54),
+    "extended-on": extended(""),
+    "extended-on-long": extended("v.dose.type(2500); v.dose.minutes = 450;"),
+    "extended-pump-not-connected": extended("m.pumpConnected = false; m.push();"),
+    "extended-one-runs": dose("bolus", "45", "464, 450, 14, 450", "m.extended = [200, 2320, 1200, Time.now().value() + 3600];"),
+    "extended-share": extended("").replace("return [v, new DoseDelegate(v)]", "var w = new SplitView(v.dose); return [w, new SplitDelegate(w)]"),
+    "extended-share-ends": extended("v.dose.type(2500); v.dose.share = 0; v.dose.minutes = 450;").replace("return [v, new DoseDelegate(v)]", "var w = new SplitView(v.dose); return [w, new SplitDelegate(w)]"),
+    "extended-stopping": result("stopping", STOP),
+    "extended-stopped": result("stopped", STOP + "a.delivered = 3440;"),
+    "extended-stopped-no-amount": result("stopped", STOP),
+    "extended-stop-no-answer": result("cancelNoAnswer", STOP),
     "listen-starting": listen("starting"),
     "listen-talk-now": listen("talking", "v.speech.since = System.getTimer() - 9000;"),
     "listen-working": listen("working"),
@@ -260,8 +275,10 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     jungle = os.path.join(ROOT, "bin", "evidence.jungle")
     open(jungle, "w").write(f"project.manifest = {ROOT}/manifest.xml\nbase.sourcePath = {ROOT}/source;{ROOT}/shared;{ROOT}/test;{GEN}\nbase.resourcePath = {ROOT}/resources\n")
-    cases = "".join(f'            case {i}: {{ System.println("SHOWN {n} " + System.getSystemStats().usedMemory); {STATES[n]} }}\n' for i, n in enumerate(names))
-    start = HEAD.replace("HOLD_MS", str(HOLD_MS)).replace("COUNT", str(len(names))) + cases + "        }\n        return [new WatchUi.View(), new WatchUi.BehaviorDelegate()];\n    }\n}\n"
+    # Each state in a function of its own: the locals of all of them in one overflow the stack.
+    cases = "".join(f'        if (k == {i}) {{ System.println("SHOWN {n} " + System.getSystemStats().usedMemory); return state{i}(m); }}\n' for i, n in enumerate(names))
+    states = "".join(f'\n    function state{i}(m as MadeUp) as [WatchUi.Views, WatchUi.InputDelegates] {{ {STATES[n]} }}\n' for i, n in enumerate(names))
+    start = HEAD.replace("HOLD_MS", str(HOLD_MS)).replace("COUNT", str(len(names))) + cases + "        return [new WatchUi.View(), new WatchUi.BehaviorDelegate()];\n    }\n" + states + "}\n"
     open(os.path.join(GEN, "Start.mc"), "w").write(start)
     prg = os.path.join(ROOT, "bin", "evidence.prg")
     b = subprocess.run([f"{SDK}/bin/monkeyc", "-f", jungle, "-d", "venu445mm", "-t", "-o", prg, "-y", key], capture_output=True, text=True)
