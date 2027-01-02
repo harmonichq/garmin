@@ -71,6 +71,32 @@ class FakeFieldView extends FieldView {
     }
 }
 
+// A picture's drawing tools that count the top lights drawn: only the top light is a scaled
+// bitmap. Everything else goes to the picture.
+(:test)
+class LightCounter {
+    var lights as Number = 0;
+    private var _dc as Graphics.Dc;
+
+    function initialize(dc as Graphics.Dc) { _dc = dc; }
+
+    function drawScaledBitmap(x, y, w, h, b) { lights++; }
+
+    function getWidth() { return _dc.getWidth(); }
+    function getHeight() { return _dc.getHeight(); }
+    function getFontHeight(f) { return _dc.getFontHeight(f); }
+    function getTextWidthInPixels(s, f) { return _dc.getTextWidthInPixels(s, f); }
+    function setAntiAlias(on) { _dc.setAntiAlias(on); }
+    function setColor(c, back) { _dc.setColor(c, back); }
+    function setFill(c) { _dc.setFill(c); }
+    function setStroke(c) { _dc.setStroke(c); }
+    function fillRectangle(x, y, w, h) { _dc.fillRectangle(x, y, w, h); }
+    function fillCircle(x, y, r) { _dc.fillCircle(x, y, r); }
+    function fillPolygon(p) { _dc.fillPolygon(p); }
+    function drawText(x, y, f, s, j) { _dc.drawText(x, y, f, s, j); }
+    function drawBitmap(x, y, b) { _dc.drawBitmap(x, y, b); }
+}
+
 // Unit tests, run in the simulator. Every reading here is made up.
 (:test)
 module FieldTests {
@@ -117,6 +143,28 @@ module FieldTests {
         var dc = (Graphics.createBufferedBitmap({:width => 8, :height => 8}).get() as Graphics.BufferedBitmap).getDc();
         var l = Cell.layout(dc, 454, 226, 13);
         return check(logger, "size class", l.size, :half) & check(logger, "chart", l.chart != null, true);
+    }
+
+    // The top light shows on the full screen only, in every state; every smaller cell is
+    // plain black behind its reading.
+    (:test)
+    function onlyTheFullScreenHasTheTopLight(logger as Logger) as Boolean {
+        var cells = [["1 field", 454, 454, 15, 1], ["2 fields", 454, 225, 7, 0], ["4 fields, corner", 225, 225, 3, 0], ["8 fields, side", 225, 94, 1, 0]];
+        var states = ["inRange", "low", "high", "old", "none"];
+        var ok = true;
+        for (var i = 0; i < cells.size(); i++) {
+            var c = cells[i];
+            var bmp = Graphics.createBufferedBitmap({:width => c[1] as Number, :height => c[2] as Number}).get() as Graphics.BufferedBitmap;
+            var l = Cell.layout(bmp.getDc(), c[1] as Number, c[2] as Number, c[3] as Number);
+            for (var k = 0; k < states.size(); k++) {
+                var feed = new Feed(new Lang.Method(FieldFake, :drop) as Method(message as Dictionary) as Void);
+                feed.heard(FieldFake.state(states[k], Time.now().value()));
+                var dc = new LightCounter(bmp.getDc());
+                new FieldView(feed).draw(dc as Object as Graphics.Dc, l, feed.snapshot());
+                ok &= check(logger, c[0] + ", " + states[k] + ": top lights", dc.lights, c[4]);
+            }
+        }
+        return ok;
     }
 
     var sent as Array<Dictionary> = [];

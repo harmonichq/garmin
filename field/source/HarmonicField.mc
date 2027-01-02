@@ -70,7 +70,7 @@ class FieldView extends WatchUi.DataField {
         dc.setAntiAlias(false);
         Draw.pen(dc, 0);
         dc.fillRectangle(0, 0, w, h);
-        light(dc, level, w, h);
+        if (l.size == :full) { light(dc, level, w, h); }
         dc.setAntiAlias(true);
 
         var p = l.px;
@@ -115,8 +115,8 @@ class FieldView extends WatchUi.DataField {
         if (short != null) { Draw.textAt(dc, x + rw - sw, cy + 2, short, sf, Draw.WARN); }
     }
 
-    // The top light, inside the cell: the watch app's light, scaled to the cell as a
-    // radial light from above it (data field design, Tokens).
+    // The full screen's top light: the watch app's light, scaled to the cell as a radial
+    // light from above it (data field design, Tokens). Smaller cells are plain black.
     private function light(dc as Graphics.Dc, level as Status.Level, w as Number, h as Number) as Void {
         if (level != _glowFor) {
             _glow = null;
@@ -131,8 +131,7 @@ class FieldView extends WatchUi.DataField {
         }
         var b = _glow;
         if (b == null) { return; }
-        var big = h > 140 ? h : 140;
-        var k = (0.62 * big + w * 0.25) / 265.0;
-        dc.drawScaledBitmap(w / 2.0 - 227 * k, -0.32 * big + 70 * k, 454 * k, 196 * k, b);
+        var k = (0.62 * h + w * 0.25) / 265.0;
+        dc.drawScaledBitmap(w / 2.0 - 227 * k, -0.32 * h + 70 * k, 454 * k, 196 * k, b);
     }
 }
