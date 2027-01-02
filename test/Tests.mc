@@ -1678,33 +1678,35 @@ module Tests {
         return ok;
     }
 
-    // The glance draws the reading at once and the chart at the next draw. Read again
-    // with no new state, it keeps the chart's picture. In the simulator the reading's
-    // draw and a redraw take under 30 ms, the chart's under 100 ms.
+    // The glance's first draw has everything, the chart too: no later draw adds to it, so
+    // none takes as long. Read again with no new state, it keeps the chart's picture. In
+    // the simulator opening and drawing it whole takes under 100 ms, a redraw under 30 ms.
     (:test)
-    function glanceShowsTheReadingFirst(logger as Logger) as Boolean {
+    function glanceShowsWholeAtOnce(logger as Logger) as Boolean {
         quiet();
         var msg = new Communications.PhoneAppMessage();
         msg.data = new MadeUp().state();
         new Listener().onPhoneAppMessage(msg);
         var bdc = (Graphics.createBufferedBitmap({:width => 318, :height => 150}).get() as Graphics.BufferedBitmap).getDc();
+        var t0 = System.getTimer();
         var g = new Glance();
         g.onShow();
-        var t0 = System.getTimer();
-        g.onUpdate(bdc);
-        var tReading = System.getTimer() - t0;
+        var tOpen = System.getTimer() - t0;
         t0 = System.getTimer();
         g.onUpdate(bdc);
-        var tChart = System.getTimer() - t0;
+        var tFirst = System.getTimer() - t0;
+        t0 = System.getTimer();
+        g.onUpdate(bdc);
+        var tSecond = System.getTimer() - t0;
         g.reread();
         t0 = System.getTimer();
         g.onUpdate(bdc);
         var tAgain = System.getTimer() - t0;
         g.onHide();
         forget();
-        logger.debug("Glance: reading " + tReading + " ms, chart " + tChart + " ms, redraw " + tAgain + " ms");
-        var ok = check(logger, "the reading under 30 ms", tReading < 30, true);
-        ok &= check(logger, "the chart under 100 ms", tChart < 100, true);
+        logger.debug("Glance: opening " + tOpen + " ms, first draw " + tFirst + " ms, second " + tSecond + " ms, after a reread " + tAgain + " ms");
+        var ok = check(logger, "whole under 100 ms", tOpen + tFirst < 100, true);
+        ok &= check(logger, "the chart is in the first draw, not the second", tSecond < tFirst, true);
         ok &= check(logger, "a redraw with no new state under 30 ms", tAgain < 30, true);
         return ok;
     }
