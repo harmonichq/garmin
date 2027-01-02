@@ -64,3 +64,4 @@ Each cell is one of three classes. Sizes are px on the 454 screen; the number is
 - 2026-12-17 Connor, half screen: the number and arrow on top and a chart underneath, featured prominently, using most of the half. Picture: `mockups/field/field-a-half.png`.
 - 2026-12-17 Connor, full screen: B's 1-field exactly as rendered (number, arrow, age, chart, insulin on board). Every smaller size: A.
 - 2026-12-17 Connor, on `mockups/field/field-chosen.png` as drawn: "Locked".
+- 2027-01-02 Connor, on the top light: "the data field's blue fuzzy glow should show only in the full-screen layout. Every smaller layout (half, quarter, eighth slots on exercise screens) sits on a black background, so a small blue-tinged block among black fields looks wrong. Draw those on plain black." The top light, in every state's colour, is the full screen's only; every smaller cell is plain black. Pictures: `docs/evidence/field-glow/before-after.png`.
