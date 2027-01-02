@@ -42,14 +42,14 @@ class Glance extends WatchUi.GlanceView {
     // How often it reads the saved state again while it shows.
     const READ_MS = 10000;
 
-    private var _chart as Chart;
+    private var _chart as GlanceChart;
     private var _state as Snapshot or Null = null;
     private var _next as Number = 0;   // when the age drawn next changes
     private var _timer as Timer.Timer or Null = null;
 
     function initialize() {
         GlanceView.initialize();
-        _chart = new Chart();
+        _chart = new GlanceChart();
         _chart.place(5, 10, 301, 96);
         _chart.ground = CARD as [Number, Number];
     }
@@ -101,5 +101,52 @@ class Glance extends WatchUi.GlanceView {
         }
         drawReading(dc, 1, ROW_Y, 46, st);
         Draw.textTo(dc, RIGHT, ROW_Y, st.ageText(), Draw.words(31), level == Status.OLD ? Draw.WARN : Draw.META);
+    }
+}
+
+// The glance's chart, cut down to appear sooner: straight lines from reading to reading,
+// not a curve, and a thin solid line at each target, not dots. A line to or from a reading
+// out of range takes that reading's colour, so a single low one still shows.
+(:glance)
+class GlanceChart extends Chart {
+    function initialize() { Chart.initialize(); }
+
+    protected function paint(dc as Graphics.Dc, s as Snapshot) as Void {
+        var sp = span(s);
+        var sc = scale(s);
+        var level = levelOf(s);
+        var late = level == Status.OLD || level == Status.NONE;
+        var n = s.readings.size();
+        var shown = n > 0 && s.readings[n - 1][0] >= sp[0];
+        if (shown && !late) {
+            var last = s.readings[n - 1];
+            halo(dc, x(last[0], sp), y(last[1], sc), zoneColour(last[1]));
+        }
+        dc.setFill(Draw.argb(140, Draw.GREEN));
+        dc.fillRectangle(X0 - 5, y(180, sc).toNumber(), X1 - X0 + 10, 2);
+        dc.fillRectangle(X0 - 5, y(70, sc).toNumber(), X1 - X0 + 10, 2);
+        dc.setPenWidth(6);
+        var was = null;
+        var px = 0.0;
+        var py = 0.0;
+        for (var i = 0; i < n; i++) {
+            var r = s.readings[i];
+            if (r[0] < sp[0] || r[0] > sp[1]) { continue; }
+            var rx = x(r[0], sp);
+            var ry = y(r[1], sc);
+            if (was == null || r[0] - was[0] > BREAK) {
+                Draw.pen(dc, zoneColour(r[1]));
+                dc.fillCircle(rx, ry, 2.5);
+            } else {
+                var lower = r[1] < was[1] ? r[1] : was[1];
+                var higher = r[1] < was[1] ? was[1] : r[1];
+                Draw.pen(dc, zoneColour(lower < Reading.LOW_BELOW ? lower : higher));
+                dc.drawLine(px, py, rx, ry);
+            }
+            was = r;
+            px = rx;
+            py = ry;
+        }
+        if (shown) { mark(dc, s, sp, sc, late); }
     }
 }
