@@ -1,6 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.System;
 import Toybox.Test;
 import Toybox.Time;
 import Toybox.WatchUi;
@@ -71,16 +72,20 @@ class FakeFieldView extends FieldView {
     }
 }
 
-// A picture's drawing tools that count the top lights drawn: only the top light is a scaled
-// bitmap. Everything else goes to the picture.
+// A picture's drawing tools that count the top lights drawn: only the top light is a
+// picture at the cell's top edge, or a scaled one. Everything else goes to the picture.
 (:test)
 class LightCounter {
     var lights as Number = 0;
+    var scaled as Number = 0;   // those scaled straight onto it
     private var _dc as Graphics.Dc;
 
     function initialize(dc as Graphics.Dc) { _dc = dc; }
 
-    function drawScaledBitmap(x, y, w, h, b) { lights++; }
+    function drawScaledBitmap(x, y, w, h, b) {
+        lights++;
+        scaled++;
+    }
 
     function getWidth() { return _dc.getWidth(); }
     function getHeight() { return _dc.getHeight(); }
@@ -90,11 +95,16 @@ class LightCounter {
     function setColor(c, back) { _dc.setColor(c, back); }
     function setFill(c) { _dc.setFill(c); }
     function setStroke(c) { _dc.setStroke(c); }
+    function setPenWidth(w) { _dc.setPenWidth(w); }
+    function drawLine(x, y, x2, y2) { _dc.drawLine(x, y, x2, y2); }
     function fillRectangle(x, y, w, h) { _dc.fillRectangle(x, y, w, h); }
     function fillCircle(x, y, r) { _dc.fillCircle(x, y, r); }
     function fillPolygon(p) { _dc.fillPolygon(p); }
     function drawText(x, y, f, s, j) { _dc.drawText(x, y, f, s, j); }
-    function drawBitmap(x, y, b) { _dc.drawBitmap(x, y, b); }
+    function drawBitmap(x, y, b) {
+        if (y == 0) { lights++; }
+        _dc.drawBitmap(x, y, b);
+    }
 }
 
 // Unit tests, run in the simulator. Every reading here is made up.
@@ -164,6 +174,63 @@ module FieldTests {
                 ok &= check(logger, c[0] + ", " + states[k] + ": top lights", dc.lights, c[4]);
             }
         }
+        return ok;
+    }
+
+    // Pictures that fill the watch's picture memory for as long as they are held, the top
+    // light's own picture among them.
+    function full() as Array<Object or Null> {
+        var held = [(WatchUi.loadResource(Rez.Drawables.GlowBlue) as Graphics.BitmapReference).get()] as Array<Object or Null>;
+        for (var side = 454; side > 20; side /= 2) {
+            try {
+                while (held.size() < 200) { held.add(Graphics.createBufferedBitmap({:width => side, :height => side}).get()); }
+            } catch (e) {}
+        }
+        return held;
+    }
+
+    // With no room for its picture, the full screen still has its top light.
+    (:test)
+    function theTopLightShowsWithNoRoom(logger as Logger) as Boolean {
+        var dc = new LightCounter((Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc());
+        var feed = new Feed(new Lang.Method(FieldFake, :drop) as Method(message as Dictionary) as Void);
+        feed.heard(FieldFake.state("inRange", Time.now().value()));
+        var v = new FieldView(feed);
+        v.onUpdate(dc as Object as Graphics.Dc);
+        var ok = check(logger, "kept with room", dc.scaled, 0);
+        v = new FieldView(feed);
+        var held = full();
+        v.onUpdate(dc as Object as Graphics.Dc);
+        ok &= check(logger, "scaled onto the screen with none", dc.scaled, 1);
+        held = null;
+        v.onUpdate(dc as Object as Graphics.Dc);
+        return ok & check(logger, "kept once there is room", dc.scaled, 1) & check(logger, "top lights", dc.lights, 3);
+    }
+
+    // Swiping to the full screen is quick: in the simulator its first draw takes under
+    // 200 ms, as does a draw after a new state, and the draw each second under 60 ms.
+    (:test)
+    function theFullScreenOpensFast(logger as Logger) as Boolean {
+        var bdc = (Graphics.createBufferedBitmap({:width => 454, :height => 454}).get() as Graphics.BufferedBitmap).getDc();
+        var now = Time.now().value();
+        var feed = new Feed(new Lang.Method(FieldFake, :drop) as Method(message as Dictionary) as Void);
+        feed.heard(FieldFake.state("inRange", now));
+        var v = new FieldView(feed);
+        var l = Cell.layout(bdc, 454, 454, 15);
+        var t0 = System.getTimer();
+        v.draw(bdc, l, feed.snapshot());
+        var tFirst = System.getTimer() - t0;
+        feed.heard(FieldFake.state("inRange", now + 1));
+        t0 = System.getTimer();
+        v.draw(bdc, l, feed.snapshot());
+        var tNew = System.getTimer() - t0;
+        t0 = System.getTimer();
+        v.draw(bdc, l, feed.snapshot());
+        var tAgain = System.getTimer() - t0;
+        logger.debug("Full screen: first " + tFirst + " ms, new state " + tNew + " ms, redraw " + tAgain + " ms");
+        var ok = check(logger, "the first draw under 200 ms", tFirst < 200, true);
+        ok &= check(logger, "a new state's draw under 200 ms", tNew < 200, true);
+        ok &= check(logger, "a redraw under 60 ms", tAgain < 60, true);
         return ok;
     }
 

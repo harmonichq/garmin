@@ -24,11 +24,6 @@ class Chart {
     // and the halo round the last reading are drawn see-through.
     var ground as [Number, Number] or Null = null;
 
-    // The field's chart is lit: a glow under its line, shading below it and a round join
-    // at every point, over black. They are most of a chart's time to draw, so the home
-    // screen's and the glance's go without, and show whole in one draw.
-    var lit as Boolean = false;
-
     // The line in this rectangle, and its picture just around it.
     function place(x0 as Number, y0 as Number, x1 as Number, y1 as Number) as Void {
         X0 = x0;
@@ -39,7 +34,6 @@ class Chart {
         PICTURE_H = y1 + 22 - PICTURE_Y;
         PICTURE_W = x1 + 24;
         _picture = null;
-        _shadeTop = -1;
     }
 
     // The time shown, [start, end]. It ends at the last reading while that is current,
@@ -143,16 +137,12 @@ class Chart {
         var n = s.readings.size();
         var shown = n > 0 && s.readings[n - 1][0] >= sp[0];
         var late = level == Status.OLD || level == Status.NONE;
-        // The watch cannot blend a line over what is under it, so the glow is drawn
-        // first, solid, and the shading then covers the half of it below the line.
-        if (lit) { trace(dc, runs, sc, [[20, 0.07], [14, 0.13], [10, 0.22]], true); }
         if (shown && !late) {
             var last = s.readings[n - 1];
             halo(dc, x(last[0], sp), y(last[1], sc), zoneColour(last[1]));
         }
-        if (lit) { shade(dc, runs); }
         targets(dc, sc);
-        trace(dc, runs, sc, [[6, 1.0]], lit);
+        trace(dc, runs, sc);
 
         if (shown) { mark(dc, s, sp, sc, late); }
     }
@@ -246,108 +236,38 @@ class Chart {
         return out;
     }
 
-    // Blue-grey shading under the line, fading out below the chart.
-    private function shade(dc as Graphics.Dc, runs as Array<Array<[Float, Float]>>) as Void {
-        var top = Y1 - _oy;
-        for (var i = 0; i < runs.size(); i++) {
-            for (var k = 0; k < runs[i].size(); k++) {
-                if (runs[i][k][1] < top) { top = runs[i][k][1].toNumber(); }
-            }
-        }
-        var foot = Y1 + 18 - _oy;
-        if (top >= foot) { return; }
-        var h = foot - top;
-        if (_shadeTop != top) {
-            _shade = shading(h);
-            _shadeTop = top;
-        }
-        // With no room for the shading's picture, it is one colour, its strongest.
-        var flat = Draw.argb(255, Draw.dim(0x7F9BBF, 0.62));
-        // One four-sided piece per step: the watch fills only convex shapes.
-        dc.setAntiAlias(false);
-        var quad = [[0, 0], [0, 0], [0, foot], [0, foot]] as Array<Graphics.Point2D>;
-        for (var i = 0; i < runs.size(); i++) {
-            var run = runs[i];
-            for (var k = 0; k < run.size() - 1; k++) {
-                var a = run[k];
-                var b = run[k + 1];
-                // The texture starts at this piece's top; shift it to the chart's.
-                var high = (a[1] < b[1] ? a[1] : b[1]).toNumber();
-                var t = _shade;
-                dc.setFill(t != null ? new Graphics.BitmapTexture({:bitmap => t, :offsetX => 0, :offsetY => high - top}) : flat);
-                quad[0] = [a[0], a[1]];
-                quad[1] = [b[0] + 1, b[1]];
-                quad[2] = [b[0] + 1, foot];
-                quad[3] = [a[0], foot];
-                dc.fillPolygon(quad);
-            }
-        }
-        dc.setAntiAlias(true);
-    }
-
-    private var _shade as Graphics.BufferedBitmap or Null = null;   // held, as the chart's picture
-    private var _shadeTop as Number = -1;
-
-    // The shading's colours, h rows deep, as a picture; null with no room for one.
-    private function shading(h as Number) as Graphics.BufferedBitmap or Null {
-        var shade = null;
-        try {
-            // Two spare rows of the last colour, so a piece's bottom edge never wraps to the top.
-            shade = Graphics.createBufferedBitmap({:width => 2, :height => h + 2}).get() as Graphics.BufferedBitmap or Null;
-        } catch (e) {
-            return null;
-        }
-        if (shade == null) { return null; }
-        var bdc = shade.getDc();
-        for (var i = 0; i < h + 2; i++) {
-            var f = i < h ? i / (h - 1.0) : 1.0;
-            var c = Draw.mix(0x7F9BBF, 0x2D3944, f);
-            bdc.setColor(Draw.dim(c, 0.62 * (1 - f)), Graphics.COLOR_TRANSPARENT);
-            bdc.drawLine(0, i, 2, i);
-        }
-        return shade;
-    }
-
     // A dotted target line, its 5 px starting at y.
     protected function greenDots(dc as Graphics.Dc, y as Numeric, from as Number, to as Number) as Void {
         tint(dc, Draw.GREEN, 0.8);
         for (var tx = from + 1; tx < to; tx += 9) { dc.fillRectangle(tx, y + 1, 3, 3); }
     }
 
-    // The line in its zone colours, in layers of [width, strength over black]. round:
-    // a round join at every point, half the line's time.
-    private function trace(dc as Graphics.Dc, runs as Array<Array<[Float, Float]>>, sc as [Number, Number], layers as Array<Array<Numeric> >,
-                           round as Boolean) as Void {
+    // The line in its zone colours, 6 px wide with round ends.
+    private function trace(dc as Graphics.Dc, runs as Array<Array<[Float, Float]>>, sc as [Number, Number]) as Void {
         var hy = y(180, sc);
         var ly = y(70, sc);
-        var zones = [Draw.HIGH, Draw.SAGE, Draw.LOW];
-        for (var l = 0; l < layers.size(); l++) {
-            var w = layers[l][0] as Number;
-            var a = layers[l][1] as Float;
-            var pens = new Array<Number>[3];
-            for (var z = 0; z < 3; z++) { pens[z] = Draw.argb(255, Draw.dim(zones[z] as Number, a)); }
-            dc.setPenWidth(w);   // a circle of radius r is 2r + 1 wide, so (w - 1) / 2 is no wider than the line
-            for (var i = 0; i < runs.size(); i++) {
-                var run = runs[i];
-                var was = -1;
-                if (run.size() > 1) {
-                    var z0 = run[0][1] < hy ? 0 : run[0][1] > ly ? 2 : 1;
-                    dc.setFill(pens[z0]);
-                    dc.fillCircle(run[0][0], run[0][1], (w - 1) / 2);
+        var pens = [Draw.argb(255, Draw.HIGH), Draw.argb(255, Draw.SAGE), Draw.argb(255, Draw.LOW)];
+        dc.setPenWidth(6);   // a circle of radius r is 2r + 1 wide, so 2 is no wider than the line
+        for (var i = 0; i < runs.size(); i++) {
+            var run = runs[i];
+            var was = -1;
+            if (run.size() > 1) {
+                var z0 = run[0][1] < hy ? 0 : run[0][1] > ly ? 2 : 1;
+                dc.setFill(pens[z0]);
+                dc.fillCircle(run[0][0], run[0][1], 2);
+            }
+            for (var k = 0; k < run.size() - 1; k++) {
+                var p = run[k];
+                var q = run[k + 1];
+                var my = (p[1] + q[1]) / 2;
+                var z = my < hy ? 0 : my > ly ? 2 : 1;
+                if (z != was) {
+                    dc.setStroke(pens[z]);
+                    dc.setFill(pens[z]);
+                    was = z;
                 }
-                for (var k = 0; k < run.size() - 1; k++) {
-                    var p = run[k];
-                    var q = run[k + 1];
-                    var my = (p[1] + q[1]) / 2;
-                    var z = my < hy ? 0 : my > ly ? 2 : 1;
-                    if (z != was) {
-                        dc.setStroke(pens[z]);
-                        dc.setFill(pens[z]);
-                        was = z;
-                    }
-                    dc.drawLine(p[0], p[1], q[0], q[1]);
-                    if (round || k == run.size() - 2) { dc.fillCircle(q[0], q[1], (w - 1) / 2); }
-                }
+                dc.drawLine(p[0], p[1], q[0], q[1]);
+                if (k == run.size() - 2) { dc.fillCircle(q[0], q[1], 2); }
             }
         }
     }
